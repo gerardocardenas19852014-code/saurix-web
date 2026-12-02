@@ -53,6 +53,9 @@
   </label>
 </div>
 
+@if (errorSrv()) {
+  <p class="form-error" role="alert">{{ errorSrv() }}</p>
+}
 @if (cargando()) {
   <p class="empty">Cargando…</p>
 } @else {
@@ -301,6 +304,14 @@
                         </li>
                       }
                     </ul>
+                    @if (modoServidor && totalTicketsUsuarioSrv(fila.usuarioId) > ticketsDe(fila.usuarioId).length) {
+                      <p class="hint" style="margin:6px 0;">
+                        Mostrando {{ ticketsDe(fila.usuarioId).length }} de {{ totalTicketsUsuarioSrv(fila.usuarioId) }}.
+                        <button type="button" class="btn-secondary small" (click)="cargarTicketsUsuarioSrv(fila.usuarioId, true)">
+                          Cargar {{ LIMITE_LISTA }} más
+                        </button>
+                      </p>
+                    }
                   }
                 </td>
               </tr>

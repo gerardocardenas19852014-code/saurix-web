@@ -115,7 +115,7 @@ export class MetasComponent implements OnInit, OnDestroy {
           return;
         }
         this.data
-          .list<MetaPresupuestoAporte>('MetaPresupuestoAporte', { metaPresupuestoId: idsMetas })
+          .listarPorIds<MetaPresupuestoAporte>('MetaPresupuestoAporte', 'metaPresupuestoId', idsMetas)
           .subscribe((a) => this.aportes.set(a));
       },
       error: () => this.cargando.set(false),

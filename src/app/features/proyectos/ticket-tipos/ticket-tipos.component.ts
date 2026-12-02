@@ -1,3 +1,7 @@
+import { firstValueFrom as firstValueFromM905 } from 'rxjs';
+import { huellaConsulta } from '../../../shared/utils/control-consulta';
+import { ExportacionLotes } from '../../../shared/utils/exportacion-lotes';
+import { ProgresoExportacionComponent } from '../../../shared/components/progreso-exportacion/progreso-exportacion.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -34,7 +38,7 @@ const COLUMNAS_BUSQUEDA: (keyof TicketTipo & string)[] = ['clave', 'nombre'];
 @Component({
   selector: 'app-ticket-tipos',
   standalone: true,
-  imports: [ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent],
+  imports: [ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent, ProgresoExportacionComponent],
   templateUrl: './ticket-tipos.component.html',
   styleUrl: './ticket-tipos.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -132,22 +136,64 @@ export class TicketTiposComponent implements OnInit, OnDestroy {
     return filtro;
   }
 
+  // ── Mandato 90.5 (Bloque L): orden real en el servidor y exportación ────
+  protected readonly columnaOrden = signal<(keyof TicketTipo & string) | null>(null);
+  protected readonly direccionOrden = signal<'asc' | 'desc'>('asc');
+  protected readonly exportacion = new ExportacionLotes();
+  private huellaEnCurso: string | null = null;
+
+  private ordenActual(): { columna: keyof TicketTipo & string; direccion: 'asc' | 'desc' } | undefined {
+    const columna = this.columnaOrden();
+    return columna ? { columna, direccion: this.direccionOrden() } : undefined;
+  }
+
+  protected onOrdenCambio(evento: { campo: keyof TicketTipo & string; direccion: 'asc' | 'desc' }): void {
+    this.columnaOrden.set(evento.campo);
+    this.direccionOrden.set(evento.direccion);
+    this.reiniciarYCargar();
+  }
+
+  /** Exporta TODO lo que cumple los filtros y el orden APLICADOS (en lotes,
+   *  con progreso y cancelación) usando las mismas columnas del grid. */
+  protected async exportarCsvArchivo(): Promise<void> {
+    if (!this.haBuscado()) return;
+    const filtro = this.filtroActual();
+    const orden = this.ordenActual();
+    const columnas = this.columnas;
+    const clave = (c: (typeof columnas)[number]) => c.claveColumna ?? c.campo;
+    const exportadas = await this.exportacion.ejecutar({
+      nombreArchivo: 'tipos-ticket.csv',
+      columnas: columnas.map((c) => ({ clave: clave(c), etiqueta: c.etiqueta })),
+      obtenerLote: (desde, cantidad) => firstValueFromM905(this.data.listarPagina<TicketTipo>('TicketTipo', filtro, desde, cantidad, orden)),
+      transformar: (fila: TicketTipo) =>
+        Object.fromEntries(columnas.map((c) => [clave(c), c.formatear ? c.formatear(fila) : (fila[c.campo] ?? '')])) as Record<string, unknown>,
+    });
+    if (exportadas !== null) this.toast.exito(`Se descargó tipos-ticket.csv (${exportadas} registros).`);
+  }
+
   private cargar(): void {
+    // Mandato 90.5: una consulta idéntica (filtro + página + tamaño + orden)
+    // que ya está en vuelo no se vuelve a enviar (doble clic / Enter repetido).
+    const huella = huellaConsulta(this.filtroActual(), this.paginaActual(), this.preferenciasGrid.tamanoPagina(), this.ordenActual());
+    if (this.cargando() && huella === this.huellaEnCurso) return;
+    this.huellaEnCurso = huella;
     this.cargando.set(true);
     const miSecuencia = ++this.secuencia;
     const tamanio = Math.max(1, this.preferenciasGrid.tamanoPagina());
     const desde = (this.paginaActual() - 1) * tamanio;
 
-    this.data.listarPagina<TicketTipo>('TicketTipo', this.filtroActual(), desde, tamanio).subscribe({
+    this.data.listarPagina<TicketTipo>('TicketTipo', this.filtroActual(), desde, tamanio, this.ordenActual()).subscribe({
       next: ({ filas, total }) => {
         if (miSecuencia !== this.secuencia) return;
         this.tiposPagina.set(filas);
         this.totalFiltrado.set(total);
         this.cargando.set(false);
+        this.huellaEnCurso = null;
       },
       error: () => {
         if (miSecuencia !== this.secuencia) return;
         this.cargando.set(false);
+        this.huellaEnCurso = null;
       },
     });
   }
@@ -311,18 +357,29 @@ export class TicketTiposComponent implements OnInit, OnDestroy {
 
   // ── Eliminación ───────────────────────────────────────────────────────
 
+  /** Mandato 90.5: evita repetir la verificación por doble clic. */
+  private verificandoEliminar = false;
+
   pedirEliminar(tipo: TicketTipo): void {
     // Verificación de dependencias antes de borrar — ya cumplía el
     // estándar (Fase A); FK real ya bloquea con NO ACTION, este chequeo
     // solo mejora el mensaje de error. Sin cambios de lógica.
-    this.data.list<{ id: number }>('Ticket', { ticketTipoId: tipo.id }).subscribe((tickets) => {
-      if (tickets.length > 0) {
-        this.toast.advertencia(
-          `No se puede eliminar: ${tickets.length} ticket${tickets.length === 1 ? '' : 's'} usa${tickets.length === 1 ? '' : 'n'} este tipo.`,
-        );
-        return;
-      }
-      this.tipoAEliminar.set(tipo);
+    // Mandato 90.5 (Bloque G): conteo exacto en el servidor en vez de
+    // descargar todos los tickets que lo usan. Mismo mensaje y regla.
+    if (this.verificandoEliminar) return;
+    this.verificandoEliminar = true;
+    this.data.contar('Ticket', { ticketTipoId: tipo.id }).subscribe({
+      error: () => (this.verificandoEliminar = false),
+      next: (tickets) => {
+        this.verificandoEliminar = false;
+        if (tickets > 0) {
+          this.toast.advertencia(
+            `No se puede eliminar: ${tickets} ticket${tickets === 1 ? '' : 's'} usa${tickets === 1 ? '' : 'n'} este tipo.`,
+          );
+          return;
+        }
+        this.tipoAEliminar.set(tipo);
+      },
     });
   }
 

@@ -197,7 +197,7 @@ export class RecurrentesComponent implements OnInit, OnDestroy {
             return;
           }
           this.data
-            .list<MovimientoPresupuesto>('MovimientoPresupuesto', { origenRecurrenteId: idsRecurrentes })
+            .listarPorIds<MovimientoPresupuesto>('MovimientoPresupuesto', 'origenRecurrenteId', idsRecurrentes, ['id', 'fecha', 'tipo', 'cuentaPresupuestoId', 'categoriaPresupuestoId', 'monto', 'transferenciaId', 'origenRecurrenteId', 'proyectado', 'fechaCreacion', 'descripcion'])
             .subscribe((movimientos) => {
               this.movimientosOrigen.set(movimientos);
               this.avisarPendientes();

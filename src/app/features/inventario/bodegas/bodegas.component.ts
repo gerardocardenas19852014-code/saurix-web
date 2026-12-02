@@ -1,3 +1,7 @@
+import { firstValueFrom as firstValueFromM905 } from 'rxjs';
+import { huellaConsulta } from '../../../shared/utils/control-consulta';
+import { ExportacionLotes } from '../../../shared/utils/exportacion-lotes';
+import { ProgresoExportacionComponent } from '../../../shared/components/progreso-exportacion/progreso-exportacion.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -53,7 +57,7 @@ const COLUMNAS_BUSQUEDA: (keyof Bodega & string)[] = ['clave', 'nombre'];
 @Component({
   selector: 'app-bodegas',
   standalone: true,
-  imports: [ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent],
+  imports: [ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent, ProgresoExportacionComponent],
   templateUrl: './bodegas.component.html',
   styleUrl: './bodegas.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -144,22 +148,64 @@ export class BodegasComponent implements OnInit, OnDestroy {
     return filtro;
   }
 
+  // ── Mandato 90.5 (Bloque L): orden real en el servidor y exportación ────
+  protected readonly columnaOrden = signal<(keyof Bodega & string) | null>(null);
+  protected readonly direccionOrden = signal<'asc' | 'desc'>('asc');
+  protected readonly exportacion = new ExportacionLotes();
+  private huellaEnCurso: string | null = null;
+
+  private ordenActual(): { columna: keyof Bodega & string; direccion: 'asc' | 'desc' } | undefined {
+    const columna = this.columnaOrden();
+    return columna ? { columna, direccion: this.direccionOrden() } : undefined;
+  }
+
+  protected onOrdenCambio(evento: { campo: keyof Bodega & string; direccion: 'asc' | 'desc' }): void {
+    this.columnaOrden.set(evento.campo);
+    this.direccionOrden.set(evento.direccion);
+    this.reiniciarYCargar();
+  }
+
+  /** Exporta TODO lo que cumple los filtros y el orden APLICADOS (en lotes,
+   *  con progreso y cancelación) usando las mismas columnas del grid. */
+  protected async exportarCsvArchivo(): Promise<void> {
+    if (!this.haBuscado()) return;
+    const filtro = this.filtroActual();
+    const orden = this.ordenActual();
+    const columnas = this.columnas;
+    const clave = (c: (typeof columnas)[number]) => c.claveColumna ?? c.campo;
+    const exportadas = await this.exportacion.ejecutar({
+      nombreArchivo: 'bodegas.csv',
+      columnas: columnas.map((c) => ({ clave: clave(c), etiqueta: c.etiqueta })),
+      obtenerLote: (desde, cantidad) => firstValueFromM905(this.data.listarPagina<Bodega>('Bodega', filtro, desde, cantidad, orden)),
+      transformar: (fila: Bodega) =>
+        Object.fromEntries(columnas.map((c) => [clave(c), c.formatear ? c.formatear(fila) : (fila[c.campo] ?? '')])) as Record<string, unknown>,
+    });
+    if (exportadas !== null) this.toast.exito(`Se descargó bodegas.csv (${exportadas} registros).`);
+  }
+
   private cargar(): void {
+    // Mandato 90.5: una consulta idéntica (filtro + página + tamaño + orden)
+    // que ya está en vuelo no se vuelve a enviar (doble clic / Enter repetido).
+    const huella = huellaConsulta(this.filtroActual(), this.paginaActual(), this.preferenciasGrid.tamanoPagina(), this.ordenActual());
+    if (this.cargando() && huella === this.huellaEnCurso) return;
+    this.huellaEnCurso = huella;
     this.cargando.set(true);
     const miSecuencia = ++this.secuencia;
     const tamanio = Math.max(1, this.preferenciasGrid.tamanoPagina());
     const desde = (this.paginaActual() - 1) * tamanio;
 
-    this.data.listarPagina<Bodega>('Bodega', this.filtroActual(), desde, tamanio).subscribe({
+    this.data.listarPagina<Bodega>('Bodega', this.filtroActual(), desde, tamanio, this.ordenActual()).subscribe({
       next: ({ filas, total }) => {
         if (miSecuencia !== this.secuencia) return;
         this.bodegasPagina.set(filas);
         this.totalFiltrado.set(total);
         this.cargando.set(false);
+        this.huellaEnCurso = null;
       },
       error: () => {
         if (miSecuencia !== this.secuencia) return;
         this.cargando.set(false);
+        this.huellaEnCurso = null;
       },
     });
   }

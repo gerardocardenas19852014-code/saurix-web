@@ -8,35 +8,93 @@
 </p>
 
 <div class="grid-toolbar">
+  <button type="button" class="btn-primary small" title="Buscar (Alt+B)" (click)="buscar()">🔍 Buscar</button>
+  <button type="button" class="btn-secondary small" title="Limpiar filtros (Alt+L)" (click)="limpiarFiltros()">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px; margin-right:4px;">
+      <path d="M12.531 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14v6a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341l.427-.473" />
+      <path d="m16.5 3.5 5 5" />
+      <path d="m21.5 3.5-5 5" />
+    </svg>
+    Limpiar filtros
+  </button>
+
+  <div class="toolbar-group">
+    <button
+      type="button"
+      class="btn-secondary small toolbar-icon-button"
+      title="Exportar CSV (filtros aplicados)"
+      aria-label="Exportar cuentas por cobrar a CSV"
+      [disabled]="!haBuscado() || exportacion.activa()"
+      (click)="exportarCsvArchivo()"
+    >
+      ⇩
+    </button>
+  </div>
+
   <div class="grid-filter">
     <input
       type="search"
-      placeholder="Buscar por cliente o folio…"
-      [value]="busqueda()"
-      (input)="busqueda.set($any($event.target).value)"
+      placeholder="Buscar por cliente (nombre o RFC) o folio de venta…"
+      aria-label="Buscar cuentas por cobrar"
+      [value]="busquedaEnEdicion()"
+      (input)="busquedaEnEdicion.set($any($event.target).value)"
+      (keyup.enter)="buscar()"
     />
-    <label class="checkbox-inline" style="margin:0;">
-      <input type="checkbox" [checked]="soloPendientes()" (change)="soloPendientes.set($any($event.target).checked)" />
-      Solo pendientes
-    </label>
+    <select
+      class="toolbar-select"
+      aria-label="Estado"
+      [value]="estadoEnEdicion()"
+      (change)="estadoEnEdicion.set($any($event.target).value)"
+    >
+      <option value="Pendiente">Pendientes</option>
+      <option value="Pagada">Pagadas</option>
+      <option value="Cancelada">Canceladas</option>
+      <option value="Todas">Todas</option>
+    </select>
   </div>
 </div>
 
-<app-data-table
-  [columnas]="columnas"
-  [filas]="cuentasFiltradas()"
-  [cargando]="cargando()"
-  [tamanoPagina]="preferenciasGrid.tamanoPagina()"
-  [ocultarEditarEliminar]="true"
-  accionExtraEtiqueta="💰 Abonar"
-  (accionExtra)="abrirAbono($event)"
-/>
+<app-progreso-exportacion [control]="exportacion" />
+
+@if (!haBuscado()) {
+  <p class="empty" style="margin-top:20px;">Presiona "🔍 Buscar" para consultar los registros.</p>
+} @else {
+  @if (busquedaAmplia()) {
+    <p class="hint">La búsqueda coincide con demasiados clientes o folios; se muestran los primeros. Escribe un texto más específico para acotarla.</p>
+  }
+  @if (resumen(); as r) {
+    <div class="grid-resumen-cxc" role="status">
+      <span><strong>{{ r.cuentas }}</strong> cuentas</span>
+      <span>Saldo pendiente: <strong>{{ formatMoneda(r.saldoPendiente) }}</strong></span>
+      <span>0–30 días: {{ formatMoneda(r.saldo0a30) }}</span>
+      <span>31–60: {{ formatMoneda(r.saldo31a60) }}</span>
+      <span>61–90: {{ formatMoneda(r.saldo61a90) }}</span>
+      <span>+90: {{ formatMoneda(r.saldoMas90) }}</span>
+    </div>
+  }
+  <app-data-table
+    [columnas]="columnas"
+    [filas]="filas()"
+    [cargando]="cargando()"
+    [tamanoPagina]="preferenciasGrid.tamanoPagina()"
+    [modoServidor]="true"
+    [paginaExterna]="paginaActual()"
+    [totalExterno]="totalFiltrado()"
+    [campoOrdenExterno]="columnaOrden()"
+    [direccionOrdenExterno]="direccionOrden()"
+    [ocultarEditarEliminar]="true"
+    accionExtraEtiqueta="💰 Abonar"
+    (accionExtra)="abrirAbono($event)"
+    (paginaCambio)="onPaginaCambio($event)"
+    (ordenCambio)="onOrdenCambio($event)"
+  />
+}
 
 @if (cuentaAbonar(); as cuenta) {
   <div class="modal-overlay">
     <div class="modal-box" style="max-width: 440px;">
-      <h2>Registrar abono — {{ nombreCliente(cuenta.clienteId) }}</h2>
-      <p class="hint">Venta {{ folioVenta(cuenta.ventaId) }} · Saldo pendiente: <strong>{{ formatMoneda(cuenta.saldoPendiente) }}</strong></p>
+      <h2>Registrar abono — {{ cuenta.clienteNombre }}</h2>
+      <p class="hint">Venta {{ cuenta.ventaFolio }} · Saldo pendiente: <strong>{{ formatMoneda(cuenta.saldoPendiente) }}</strong></p>
 
       @if (abonosPrevios().length > 0) {
         <div class="pos-ticket-lineas" style="margin-bottom: 14px;">
@@ -71,7 +129,7 @@
 
         <div class="modal-actions">
           <button type="button" class="btn-secondary" (click)="cerrarAbono()">Cancelar</button>
-          <button type="submit" class="btn-primary" [disabled]="guardandoAbono()">Registrar abono</button>
+          <button type="submit" class="btn-primary" [disabled]="guardandoAbono()">{{ guardandoAbono() ? 'Registrando…' : 'Registrar abono' }}</button>
         </div>
       </form>
     </div>

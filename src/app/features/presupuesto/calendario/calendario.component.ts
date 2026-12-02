@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { PresupuestoAgregadosService } from '../shared/presupuesto-agregados.service';
 import { DatePipe } from '@angular/common';
 import { AuthService } from '../../../core/services/auth.service';
 import { DataClientService } from '../../../core/services/data-client.service';
@@ -56,6 +57,11 @@ export class CalendarioComponent implements OnInit, OnDestroy {
   protected readonly cuentas = signal<CuentaPresupuesto[]>([]);
   protected readonly recurrentes = signal<MovimientoRecurrentePresupuesto[]>([]);
   protected readonly movimientos = signal<MovimientoPresupuesto[]>([]);
+  /** Mandato 90.6 (SQL B6): el Calendario solo usa los movimientos para el
+   *  saldo (deuda) de cada tarjeta; con la bandera viene de fn_saldos_cuentas
+   *  en vez de descargar todo el historial. */
+  private readonly agregados = inject(PresupuestoAgregadosService);
+  private readonly saldosServidor = signal<Map<number, number> | null>(null);
   protected readonly deudas = signal<DeudaPresupuesto[]>([]);
   protected readonly metas = signal<MetaPresupuesto[]>([]);
   protected readonly cargando = signal(false);
@@ -81,7 +87,13 @@ export class CalendarioComponent implements OnInit, OnDestroy {
       .subscribe((r) => this.recurrentes.set(r));
     this.data.list<DeudaPresupuesto>('DeudaPresupuesto').subscribe((d) => this.deudas.set(d));
     this.data.list<MetaPresupuesto>('MetaPresupuesto').subscribe((m) => this.metas.set(m));
-    this.data.list<MovimientoPresupuesto>('MovimientoPresupuesto').subscribe({
+    if (this.agregados.conServidor) {
+      this.agregados
+        .saldosPorCuenta()
+        .then((m) => this.saldosServidor.set(m))
+        .catch(() => undefined)
+        .finally(() => this.cargando.set(false));
+    } else this.data.listarColumnas<MovimientoPresupuesto>('MovimientoPresupuesto', undefined, ['id', 'fecha', 'tipo', 'cuentaPresupuestoId', 'categoriaPresupuestoId', 'monto', 'transferenciaId', 'origenRecurrenteId', 'proyectado', 'fechaCreacion', 'descripcion']).subscribe({
       next: (m) => {
         this.movimientos.set(m);
         this.cargando.set(false);
@@ -94,6 +106,8 @@ export class CalendarioComponent implements OnInit, OnDestroy {
    *  muestra aquí debe ser la real, no una que incluya cargos que todavía no
    *  se han confirmado. */
   private saldoCuenta(cuentaId: number): number {
+    const saldos = this.saldosServidor();
+    if (saldos) return saldos.get(Number(cuentaId)) ?? 0;
     return this.movimientos()
       .filter((m) => Number(m.cuentaPresupuestoId) === Number(cuentaId) && !m.proyectado)
       .reduce((s, m) => s + (m.tipo === 'Ingreso' ? m.monto : -m.monto), 0);

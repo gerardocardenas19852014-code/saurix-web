@@ -22,3 +22,8 @@
   border-color: var(--accent);
   background: var(--accent-soft);
 }
+
+// Mandato 90.5: sin hueco vacío excesivo bajo la tabla (pocas filas).
+.grid-table-scroll {
+  min-height: 120px;
+}

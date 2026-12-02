@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable, from, of } from 'rxjs';
 import { FunctionsHttpError, PostgrestError } from '@supabase/supabase-js';
-import { DataClientService, FiltroNulo, FiltroRango, ResultadoPagina, OrdenPagina, FiltroBusqueda, FILTRO_BUSQUEDA, OpcionesEscritura } from './data-client.service';
+import { DataClientService, FiltroNulo, FiltroRango, ResultadoPagina, OrdenPagina, FiltroBusqueda, FILTRO_BUSQUEDA, FILTRO_O_EN, OpcionesEscritura, OpcionesListado } from './data-client.service';
 
 function esFiltroRango(valor: unknown): valor is FiltroRango {
   return typeof valor === 'object' && valor !== null && !Array.isArray(valor) && ('gte' in valor || 'lte' in valor);
@@ -147,9 +147,10 @@ export class SupabaseDataClientService extends DataClientService {
     desde: number,
     cantidad: number,
     orden?: OrdenPagina,
+    opciones?: OpcionesListado,
   ): Observable<ResultadoPagina<T>> {
     if (!entidadExiste(entidad)) return of({ filas: [], total: 0 });
-    return from(this.conToast(() => this.listarUnaPagina(entidad, filtro, desde, cantidad, orden))) as Observable<
+    return from(this.conToast(() => this.listarUnaPagina(entidad, filtro, desde, cantidad, orden, opciones))) as Observable<
       ResultadoPagina<T>
     >;
   }
@@ -168,6 +169,14 @@ export class SupabaseDataClientService extends DataClientService {
     for (const [clave, valor] of Object.entries(filtro ?? {})) {
       if (valor === null || valor === undefined || valor === '') continue;
       if (clave === FILTRO_BUSQUEDA) continue; // se valida aparte en aplicarFiltros()
+      if (clave === FILTRO_O_EN) {
+        // OR de listas: imposible solo si NINGUNA lista válida tiene valores.
+        const listas = Object.entries(valor as Record<string, unknown>).filter(
+          ([c, v]) => def.columnas.get(c) && Array.isArray(v) && v.length > 0,
+        );
+        if (listas.length === 0) return true;
+        continue;
+      }
       if (!def.columnas.get(clave)) return true;
       if (Array.isArray(valor) && valor.length === 0) return true;
     }
@@ -202,6 +211,20 @@ export class SupabaseDataClientService extends DataClientService {
         const patron = `%${escaparLike(textoLimpio).replace(/"/g, '\\"')}%`;
         const condicion = columnasReales.map((snake) => `${snake}.ilike."${patron}"`).join(',');
         consulta = consulta.or(condicion);
+        continue;
+      }
+      // OR entre listas IN de varias columnas numéricas (FILTRO_O_EN, ver
+      // data-client.service.ts). Solo números enteros — nunca texto libre
+      // dentro de la expresión de .or().
+      if (clave === FILTRO_O_EN) {
+        const partes: string[] = [];
+        for (const [c, v] of Object.entries(valor as Record<string, unknown>)) {
+          const snake = def.columnas.get(c)?.snake;
+          if (!snake || !Array.isArray(v)) continue;
+          const numeros = v.map(Number).filter((n) => Number.isInteger(n));
+          if (numeros.length) partes.push(`${snake}.in.(${numeros.join(',')})`);
+        }
+        if (partes.length) consulta = consulta.or(partes.join(','));
         continue;
       }
       const columna = def.columnas.get(clave);
@@ -288,10 +311,17 @@ export class SupabaseDataClientService extends DataClientService {
     desde: number,
     cantidad: number,
     orden?: OrdenPagina,
+    opciones?: OpcionesListado,
   ): Promise<ResultadoPagina<Fila>> {
     const def = definicionTabla(entidad);
     if (this.filtroImposible(def, filtro)) return { filas: [], total: 0 };
-    let consulta = this.aplicarFiltros(this.tabla(def).select('*', { count: 'exact' }), def, filtro);
+    let consulta = this.aplicarFiltros(
+      opciones?.conteo === 'ninguno'
+        ? this.tabla(def).select(this.listaSelect(def, opciones?.columnas))
+        : this.tabla(def).select(this.listaSelect(def, opciones?.columnas), { count: 'exact' }),
+      def,
+      filtro,
+    );
     // Whitelist de la columna de orden: solo se acepta si es un campo real
     // y conocido de ESTA entidad (def.columnas, el mismo mapa camelCase ->
     // snake_case que ya usa aplicarFiltros()) — nunca se manda tal cual al
@@ -309,11 +339,32 @@ export class SupabaseDataClientService extends DataClientService {
     }
     const { data, error, count } = await consulta.range(desde, desde + cantidad - 1);
     if (error) throw error;
-    const filas = (data ?? []).map(filaACamel);
+    // Con un SELECT armado en tiempo de ejecución (listaSelect()) supabase-js
+    // no puede inferir el tipo de fila — se trata igual que con '*'.
+    const filas = ((data ?? []) as unknown as Fila[]).map(filaACamel);
     return {
       filas: esTablaAdjuntos(def) ? await this.firmarAdjuntos(filas) : filas,
       total: count ?? filas.length,
     };
+  }
+
+  /** SELECT explícito para listarPagina() a partir de claves camelCase —
+   *  solo columnas reales y conocidas de la entidad (def.columnas), nunca un
+   *  nombre tal cual del cliente; `id` siempre incluido. Las tablas de
+   *  adjuntos siempre usan '*' (firmarAdjuntos() necesita ruta_storage).
+   *  Sin columnas válidas → '*' (comportamiento de siempre). */
+  private listaSelect(def: DefinicionTabla, columnas?: string[]): string {
+    if (!columnas?.length || esTablaAdjuntos(def)) return '*';
+    const snakes = new Set<string>(['id']);
+    let validas = 0;
+    for (const clave of columnas) {
+      const columna = def.columnas.get(clave);
+      if (columna) {
+        snakes.add(columna.snake);
+        validas++;
+      }
+    }
+    return validas > 0 ? [...snakes].join(',') : '*';
   }
 
   private async obtener(entidad: string, id: number): Promise<Fila> {

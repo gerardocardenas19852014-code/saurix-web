@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
+import { Observable, firstValueFrom, from } from 'rxjs';
+import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { DataClientService } from '../../../core/services/data-client.service';
@@ -9,6 +11,9 @@ import { SelectBuscableComponent, OpcionBuscable } from '../../../shared/compone
 import { ToastService } from '../../../shared/services/toast.service';
 import { PreferenciasGridService } from '../../../shared/services/preferencias-grid.service';
 import { exportarCsv, parsearCsv } from '../../../shared/utils/csv.util';
+import { ControlConsulta, huellaConsulta } from '../../../shared/utils/control-consulta';
+import { ExportacionLotes } from '../../../shared/utils/exportacion-lotes';
+import { ProgresoExportacionComponent } from '../../../shared/components/progreso-exportacion/progreso-exportacion.component';
 import { Producto } from './producto.model';
 import { CategoriaProducto } from '../categorias-producto/categoria-producto.model';
 import { UnidadMedida } from '../unidades-medida/unidad-medida.model';
@@ -72,10 +77,25 @@ const ENCABEZADOS_CSV = [
  *  información al cambiar de pestaña (ver pestanaActiva más abajo). */
 type PestanaProducto = 'general' | 'inventario' | 'precios' | 'tienda';
 
+/** Mandato 90.5 (Bloque C): columnas que pide el grid — sin `foto` (base64,
+ *  la columna más pesada), `descripcion` ni niveles/compra. El registro
+ *  completo se pide por id solo al editar. */
+const COLUMNAS_GRID_PRODUCTO = [
+  'id', 'codigo', 'nombre', 'categoriaProductoId', 'unidadMedidaId', 'existencia',
+  'costo', 'precioUnitario', 'proveedorId', 'activo',
+];
+/** Columnas del grid que se pueden ordenar DE VERDAD en el servidor (las
+ *  de catálogo relacionado ordenarían por id y "Existencia" se calcula por
+ *  bodega: ofrecerlas sería un ordenamiento falso). */
+const ORDENABLES_PRODUCTO = ['codigo', 'nombre', 'costo', 'precioUnitario', 'activo'];
+/** Filas de ExistenciaBodega por petición al resolver existencias de una
+ *  página (productos × bodegas). */
+const LOTE_EXISTENCIAS = 1000;
+
 @Component({
   selector: 'app-productos',
   standalone: true,
-  imports: [ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent, SelectBuscableComponent, EscaneoCodigoComponent, ImprimirEtiquetasComponent],
+  imports: [ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent, SelectBuscableComponent, EscaneoCodigoComponent, ImprimirEtiquetasComponent, ProgresoExportacionComponent],
   templateUrl: './productos.component.html',
   styleUrl: './productos.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -83,6 +103,8 @@ type PestanaProducto = 'general' | 'inventario' | 'precios' | 'tienda';
 export class ProductosComponent implements OnInit, OnDestroy {
   // Pantalla a ancho completo (html[data-wide='grid'] en styles.scss).
   ngOnDestroy(): void {
+    this.control.invalidar();
+    this.exportacion.cancelar();
     document.documentElement.removeAttribute('data-wide');
   }
 
@@ -126,6 +148,23 @@ export class ProductosComponent implements OnInit, OnDestroy {
    *  sí" al abrir la pantalla ya no tiene sentido si de todas formas el
    *  usuario va a filtrar antes de mirar resultados. */
   protected readonly busquedaRealizada = signal(false);
+
+  /** Mandato 90.5: los 4 filtros de arriba (busqueda, busquedaCodigo,
+   *  filtroCategoriaId, mostrarInactivos) son los filtros EN EDICIÓN —
+   *  nunca consultan. Estos son los APLICADOS (congelados en buscar()) que
+   *  usan paginación, orden, exportación y refresco. */
+  private aplicados = { nombre: '', codigo: '', categoriaId: 0, mostrarInactivos: false };
+  protected readonly columnaOrden = signal<keyof Producto & string>('nombre');
+  protected readonly direccionOrden = signal<'asc' | 'desc'>('asc');
+  private readonly control = new ControlConsulta();
+  protected readonly exportacion = new ExportacionLotes();
+  /** Nombres de proveedor SOLO de los proveedores que aparecen en la página
+   *  visible (antes: list('Proveedor') completo al entrar). */
+  private readonly proveedoresPagina = signal<Map<number, string>>(new Map());
+  /** Etiqueta del proveedor del producto en edición para el selector remoto. */
+  protected readonly etiquetaProveedorEdicion = signal<string | null | undefined>(undefined);
+  private abriendoEdicion = false;
+  private guardandoProducto = false;
 
   /** Página actual (1-based) de la paginación REAL contra el servidor — ver
    *  cargar(). A diferencia de [tamanoPagina] en <app-data-table> (que solo
@@ -173,6 +212,21 @@ export class ProductosComponent implements OnInit, OnDestroy {
       .map((p) => ({ valor: p.id, etiqueta: p.nombre })),
   ]);
 
+  /** Mandato 90.5: el selector de proveedor del formulario busca en el
+   *  servidor (máx. 20 resultados, solo id/nombre) en vez de cargar todos
+   *  los proveedores al entrar. "Sin proveedor" siempre se ofrece primero. */
+  protected readonly buscarProveedores = async (texto: string): Promise<OpcionBuscable[]> => {
+    const filtro: Record<string, unknown> = { activo: true };
+    if (texto.trim()) filtro['nombre'] = texto.trim();
+    const { filas } = await firstValueFrom(
+      this.data.listarPagina<{ id: number; nombre: string }>('Proveedor', filtro, 0, 20, { columna: 'nombre' }, {
+        columnas: ['id', 'nombre'],
+        conteo: 'ninguno',
+      }),
+    );
+    return [{ valor: 0, etiqueta: 'Sin proveedor' }, ...filas.map((p) => ({ valor: p.id, etiqueta: p.nombre }))];
+  };
+
   private nombreCategoria(id: number): string {
     return this.categorias().find((c) => c.id === id)?.nombre ?? '—';
   }
@@ -181,7 +235,7 @@ export class ProductosComponent implements OnInit, OnDestroy {
   }
   protected nombreProveedor(id: number | null): string {
     if (!id) return '—';
-    return this.proveedores().find((p) => p.id === id)?.nombre ?? '—';
+    return this.proveedoresPagina().get(id) ?? this.proveedores().find((p) => p.id === id)?.nombre ?? '—';
   }
 
   /** Existencia actual del producto en edición, solo para MOSTRARLA en el
@@ -276,11 +330,12 @@ export class ProductosComponent implements OnInit, OnDestroy {
   protected readonly columnas: ColumnaTabla<Producto>[] = [
     { campo: 'codigo', etiqueta: 'Código', formatear: (fila) => fila.codigo ?? '—' },
     { campo: 'nombre', etiqueta: 'Nombre' },
-    { campo: 'categoriaProductoId', etiqueta: 'Categoría', formatear: (fila) => this.nombreCategoria(fila.categoriaProductoId) },
-    { campo: 'unidadMedidaId', etiqueta: 'Unidad', formatear: (fila) => this.nombreUnidad(fila.unidadMedidaId) },
+    { campo: 'categoriaProductoId', etiqueta: 'Categoría', ordenable: false, formatear: (fila) => this.nombreCategoria(fila.categoriaProductoId) },
+    { campo: 'unidadMedidaId', etiqueta: 'Unidad', ordenable: false, formatear: (fila) => this.nombreUnidad(fila.unidadMedidaId) },
     {
       campo: 'existencia',
       claveColumna: 'tipo',
+      ordenable: false,
       etiqueta: 'Tipo',
       formatear: (fila) => (fila.existencia === null ? 'Servicio' : 'Producto'),
       claseValor: (fila) => (fila.existencia === null ? 'grid-badge-muted' : 'grid-badge-warning'),
@@ -290,9 +345,10 @@ export class ProductosComponent implements OnInit, OnDestroy {
     {
       campo: 'existencia',
       etiqueta: 'Existencia',
+      ordenable: false,
       formatear: (fila) => (fila.existencia === null ? '—' : String(existenciaTotal(fila, this.existenciasBodega()))),
     },
-    { campo: 'proveedorId', etiqueta: 'Proveedor', formatear: (fila) => this.nombreProveedor(fila.proveedorId) },
+    { campo: 'proveedorId', etiqueta: 'Proveedor', ordenable: false, formatear: (fila) => this.nombreProveedor(fila.proveedorId) },
     {
       campo: 'activo',
       etiqueta: 'Activo',
@@ -361,14 +417,13 @@ export class ProductosComponent implements OnInit, OnDestroy {
       next: (u) => this.unidades.set(u),
       error: () => {},
     });
-    this.data.list<ExistenciaBodega>('ExistenciaBodega').subscribe({
-      next: (e) => this.existenciasBodega.set(e),
-      error: () => {},
-    });
-    this.data.list<Proveedor>('Proveedor').subscribe({
-      next: (p) => this.proveedores.set(p),
-      error: () => {},
-    });
+    // Mandato 90.5 (Bloque C): ya NO se descargan al entrar ExistenciaBodega
+    // completa (productos × bodegas, la descarga más grande del sistema) ni
+    // Proveedor completo — existencias y nombres de proveedor se piden solo
+    // para la página visible (ver completarPagina()), y el selector de
+    // proveedor del formulario busca en el servidor (buscarProveedores).
+    // Categorías y unidades sí se cargan: son catálogos chicos y acotados
+    // que alimentan los combos y los nombres del grid.
   }
 
   /** Filtro actual para Producto: nombre/código son parciales (ilike),
@@ -376,13 +431,60 @@ export class ProductosComponent implements OnInit, OnDestroy {
    *  inactivos (mandarlo en false excluiría los activos, que es lo
    *  opuesto de "Mostrar inactivos" — omitirlo trae ambos). */
   private filtroActual(): Record<string, unknown> {
+    const a = this.aplicados;
     const filtro: Record<string, unknown> = {
-      nombre: this.busqueda().trim() || undefined,
-      codigo: this.busquedaCodigo().trim() || undefined,
+      nombre: a.nombre || undefined,
+      codigo: a.codigo || undefined,
     };
-    if (this.filtroCategoriaId()) filtro['categoriaProductoId'] = this.filtroCategoriaId();
-    if (!this.mostrarInactivos()) filtro['activo'] = true;
+    if (a.categoriaId) filtro['categoriaProductoId'] = a.categoriaId;
+    if (!a.mostrarInactivos) filtro['activo'] = true;
     return filtro;
+  }
+
+  private ordenActual(): { columna: keyof Producto & string; direccion: 'asc' | 'desc' } {
+    return { columna: this.columnaOrden(), direccion: this.direccionOrden() };
+  }
+
+  /** Existencias por bodega y nombres de proveedor SOLO de estos productos:
+   *  1 consulta IN de ExistenciaBodega (en lotes de 1000 filas si la página
+   *  × bodegas lo excede) + 1 consulta IN de Proveedor. Nunca una por fila. */
+  private async completarPagina(productos: Producto[]): Promise<{ existencias: ExistenciaBodega[]; proveedores: Map<number, string> }> {
+    const ids = productos.filter((p) => p.existencia !== null).map((p) => p.id);
+    const proveedorIds = [...new Set(productos.map((p) => p.proveedorId).filter((id): id is number => !!id))];
+    const existencias: ExistenciaBodega[] = [];
+    const tareas: Promise<unknown>[] = [];
+    if (ids.length) {
+      tareas.push(
+        (async () => {
+          let desde = 0;
+          let total = Infinity;
+          while (desde < total) {
+            const r = await firstValueFrom(
+              this.data.listarPagina<ExistenciaBodega>('ExistenciaBodega', { productoId: ids }, desde, LOTE_EXISTENCIAS, undefined, {
+                columnas: ['id', 'productoId', 'bodegaId', 'existencia'],
+              }),
+            );
+            existencias.push(...r.filas);
+            total = r.total;
+            if (r.filas.length === 0) break;
+            desde += r.filas.length;
+          }
+        })(),
+      );
+    }
+    let proveedores = new Map<number, string>();
+    if (proveedorIds.length) {
+      tareas.push(
+        firstValueFrom(
+          this.data.listarPagina<{ id: number; nombre: string }>('Proveedor', { id: proveedorIds }, 0, proveedorIds.length, undefined, {
+            columnas: ['id', 'nombre'],
+            conteo: 'ninguno',
+          }),
+        ).then((r) => (proveedores = new Map(r.filas.map((p) => [p.id, p.nombre])))),
+      );
+    }
+    await Promise.all(tareas);
+    return { existencias, proveedores };
   }
 
   /** Trae SOLO la página actual (paginaActual, tamaño = preferencia del
@@ -397,27 +499,101 @@ export class ProductosComponent implements OnInit, OnDestroy {
    *  irAPaginaSiguiente/irAPaginaAnterior), igual que ya hace Kanban con
    *  Ticket (ver cargarMasTickets() en kanban.component.ts, aunque ahí es
    *  "cargar más" acumulando en vez de reemplazar página por página). */
-  cargar(): void {
-    this.cargando.set(true);
+  cargar(forzar = false): void {
     const tamanio = Math.max(1, this.preferenciasGrid.tamanoPagina());
     const desde = (this.paginaActual() - 1) * tamanio;
-    this.data.listarPagina<Producto>('Producto', this.filtroActual(), desde, tamanio).subscribe({
-      next: ({ filas, total }) => {
-        this.totalProductos.set(total);
-        // Si la página en la que estábamos quedó vacía (p.ej. se acaba de
-        // eliminar el último producto de la última página, o un filtro
-        // nuevo tiene menos páginas que la posición actual), retrocede a la
-        // última página real en vez de dejar la tabla en blanco.
-        if (filas.length === 0 && this.paginaActual() > 1 && total > 0) {
-          this.paginaActual.set(Math.max(1, Math.ceil(total / tamanio)));
-          this.cargar();
-          return;
+    const filtro = this.filtroActual();
+    const orden = this.ordenActual();
+    const n = this.control.iniciar(huellaConsulta(filtro, desde, tamanio, orden), forzar);
+    if (n === null) return;
+    this.cargando.set(true);
+    const terminar = () => {
+      if (!this.control.vigente(n)) return;
+      this.control.terminar(n);
+      this.cargando.set(false);
+    };
+    this.consultarProductos(filtro, desde, tamanio, orden)
+      .subscribe({
+        next: async ({ filas, total }) => {
+          if (!this.control.vigente(n)) return;
+          // Si la página quedó vacía (p.ej. se eliminó el último producto de
+          // la última página), retrocede a la última página real.
+          if (filas.length === 0 && this.paginaActual() > 1 && total > 0) {
+            this.control.terminar(n);
+            this.paginaActual.set(Math.max(1, Math.ceil(total / tamanio)));
+            this.cargar(true);
+            return;
+          }
+          try {
+            const { existencias, proveedores } = await this.completarPagina(filas);
+            if (!this.control.vigente(n)) return;
+            this.existenciasBodega.set(existencias);
+            this.proveedoresPagina.set(proveedores);
+            this.totalProductos.set(total);
+            this.productos.set(filas);
+          } catch {
+            /* el toast ya lo mostró DataClientService */
+          } finally {
+            terminar();
+          }
+        },
+        error: () => terminar(),
+      });
+  }
+
+  /** Página de productos con el filtro/orden APLICADOS.
+   *  - Ruta compatible: listarPagina (ilike vía PostgREST; bajo RLS no usa
+   *    los índices trigram).
+   *  - FUNCIONES_SERVIDOR.productosBuscar (SQL B5): inventario.fn_productos_buscar
+   *    — mismos filtros (nombre, código, categoría, inactivos), mismo orden y
+   *    columnas, con búsqueda indexada bajo RLS. */
+  private consultarProductos(
+    filtro: Record<string, unknown>,
+    desde: number,
+    cantidad: number,
+    orden: { columna: keyof Producto & string; direccion: 'asc' | 'desc' },
+  ): Observable<{ filas: Producto[]; total: number }> {
+    if (!FUNCIONES_SERVIDOR.productosBuscar) {
+      return this.data.listarPagina<Producto>('Producto', filtro, desde, cantidad, orden, { columnas: COLUMNAS_GRID_PRODUCTO });
+    }
+    const a = this.aplicados;
+    return from(
+      (async () => {
+        const { data, error } = await this.sb.schema('inventario').rpc('fn_productos_buscar', {
+          p_nombre: a.nombre || null,
+          p_codigo: a.codigo || null,
+          p_categoria_id: a.categoriaId ? Number(a.categoriaId) : null,
+          p_mostrar_inactivos: !!a.mostrarInactivos,
+          p_orden: orden.columna,
+          p_direccion: orden.direccion,
+          p_desde: desde,
+          p_cantidad: cantidad,
+        });
+        if (error) {
+          this.toast.error('No se pudo consultar los productos.');
+          throw error;
         }
-        this.productos.set(filas);
-        this.cargando.set(false);
-      },
-      error: () => this.cargando.set(false),
-    });
+        const filas = (data ?? []) as Array<Record<string, unknown>>;
+        return {
+          total: filas.length ? Number(filas[0]['total_filas']) : 0,
+          filas: filas.map(
+            (f) =>
+              ({
+                id: Number(f['id']),
+                codigo: (f['codigo'] as string | null) ?? null,
+                nombre: String(f['nombre'] ?? ''),
+                categoriaProductoId: Number(f['categoria_producto_id']),
+                unidadMedidaId: Number(f['unidad_medida_id']),
+                existencia: f['existencia'] === null ? null : Number(f['existencia']),
+                costo: Number(f['costo']),
+                precioUnitario: Number(f['precio_unitario']),
+                proveedorId: f['proveedor_id'] === null ? null : Number(f['proveedor_id']),
+                activo: f['activo'] !== false,
+              }) as unknown as Producto,
+          ),
+        };
+      })(),
+    );
   }
 
   /** Cualquier cambio de filtro (nombre, código, categoría, mostrar
@@ -426,20 +602,85 @@ export class ProductosComponent implements OnInit, OnDestroy {
    *  que no tienen relación con lo que se acaba de buscar. */
   protected cambiarFiltro(): void {
     this.busquedaRealizada.set(true);
+    this.aplicados = {
+      nombre: this.busqueda().trim(),
+      codigo: this.busquedaCodigo().trim(),
+      categoriaId: this.filtroCategoriaId(),
+      mostrarInactivos: this.mostrarInactivos(),
+    };
     this.paginaActual.set(1);
     this.cargar();
   }
 
-  protected irAPaginaAnterior(): void {
-    if (this.paginaActual() <= 1) return;
-    this.paginaActual.update((p) => p - 1);
+  /** Solo restablece los filtros EN EDICIÓN — no consulta. */
+  protected limpiarFiltros(): void {
+    this.busqueda.set('');
+    this.busquedaCodigo.set('');
+    this.filtroCategoriaId.set(0);
+    this.mostrarInactivos.set(false);
+  }
+
+  protected onPaginaCambio(pagina: number): void {
+    this.paginaActual.set(pagina);
     this.cargar();
   }
 
-  protected irAPaginaSiguiente(): void {
-    if (this.paginaActual() >= this.totalPaginas()) return;
-    this.paginaActual.update((p) => p + 1);
+  protected onOrdenCambio(evento: { campo: keyof Producto & string; direccion: 'asc' | 'desc' }): void {
+    if (!ORDENABLES_PRODUCTO.includes(evento.campo)) return;
+    this.columnaOrden.set(evento.campo);
+    this.direccionOrden.set(evento.direccion);
+    this.paginaActual.set(1);
     this.cargar();
+  }
+
+  /** Exporta TODO lo que cumple los filtros y el orden APLICADOS, en lotes
+   *  de 500 (existencias y proveedor resueltos por lote, nunca por fila). */
+  protected async exportarCsvArchivo(): Promise<void> {
+    if (!this.busquedaRealizada()) return;
+    const filtro = this.filtroActual();
+    const orden = this.ordenActual();
+    type FilaExport = Producto & { existenciaTotal: number | null; proveedorNombre: string };
+    const exportadas = await this.exportacion.ejecutar({
+      nombreArchivo: 'productos.csv',
+      tamanoLote: 500,
+      columnas: [
+        { clave: 'codigo', etiqueta: 'Código' },
+        { clave: 'nombre', etiqueta: 'Nombre' },
+        { clave: 'categoria', etiqueta: 'Categoría' },
+        { clave: 'unidad', etiqueta: 'Unidad' },
+        { clave: 'tipo', etiqueta: 'Tipo' },
+        { clave: 'costo', etiqueta: 'Costo' },
+        { clave: 'precio', etiqueta: 'Precio' },
+        { clave: 'existencia', etiqueta: 'Existencia' },
+        { clave: 'proveedor', etiqueta: 'Proveedor' },
+        { clave: 'activo', etiqueta: 'Activo' },
+      ],
+      obtenerLote: async (desde, cantidad) => {
+        const r = await firstValueFrom(
+          this.consultarProductos(filtro, desde, cantidad, orden),
+        );
+        const { existencias, proveedores } = await this.completarPagina(r.filas);
+        const filas: FilaExport[] = r.filas.map((p) => ({
+          ...p,
+          existenciaTotal: p.existencia === null ? null : existenciaTotal(p, existencias),
+          proveedorNombre: p.proveedorId ? (proveedores.get(p.proveedorId) ?? '') : '',
+        }));
+        return { filas, total: r.total };
+      },
+      transformar: (p: FilaExport) => ({
+        codigo: p.codigo ?? '',
+        nombre: p.nombre,
+        categoria: this.nombreCategoria(p.categoriaProductoId),
+        unidad: this.nombreUnidad(p.unidadMedidaId),
+        tipo: p.existencia === null ? 'Servicio' : 'Producto',
+        costo: p.costo,
+        precio: p.precioUnitario,
+        existencia: p.existenciaTotal ?? '',
+        proveedor: p.proveedorNombre,
+        activo: p.activo !== false ? 'Sí' : 'No',
+      }),
+    });
+    if (exportadas !== null) this.toast.exito(`Se descargó productos.csv (${exportadas} registros).`);
   }
 
   nuevo(): void {
@@ -448,6 +689,7 @@ export class ProductosComponent implements OnInit, OnDestroy {
       return;
     }
     this.productoEnEdicion.set(null);
+    this.etiquetaProveedorEdicion.set('Sin proveedor');
     this.fotoActual.set('');
     this.fotoAmpliada.set(false);
     this.pestanaActiva.set('general');
@@ -473,7 +715,35 @@ export class ProductosComponent implements OnInit, OnDestroy {
     this.modalAbierto.set(true);
   }
 
-  editar(producto: Producto): void {
+  /** Mandato 90.5: la fila del grid no trae foto/descripción/niveles — se
+   *  pide el producto completo (y sus existencias por bodega) por id justo
+   *  antes de abrir el formulario, una sola vez aunque se haga doble clic. */
+  editar(fila: Producto): void {
+    if (this.abriendoEdicion) return;
+    this.abriendoEdicion = true;
+    Promise.all([
+      firstValueFrom(this.data.getById<Producto>('Producto', fila.id)),
+      fila.existencia === null ? Promise.resolve({ existencias: [], proveedores: new Map<number, string>() }) : this.completarPagina([fila]),
+    ])
+      .then(([producto, extra]) => {
+        // Las existencias del producto en edición se suman a las de la
+        // página (existenciaActualEnEdicion() lee de ahí).
+        this.existenciasBodega.update((actuales) => [
+          ...actuales.filter((e) => e.productoId !== producto.id),
+          ...extra.existencias,
+        ]);
+        this.etiquetaProveedorEdicion.set(
+          producto.proveedorId
+            ? (extra.proveedores.get(producto.proveedorId) ?? this.nombreProveedor(producto.proveedorId))
+            : 'Sin proveedor',
+        );
+        this.abrirEdicion(producto);
+      })
+      .catch(() => undefined)
+      .finally(() => (this.abriendoEdicion = false));
+  }
+
+  private abrirEdicion(producto: Producto): void {
     this.productoEnEdicion.set(producto);
     this.fotoActual.set(producto.foto ?? '');
     this.fotoAmpliada.set(false);
@@ -523,7 +793,7 @@ export class ProductosComponent implements OnInit, OnDestroy {
     // servidor por ese código exacto en su lugar (aviso best-effort, igual
     // que antes: no bloquea guardar si hay un duplicado real).
     const idActual = this.productoEnEdicion()?.id ?? 0;
-    this.data.listarPagina<Producto>('Producto', { codigo: codigoLimpio, activo: true }, 0, 5).subscribe({
+    this.data.listarPagina<Producto>('Producto', { codigo: codigoLimpio, activo: true }, 0, 5, undefined, { columnas: ['id', 'nombre', 'codigo'], conteo: 'ninguno' }).subscribe({
       next: ({ filas }) => {
         const duplicado = filas.find(
           (p) => p.id !== idActual && (p.codigo ?? '').trim().toLowerCase() === codigoLimpio.toLowerCase(),
@@ -537,6 +807,7 @@ export class ProductosComponent implements OnInit, OnDestroy {
   }
 
   guardar(): void {
+    if (this.guardandoProducto) return; // doble clic / Enter repetido
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       this.irAPestanaConError();
@@ -575,16 +846,20 @@ export class ProductosComponent implements OnInit, OnDestroy {
       ? this.data.modificacion<Producto>('Producto', payload)
       : this.data.alta<Producto>('Producto', payload);
 
+    this.guardandoProducto = true;
     peticion.subscribe({
       next: () => {
+        this.guardandoProducto = false;
         this.toast.exito(esEdicion ? 'Producto actualizado.' : 'Producto creado.');
         this.modalAbierto.set(false);
-        if (this.busquedaRealizada()) this.cargar();
+        if (this.busquedaRealizada()) this.cargar(true);
       },
       // conToast() ya muestra su propio toast de error y vuelve a lanzar —
       // sin este handler, un guardado fallido quedaba como "Uncaught (in
       // promise)" en vez de solo dejar el modal abierto para reintentar.
-      error: () => {},
+      error: () => {
+        this.guardandoProducto = false;
+      },
     });
   }
 
@@ -627,7 +902,7 @@ export class ProductosComponent implements OnInit, OnDestroy {
       next: () => {
         this.toast.exito('Producto eliminado.');
         this.productoAEliminar.set(null);
-        if (this.busquedaRealizada()) this.cargar();
+        if (this.busquedaRealizada()) this.cargar(true);
       },
       // Igual que en guardar(): sin esto, una baja fallida (p.ej. producto
       // referenciado en otra tabla) quedaba como "Uncaught (in promise)".
@@ -660,10 +935,19 @@ export class ProductosComponent implements OnInit, OnDestroy {
    *  con dos renglones de ejemplo (un producto físico y un servicio) usando
    *  claves reales si ya hay catálogos capturados, o un ejemplo genérico si
    *  todavía no hay ninguno. */
-  descargarPlantilla(): void {
+  async descargarPlantilla(): Promise<void> {
     const claveCategoria = this.categorias()[0]?.clave ?? 'GENERAL';
     const claveUnidad = this.unidades()[0]?.clave ?? 'PZA';
-    const nombreProveedor = this.proveedores()[0]?.nombre ?? '';
+    // Mandato 90.5: un solo proveedor de ejemplo (1 fila, solo nombre) en
+    // vez de depender de la lista completa de proveedores cargada al entrar.
+    const nombreProveedor = await firstValueFrom(
+      this.data.listarPagina<{ id: number; nombre: string }>('Proveedor', { activo: true }, 0, 1, { columna: 'nombre' }, {
+        columnas: ['id', 'nombre'],
+        conteo: 'ninguno',
+      }),
+    )
+      .then((r) => r.filas[0]?.nombre ?? '')
+      .catch(() => '');
     const filas = [
       {
         nombre: 'Ejemplo producto físico',

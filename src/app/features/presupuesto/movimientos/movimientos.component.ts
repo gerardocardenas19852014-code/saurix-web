@@ -1,10 +1,18 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
 import { ActivatedRoute } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService } from '../../../core/services/auth.service';
-import { DataClientService } from '../../../core/services/data-client.service';
+import { DataClientService, FILTRO_BUSQUEDA } from '../../../core/services/data-client.service';
+import { ControlConsulta, huellaConsulta } from '../../../shared/utils/control-consulta';
+import { ExportacionLotes } from '../../../shared/utils/exportacion-lotes';
+import { ProgresoExportacionComponent } from '../../../shared/components/progreso-exportacion/progreso-exportacion.component';
+import { PreferenciasGridService } from '../../../shared/services/preferencias-grid.service';
+import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
+import { SupabaseService } from '../../../core/services/supabase.service';
+import { PresupuestoAgregadosService, TotalMensual } from '../shared/presupuesto-agregados.service';
 import { AdjuntosPanelComponent } from '../../../shared/components/adjuntos-panel/adjuntos-panel.component';
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 import { ToastService } from '../../../shared/services/toast.service';
@@ -17,7 +25,6 @@ import { ValorLista } from '../../../shared/valor-lista/valor-lista.model';
 import { MovimientoPresupuesto } from './movimiento.model';
 import { PresupuestoAnual } from '../presupuesto-anual/presupuesto-anual.model';
 import { SelectBuscableComponent } from '../../../shared/components/select-buscable/select-buscable.component';
-import { exportarCsv } from '../../../shared/utils/csv.util';
 
 interface ColumnaMensual {
   etiqueta: string;
@@ -75,7 +82,7 @@ type TabMovimientos = 'movimientos' | 'cuentas' | 'grafica';
 @Component({
   selector: 'app-movimientos',
   standalone: true,
-  imports: [ReactiveFormsModule, ConfirmDialogComponent, AdjuntosPanelComponent, DatePipe, DecimalPipe, SelectBuscableComponent],
+  imports: [ReactiveFormsModule, ConfirmDialogComponent, AdjuntosPanelComponent, DatePipe, DecimalPipe, SelectBuscableComponent, ProgresoExportacionComponent],
   templateUrl: './movimientos.component.html',
   styleUrl: './movimientos.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -87,6 +94,50 @@ export class MovimientosComponent implements OnInit, OnDestroy {
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly pagoTarjeta = inject(PagoTarjetaService);
+  private readonly agregados = inject(PresupuestoAgregadosService);
+  private readonly sb = inject(SupabaseService).cliente;
+  protected readonly preferenciasGrid = inject(PreferenciasGridService);
+
+  // ── Mandato 90.5 (Bloque F, prioridad crítica) ───────────────────────────
+  // Antes: list('MovimientoPresupuesto') COMPLETO al entrar y filtros,
+  // orden, gráfica y saldos calculados en memoria sobre todo el historial.
+  // Ahora (SAURIX-CAT-001 v1.1):
+  // - Pestaña Movimientos: no consulta al entrar; filtros en edición vs
+  //   aplicados; "Buscar"/Enter; página + orden por fecha + conteo en el
+  //   servidor (filtros de cuenta/categoría/tipo/año/mes/rango/texto
+  //   traducidos a condiciones de servidor); exportación por lotes.
+  // - Pestañas Cuentas y Gráfica: sus agregados se piden solo al abrirlas
+  //   (PresupuestoAgregadosService: RPC cuando se autorice; mientras tanto
+  //   columnas mínimas en lotes y la gráfica acotada al año elegido).
+  // - La pierna contraria de una transferencia se busca en el servidor por
+  //   transferenciaId (antes: en la lista completa en memoria).
+  protected readonly haBuscado = signal(false);
+  protected readonly totalFiltrado = signal(0);
+  protected readonly paginaActual = signal(1);
+  private aplicados: Record<string, unknown> = {};
+  private ordenAplicado: 'asc' | 'desc' = 'desc';
+  private readonly control = new ControlConsulta();
+  protected readonly exportacion = new ExportacionLotes();
+  protected readonly totalPaginas = computed(() =>
+    Math.max(1, Math.ceil(this.totalFiltrado() / Math.max(1, this.preferenciasGrid.tamanoPagina()))),
+  );
+  /** Saldos por cuenta (pestaña Cuentas) — null = aún no cargados. */
+  protected readonly saldos = signal<Map<number, number> | null>(null);
+  protected readonly cargandoSaldos = signal(false);
+  /** Totales mensuales del año (pestaña Gráfica) — null = aún no cargados. */
+  private readonly totalesMensuales = signal<{ anio: number; meses: TotalMensual[] } | null>(null);
+  protected readonly cargandoGrafica = signal(false);
+
+  /** Carga perezosa: saldos al abrir Cuentas; gráfica al abrir Gráfica o
+   *  cambiar el año de trabajo con esa pestaña visible. */
+  private readonly _cargaPorPestana = effect(() => {
+    const tab = this.tabActiva();
+    const anio = this.filtroAnio() ? Number(this.filtroAnio()) : new Date().getFullYear();
+    untracked(() => {
+      if (tab === 'cuentas' && this.saldos() === null) this.cargarSaldos();
+      if (tab === 'grafica' && this.totalesMensuales()?.anio !== anio) this.cargarGrafica(anio);
+    });
+  });
 
   protected readonly presupuestosAnuales = signal<PresupuestoAnual[]>([]);
 
@@ -210,19 +261,14 @@ export class MovimientosComponent implements OnInit, OnDestroy {
    *  contar lo que ya ocurrió, no una proyección a futuro. */
   protected readonly movimientosReales = computed(() => this.movimientos().filter((m) => !m.proyectado));
 
-  /** Meses con al menos un movimiento (de más reciente a más antiguo), para el combo "Mes". */
+  /** Los 12 meses del año de trabajo (de más reciente a más antiguo) para el
+   *  combo "Mes" — antes salían de los movimientos descargados completos. */
   protected readonly mesesDisponibles = computed<OpcionMes[]>(() => {
-    const claves = new Set(this.movimientos().map((m) => claveMes(m.fecha)));
-    return [...claves]
-      .sort((a, b) => {
-        const [anioA, mesA] = a.split('-').map(Number);
-        const [anioB, mesB] = b.split('-').map(Number);
-        return anioB - anioA || mesB - mesA;
-      })
-      .map((valor) => {
-        const [anio, mes] = valor.split('-').map(Number);
-        return { valor, etiqueta: etiquetaMes(anio, mes) };
-      });
+    const anio = this.filtroAnio() ? Number(this.filtroAnio()) : new Date().getFullYear();
+    return Array.from({ length: 12 }, (_, i) => 11 - i).map((mes) => ({
+      valor: `${anio}-${mes}`,
+      etiqueta: etiquetaMes(anio, mes),
+    }));
   });
 
   /** Años dados de alta en Catálogos → "Presupuesto por año" (de más
@@ -245,29 +291,9 @@ export class MovimientosComponent implements OnInit, OnDestroy {
     this.anioTrabajo.asegurarSeleccion(this.aniosDisponibles().map(Number)),
   );
 
-  protected readonly movimientosFiltrados = computed(() => {
-    const texto = this.filtroTexto().trim().toLowerCase();
-    const cuentaId = this.filtroCuentaId();
-    const categoriaId = this.filtroCategoriaId();
-    const tipo = this.filtroTipo();
-    const mes = this.filtroMes();
-    const anio = this.filtroAnio();
-    const desde = this.filtroFechaDesde();
-    const hasta = this.filtroFechaHasta();
-    return [...this.movimientos()]
-      .filter((m) => !cuentaId || m.cuentaPresupuestoId === cuentaId)
-      .filter((m) => !categoriaId || m.categoriaPresupuestoId === categoriaId)
-      .filter((m) => !tipo || m.tipo === tipo)
-      .filter((m) => !mes || claveMes(m.fecha) === mes)
-      .filter((m) => !anio || m.fecha.slice(0, 4) === anio)
-      .filter((m) => !desde || m.fecha >= desde)
-      .filter((m) => !hasta || m.fecha <= hasta)
-      .filter((m) => !texto || m.descripcion.toLowerCase().includes(texto) || String(m.monto).includes(texto))
-      .sort((a, b) => {
-        const signo = this.ordenFecha() === 'asc' ? 1 : -1;
-        return a.fecha < b.fecha ? signo : a.fecha > b.fecha ? -signo : 0;
-      });
-  });
+  /** La página actual ya viene filtrada y ordenada por el servidor (ver
+   *  cargar()); se conserva el nombre para la plantilla. */
+  protected readonly movimientosFiltrados = computed(() => this.movimientos());
 
   /** La misma lista de movimientosFiltrados, pero agrupada por mes — para que
    *  la lista se pueda escanear fácilmente aunque crezca mucho. Como
@@ -344,13 +370,9 @@ export class MovimientosComponent implements OnInit, OnDestroy {
     for (let mes1 = desde; mes1 <= hasta; mes1++) {
       const mes = mes1 - 1; // 0-indexado, igual que claveMes()
       const etiqueta = new Date(anio, mes, 1).toLocaleDateString('es-MX', { month: 'short' });
-      const claveColumna = `${anio}-${mes}`;
-      const delMes = this.movimientosReales().filter((m) => claveMes(m.fecha) === claveColumna && !m.transferenciaId);
-      columnas.push({
-        etiqueta,
-        ingreso: delMes.filter((m) => m.tipo === 'Ingreso').reduce((s, m) => s + m.monto, 0),
-        gasto: delMes.filter((m) => m.tipo === 'Gasto').reduce((s, m) => s + m.monto, 0),
-      });
+      const datos = this.totalesMensuales();
+      const delMes = datos && datos.anio === anio ? datos.meses[mes] : null;
+      columnas.push({ etiqueta, ingreso: delMes?.ingreso ?? 0, gasto: delMes?.gasto ?? 0 });
     }
     return columnas;
   });
@@ -444,7 +466,7 @@ export class MovimientosComponent implements OnInit, OnDestroy {
       ),
     );
     this.data.list<PresupuestoAnual>('PresupuestoAnual').subscribe((p) => this.presupuestosAnuales.set(p));
-    this.cargar();
+    // Mandato 90.5: ya no se descargan los movimientos al entrar.
     this.abrirSolicitudPagoTarjetaSiExiste();
 
     // Deep link (p.ej. desde el Asistente Saurix): ?movimiento=123 abre
@@ -461,6 +483,8 @@ export class MovimientosComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.control.invalidar();
+    this.exportacion.cancelar();
     document.documentElement.removeAttribute('data-wide');
   }
 
@@ -493,24 +517,127 @@ export class MovimientosComponent implements OnInit, OnDestroy {
     this.modalAbierto.set(true);
   }
 
-  cargar(): void {
+  /** Filtros EN EDICIÓN → condiciones de servidor. El año de trabajo
+   *  (compartido con Proyección) se toma en el momento de buscar. */
+  private construirFiltro(): Record<string, unknown> {
+    const filtro: Record<string, unknown> = {};
+    if (this.filtroCuentaId()) filtro['cuentaPresupuestoId'] = this.filtroCuentaId();
+    if (this.filtroCategoriaId()) filtro['categoriaPresupuestoId'] = this.filtroCategoriaId();
+    if (this.filtroTipo()) filtro['tipo'] = this.filtroTipo();
+    // Rango de fechas = intersección de año, mes y "desde/hasta".
+    let gte = '';
+    let lte = '';
+    const anio = this.filtroAnio();
+    if (anio) {
+      gte = `${anio}-01-01`;
+      lte = `${anio}-12-31`;
+    }
+    const mes = this.filtroMes();
+    if (mes) {
+      const [a, m0] = mes.split('-').map(Number);
+      const mm = String(m0 + 1).padStart(2, '0');
+      const ultimo = new Date(a, m0 + 1, 0).getDate();
+      gte = gte > `${a}-${mm}-01` ? gte : `${a}-${mm}-01`;
+      const finMes = `${a}-${mm}-${String(ultimo).padStart(2, '0')}`;
+      lte = lte && lte < finMes ? lte : finMes;
+    }
+    if (this.filtroFechaDesde() && this.filtroFechaDesde() > gte) gte = this.filtroFechaDesde();
+    if (this.filtroFechaHasta() && (!lte || this.filtroFechaHasta() < lte)) lte = this.filtroFechaHasta();
+    if (gte || lte) filtro['fecha'] = { ...(gte ? { gte } : {}), ...(lte ? { lte } : {}) };
+    // Texto: descripción (ilike en servidor); si es un número, monto exacto.
+    const texto = this.filtroTexto().trim();
+    if (texto) {
+      const numero = Number(texto.replace(',', '.'));
+      if (texto !== '' && Number.isFinite(numero)) filtro['monto'] = numero;
+      else filtro[FILTRO_BUSQUEDA] = { columnas: ['descripcion'], texto };
+    }
+    return filtro;
+  }
+
+  /** Único disparador de una consulta nueva ("🔍 Buscar"/Enter). */
+  protected buscar(): void {
+    this.haBuscado.set(true);
+    this.aplicados = this.construirFiltro();
+    this.ordenAplicado = this.ordenFecha();
+    this.paginaActual.set(1);
+    this.cargar();
+  }
+
+  protected irAPagina(pagina: number): void {
+    if (pagina < 1 || pagina > this.totalPaginas() || this.cargando()) return;
+    this.paginaActual.set(pagina);
+    this.cargar();
+  }
+
+  /** Página actual del filtro APLICADO (orden por fecha + id). */
+  cargar(forzar = false): void {
+    if (!this.haBuscado()) return;
+    const tamanio = Math.max(1, this.preferenciasGrid.tamanoPagina());
+    const desde = (this.paginaActual() - 1) * tamanio;
+    const orden = { columna: 'fecha', direccion: this.ordenAplicado };
+    const n = this.control.iniciar(huellaConsulta(this.aplicados, desde, tamanio, orden), forzar);
+    if (n === null) return;
     this.cargando.set(true);
-    this.data.list<MovimientoPresupuesto>('MovimientoPresupuesto').subscribe({
-      next: (movimientos) => {
-        this.movimientos.set(movimientos);
+    this.data.listarPagina<MovimientoPresupuesto>('MovimientoPresupuesto', this.aplicados, desde, tamanio, orden).subscribe({
+      next: ({ filas, total }) => {
+        if (!this.control.vigente(n)) return;
+        this.control.terminar(n);
+        if (filas.length === 0 && this.paginaActual() > 1 && total > 0) {
+          this.paginaActual.set(Math.max(1, Math.ceil(total / tamanio)));
+          this.cargar(true);
+          return;
+        }
+        this.movimientos.set(filas);
+        this.totalFiltrado.set(total);
         this.cargando.set(false);
       },
-      error: () => this.cargando.set(false),
+      error: () => {
+        if (!this.control.vigente(n)) return;
+        this.control.terminar(n);
+        this.cargando.set(false);
+      },
     });
   }
 
+  /** Después de un alta/edición/baja: refresca la página aplicada (si hay
+   *  búsqueda) e invalida los agregados para que se recalculen al verlos. */
+  private refrescar(): void {
+    if (this.haBuscado()) this.cargar(true);
+    this.saldos.set(null);
+    this.totalesMensuales.set(null);
+    const tab = this.tabActiva();
+    if (tab === 'cuentas') this.cargarSaldos();
+    if (tab === 'grafica') this.cargarGrafica(this.filtroAnio() ? Number(this.filtroAnio()) : new Date().getFullYear());
+  }
+
+  private cargarSaldos(): void {
+    if (this.cargandoSaldos()) return;
+    this.cargandoSaldos.set(true);
+    this.agregados
+      .saldosPorCuenta()
+      .then((saldos) => this.saldos.set(saldos))
+      .catch(() => undefined)
+      .finally(() => this.cargandoSaldos.set(false));
+  }
+
+  private cargarGrafica(anio: number): void {
+    if (this.cargandoGrafica()) return;
+    this.cargandoGrafica.set(true);
+    this.agregados
+      .resumenMensual(anio)
+      .then((meses) => this.totalesMensuales.set({ anio, meses }))
+      .catch(() => undefined)
+      .finally(() => this.cargandoGrafica.set(false));
+  }
+
+  /** Solo restablece los filtros EN EDICIÓN (el año de trabajo compartido
+   *  no se toca) — no consulta. */
   limpiarFiltros(): void {
     this.filtroTexto.set('');
     this.filtroCuentaId.set(0);
     this.filtroCategoriaId.set(0);
     this.filtroTipo.set('');
     this.filtroMes.set('');
-    // El Año (de trabajo, compartido) no se toca aquí — ver hayFiltros.
     this.filtroFechaDesde.set('');
     this.filtroFechaHasta.set('');
     this.ordenFecha.set('desc');
@@ -525,13 +652,15 @@ export class MovimientosComponent implements OnInit, OnDestroy {
     return this.categorias().find((c) => Number(c.id) === Number(id))?.nombre ?? '—';
   }
 
-  /** Exporta lo que esté filtrado/visible en la lista (respeta buscador,
-   *  cuenta, categoría, tipo, mes/año y rango de fechas ya aplicados). */
-  exportarCsvArchivo(): void {
-    const filas = this.movimientosFiltrados();
-    exportarCsv(
-      'movimientos.csv',
-      [
+  /** Exporta TODO lo que cumple el filtro APLICADO (no solo la página), en
+   *  lotes, con el mismo orden por fecha. */
+  async exportarCsvArchivo(): Promise<void> {
+    if (!this.haBuscado()) return;
+    const filtro = this.aplicados;
+    const orden = { columna: 'fecha', direccion: this.ordenAplicado };
+    const exportadas = await this.exportacion.ejecutar({
+      nombreArchivo: 'movimientos.csv',
+      columnas: [
         { clave: 'fecha', etiqueta: 'Fecha' },
         { clave: 'tipo', etiqueta: 'Tipo' },
         { clave: 'cuenta', etiqueta: 'Cuenta' },
@@ -539,24 +668,28 @@ export class MovimientosComponent implements OnInit, OnDestroy {
         { clave: 'monto', etiqueta: 'Monto' },
         { clave: 'descripcion', etiqueta: 'Descripción' },
       ],
-      filas.map((m) => ({
+      obtenerLote: (desde, cantidad) =>
+        firstValueFrom(
+          this.data.listarPagina<MovimientoPresupuesto>('MovimientoPresupuesto', filtro, desde, cantidad, orden, {
+            columnas: ['id', 'fecha', 'tipo', 'cuentaPresupuestoId', 'categoriaPresupuestoId', 'monto', 'descripcion', 'transferenciaId'],
+          }),
+        ),
+      transformar: (m: MovimientoPresupuesto) => ({
         fecha: m.fecha,
         tipo: m.transferenciaId ? 'Transferencia' : m.tipo,
         cuenta: this.nombreCuenta(m.cuentaPresupuestoId),
         categoria: m.transferenciaId ? '—' : this.nombreCategoria(m.categoriaPresupuestoId),
         monto: m.monto,
         descripcion: m.descripcion,
-      })),
-    );
-    this.toast.exito(`Se descargó movimientos.csv (${filas.length} registro${filas.length === 1 ? '' : 's'}).`);
+      }),
+    });
+    if (exportadas !== null) this.toast.exito(`Se descargó movimientos.csv (${exportadas} registros).`);
   }
 
   /** Saldo actual de una cuenta = suma de sus ingresos menos sus gastos (no hay saldo inicial en el catálogo).
    *  Solo cuenta movimientos reales — uno proyectado a futuro aún no pasó. */
   saldoCuenta(cuentaId: number): number {
-    return this.movimientosReales()
-      .filter((m) => Number(m.cuentaPresupuestoId) === Number(cuentaId))
-      .reduce((s, m) => s + (m.tipo === 'Ingreso' ? m.monto : -m.monto), 0);
+    return this.saldos()?.get(Number(cuentaId)) ?? 0;
   }
 
   /** Fecha inicial de "Nuevo movimiento": hoy, salvo que haya un año de
@@ -573,9 +706,14 @@ export class MovimientosComponent implements OnInit, OnDestroy {
   /** Busca la otra pierna de una transferencia (mismo transferenciaId,
    *  distinto id) en la lista ya cargada en memoria — evita otra llamada al
    *  backend solo para encontrarla. */
-  private piernaContraria(movimiento: MovimientoPresupuesto): MovimientoPresupuesto | undefined {
+  private async piernaContraria(movimiento: MovimientoPresupuesto): Promise<MovimientoPresupuesto | undefined> {
     if (!movimiento.transferenciaId) return undefined;
-    return this.movimientos().find((m) => m.transferenciaId === movimiento.transferenciaId && m.id !== movimiento.id);
+    const { filas } = await firstValueFrom(
+      this.data.listarPagina<MovimientoPresupuesto>('MovimientoPresupuesto', { transferenciaId: movimiento.transferenciaId }, 0, 2, undefined, {
+        conteo: 'ninguno',
+      }),
+    );
+    return filas.find((m) => m.transferenciaId === movimiento.transferenciaId && m.id !== movimiento.id);
   }
 
   nuevo(): void {
@@ -623,7 +761,12 @@ export class MovimientosComponent implements OnInit, OnDestroy {
     this.modalAbierto.set(true);
   }
 
+  /** Mandato 90.5: evita un segundo envío (doble clic/Enter) mientras el
+   *  primero sigue en vuelo — antes podía duplicar el movimiento. */
+  private guardandoMovimiento = false;
+
   guardar(): void {
+    if (this.guardandoMovimiento) return;
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
@@ -649,26 +792,52 @@ export class MovimientosComponent implements OnInit, OnDestroy {
         creadoPorUsuarioId,
       };
       const salida = { ...base, tipo: 'Gasto' as const, cuentaPresupuestoId: Number(valor.cuentaPresupuestoId) };
+      this.guardandoMovimiento = true;
+      // Mandato 90.6 (SQL B6): ambas piernas en UNA transacción del servidor
+      // (mismos datos que el alta de dos pasos de abajo; proyectado = false).
+      if (FUNCIONES_SERVIDOR.presupuestoTransferencias) {
+        void this.guardarTransferenciaServidor(null, {
+          fecha: valor.fecha,
+          origen: Number(valor.cuentaPresupuestoId),
+          destino: Number(valor.cuentaDestinoId),
+          monto: valor.monto,
+          descripcion: valor.descripcion,
+          proyectado: false,
+        }).then((ok) => {
+          this.guardandoMovimiento = false;
+          if (ok) {
+            this.toast.exito('Transferencia registrada.');
+            this.modalAbierto.set(false);
+            this.refrescar();
+          }
+        });
+        return;
+      }
       const entrada = { ...base, tipo: 'Ingreso' as const, cuentaPresupuestoId: Number(valor.cuentaDestinoId) };
 
       this.data.alta<MovimientoPresupuesto>('MovimientoPresupuesto', salida).subscribe({
         next: (movimientoSalida) => {
           this.data.alta<MovimientoPresupuesto>('MovimientoPresupuesto', entrada).subscribe({
             next: () => {
+              this.guardandoMovimiento = false;
               this.toast.exito('Transferencia registrada.');
               this.modalAbierto.set(false);
-              this.cargar();
+              this.refrescar();
             },
             // La salida ya se guardó pero la entrada falló: se revierte la
             // salida para no dejar una transferencia con una sola pierna
             // huérfana (que aparecería como un gasto suelto sin su ingreso par).
             error: () => {
+              this.guardandoMovimiento = false;
               this.data.baja('MovimientoPresupuesto', movimientoSalida.id).subscribe();
               this.toast.error('No se pudo completar la transferencia; se revirtió el movimiento parcial. Intenta de nuevo.');
             },
           });
         },
-        error: () => this.toast.error('No se pudo registrar la transferencia. Intenta de nuevo.'),
+        error: () => {
+          this.guardandoMovimiento = false;
+          this.toast.error('No se pudo registrar la transferencia. Intenta de nuevo.');
+        },
       });
       return;
     }
@@ -688,17 +857,38 @@ export class MovimientosComponent implements OnInit, OnDestroy {
       // viene de resto — el checkbox del formulario decide su valor.
       transferenciaId: this.movimientoEnEdicion()?.transferenciaId ?? null,
     };
+    if (esEdicion && payload.transferenciaId && FUNCIONES_SERVIDOR.presupuestoTransferencias) {
+      this.guardandoMovimiento = true;
+      void this.guardarTransferenciaServidor(payload.transferenciaId, {
+        fecha: payload.fecha,
+        origen: null,
+        destino: null,
+        monto: payload.monto,
+        descripcion: payload.descripcion,
+        proyectado: !!payload.proyectado,
+      }).then((ok) => {
+        this.guardandoMovimiento = false;
+        if (ok) {
+          this.toast.exito('Transferencia actualizada (ambos movimientos).');
+          this.refrescar();
+        }
+      });
+      return;
+    }
     const peticion = esEdicion
       ? this.data.modificacion<MovimientoPresupuesto>('MovimientoPresupuesto', payload)
       : this.data.alta<MovimientoPresupuesto>('MovimientoPresupuesto', payload);
 
+    this.guardandoMovimiento = true;
     peticion.subscribe({
-      next: (resultado) => {
+      error: () => (this.guardandoMovimiento = false),
+      next: async (resultado) => {
+        this.guardandoMovimiento = false;
         // Si esta pierna pertenece a una transferencia, la fecha/monto/
         // descripción/proyectado se replican en la pierna contraria para que
         // ambas no queden desincronizadas (Tipo/Cuenta/Categoría están
         // bloqueados en el formulario para esta pierna — ver editar()).
-        const pareja = esEdicion ? this.piernaContraria(resultado) : undefined;
+        const pareja = esEdicion ? await this.piernaContraria(resultado).catch(() => undefined) : undefined;
         if (pareja) {
           this.data
             .modificacion<MovimientoPresupuesto>('MovimientoPresupuesto', {
@@ -717,10 +907,32 @@ export class MovimientosComponent implements OnInit, OnDestroy {
           esEdicion ? (pareja ? 'Transferencia actualizada (ambos movimientos).' : 'Movimiento actualizado.') : 'Movimiento creado.',
         );
         this.movimientoEnEdicion.set(resultado);
-        this.cargar();
+        this.refrescar();
         if (!esEdicion) this.modalAbierto.set(false);
       },
     });
+  }
+
+  /** Mandato 90.6 (SQL B6): alta o edición de una transferencia con sus dos
+   *  piernas en una sola transacción (presupuesto.fn_transferencia_guardar). */
+  private async guardarTransferenciaServidor(
+    transferenciaId: string | null,
+    d: { fecha: string; origen: number | null; destino: number | null; monto: number; descripcion: string | null; proyectado: boolean },
+  ): Promise<boolean> {
+    const { error } = await this.sb.schema('presupuesto').rpc('fn_transferencia_guardar', {
+      p_transferencia_id: transferenciaId,
+      p_fecha: d.fecha,
+      p_cuenta_origen_id: d.origen,
+      p_cuenta_destino_id: d.destino,
+      p_monto: d.monto,
+      p_descripcion: d.descripcion,
+      p_proyectado: d.proyectado,
+    });
+    if (error) {
+      this.toast.error(error.message || 'No se pudo guardar la transferencia. Intenta de nuevo.');
+      return false;
+    }
+    return true;
   }
 
   /** Confirma un movimiento proyectado (generado por adelantado con "Generar
@@ -733,7 +945,7 @@ export class MovimientosComponent implements OnInit, OnDestroy {
       next: (resultado) => {
         this.toast.exito('Movimiento confirmado.');
         this.movimientoEnEdicion.set(resultado);
-        this.cargar();
+        this.refrescar();
       },
     });
   }
@@ -745,7 +957,7 @@ export class MovimientosComponent implements OnInit, OnDestroy {
     this.data.modificacion<MovimientoPresupuesto>('MovimientoPresupuesto', { ...movimiento, proyectado: false }).subscribe({
       next: () => {
         this.toast.exito('Movimiento confirmado.');
-        this.cargar();
+        this.refrescar();
       },
     });
   }
@@ -763,20 +975,43 @@ export class MovimientosComponent implements OnInit, OnDestroy {
       : '¿Eliminar este movimiento?';
   }
 
-  confirmarEliminar(): void {
+  private eliminando = false;
+
+  async confirmarEliminar(): Promise<void> {
     const movimiento = this.movimientoAEliminar();
-    if (!movimiento) return;
+    if (!movimiento || this.eliminando) return;
+    this.eliminando = true;
     // Si es una pierna de transferencia, se borra junto con su pareja para
     // no dejar un movimiento huérfano sin su contraparte.
-    const pareja = this.piernaContraria(movimiento);
+    if (movimiento.transferenciaId && FUNCIONES_SERVIDOR.presupuestoTransferencias) {
+      const { error } = await this.sb.schema('presupuesto').rpc('fn_transferencia_eliminar', { p_transferencia_id: movimiento.transferenciaId });
+      this.eliminando = false;
+      if (error) {
+        this.toast.error('No se pudo eliminar la transferencia. Intenta de nuevo.');
+        return;
+      }
+      this.toast.exito('Transferencia eliminada (ambos movimientos).');
+      this.movimientoAEliminar.set(null);
+      if (this.movimientoEnEdicion()?.id === movimiento.id) this.modalAbierto.set(false);
+      this.refrescar();
+      return;
+    }
+    let pareja: MovimientoPresupuesto | undefined;
+    try {
+      pareja = await this.piernaContraria(movimiento);
+    } catch {
+      this.eliminando = false;
+      return;
+    }
 
     this.data.baja('MovimientoPresupuesto', movimiento.id).subscribe({
       next: () => {
         const finalizar = (mensaje?: string) => {
+          this.eliminando = false;
           if (mensaje) this.toast.exito(mensaje);
           this.movimientoAEliminar.set(null);
           if (this.movimientoEnEdicion()?.id === movimiento.id) this.modalAbierto.set(false);
-          this.cargar();
+          this.refrescar();
         };
         if (pareja) {
           this.data.baja('MovimientoPresupuesto', pareja.id).subscribe({
@@ -790,6 +1025,7 @@ export class MovimientosComponent implements OnInit, OnDestroy {
           finalizar('Movimiento eliminado.');
         }
       },
+      error: () => (this.eliminando = false),
     });
   }
 }

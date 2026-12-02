@@ -11,11 +11,14 @@ import {
   viewChild,
 } from '@angular/core';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
+import { firstValueFrom } from 'rxjs';
 import { DataClientService, FiltroBusqueda, FILTRO_BUSQUEDA } from '../../../core/services/data-client.service';
 import { ColumnaTabla, DataTableComponent } from '../../../shared/components/data-table/data-table.component';
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 import { ToastService } from '../../../shared/services/toast.service';
 import { PreferenciasGridService } from '../../../shared/services/preferencias-grid.service';
+import { ExportacionLotes } from '../../../shared/utils/exportacion-lotes';
+import { ProgresoExportacionComponent } from '../../../shared/components/progreso-exportacion/progreso-exportacion.component';
 import { CategoriaProducto } from './categoria-producto.model';
 
 /** Columnas de texto sobre las que busca la caja de búsqueda (clave o
@@ -23,6 +26,12 @@ import { CategoriaProducto } from './categoria-producto.model';
  *  usa Usuarios (ver data-client.service.ts), resuelto server-side vía
  *  .or() en SupabaseDataClientService. */
 const COLUMNAS_BUSQUEDA: (keyof CategoriaProducto & string)[] = ['clave', 'nombre'];
+/** Mandato 90.4: columnas que el grid (y el formulario de edición, que
+ *  parte de la misma fila) realmente usan — antes `select('*')` traía
+ *  también empresa y auditoría. Son exactamente los campos del modelo. */
+const COLUMNAS_GRID: (keyof CategoriaProducto & string)[] = ['id', 'clave', 'nombre', 'descripcion', 'activo'];
+/** Mismo tamaño de lote que el resto de exportaciones homologadas. */
+const TAMANO_LOTE_EXPORTAR = 1000;
 
 /**
  * Mandato 83 (estándar de catálogos administrativos): esta pantalla deja de
@@ -35,11 +44,24 @@ const COLUMNAS_BUSQUEDA: (keyof CategoriaProducto & string)[] = ['clave', 'nombr
  * preferencia del usuario (PreferenciasGridService) — no se le pone un
  * mínimo propio. Pensada para copiarse tal cual al resto de catálogos
  * administrativos una vez aprobada aquí.
+ *
+ * Mandato 90.4 — completa la homologación a SAURIX-CAT-001 v1.1:
+ * - Búsqueda manual: ya no se consulta al entrar (`haBuscado`; el grid
+ *   arranca vacío con la invitación a buscar).
+ * - Orden server-side por columna (antes el grid quedaba en orden por id y
+ *   el clic en el encabezado no se atendía en modo servidor).
+ * - Exportación CSV con filtros y orden aplicados.
+ * - El grid pide solo sus columnas (COLUMNAS_GRID).
+ * - "¿Hay productos usando esta categoría?" se resuelve con un conteo
+ *   (listarPagina(..., 0, 1).total) en vez de descargar con list() TODOS los
+ *   productos de la categoría.
+ * - Solicitudes duplicadas: consulta idéntica en vuelo no se repite;
+ *   verificar/eliminar/exportar tienen su propia bandera "en curso".
  */
 @Component({
   selector: 'app-categorias-producto',
   standalone: true,
-  imports: [ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent],
+  imports: [ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent, ProgresoExportacionComponent],
   templateUrl: './categorias-producto.component.html',
   styleUrl: './categorias-producto.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -55,6 +77,11 @@ export class CategoriasProductoComponent implements OnInit, OnDestroy {
   protected readonly totalFiltrado = signal(0);
   protected readonly paginaActual = signal(1);
   protected readonly cargando = signal(false);
+  /** false hasta la primera búsqueda — nunca se consulta al entrar. */
+  protected readonly haBuscado = signal(false);
+  protected readonly exportacion = new ExportacionLotes();
+  protected readonly columnaOrden = signal<keyof CategoriaProducto & string>('nombre');
+  protected readonly direccionOrden = signal<'asc' | 'desc'>('asc');
 
   /** Filtro "en edición" — lo que el usuario está escribiendo/marcando
    *  todavía, sin aplicar (Mandato 83: nunca dispara una consulta por sí
@@ -74,6 +101,12 @@ export class CategoriasProductoComponent implements OnInit, OnDestroy {
    *  nueva, la respuesta de una petición anterior se ignora aunque llegue
    *  después. */
   private secuencia = 0;
+  /** Huella de la consulta en vuelo — una idéntica no se vuelve a enviar. */
+  private consultaEnCurso: string | null = null;
+  /** true mientras se verifica si la categoría tiene productos o se
+   *  elimina — evita dobles peticiones por doble clic. */
+  private verificandoEliminar = false;
+  protected readonly eliminando = signal(false);
 
   // ── Modal Nuevo/Editar ──────────────────────────────────────────────────
   protected readonly modalAbierto = signal(false);
@@ -129,7 +162,8 @@ export class CategoriasProductoComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     document.documentElement.setAttribute('data-wide', 'grid');
-    this.cargar();
+    // Mandato 90.4: sin consulta al entrar — el grid arranca vacío hasta
+    // "Buscar"/Enter (antes aquí se llamaba a cargar()).
   }
 
   ngOnDestroy(): void {
@@ -154,24 +188,40 @@ export class CategoriasProductoComponent implements OnInit, OnDestroy {
 
   /** Carga SOLO la página actual con el filtro ya aplicado — nunca el
    *  catálogo completo (Mandato 83, Sección 3). */
-  private cargar(): void {
-    this.cargando.set(true);
-    const miSecuencia = ++this.secuencia;
+  private ordenActual(): { columna: keyof CategoriaProducto & string; direccion: 'asc' | 'desc' } {
+    return { columna: this.columnaOrden(), direccion: this.direccionOrden() };
+  }
+
+  /** `forzar`: refresco tras alta/edición/baja — nunca se descarta por
+   *  coincidir con la consulta en vuelo (los datos cambiaron). */
+  private cargar(forzar = false): void {
     const tamanio = Math.max(1, this.preferenciasGrid.tamanoPagina());
     const desde = (this.paginaActual() - 1) * tamanio;
+    const filtro = this.filtroActual();
+    const orden = this.ordenActual();
+    const huella = JSON.stringify([filtro, desde, tamanio, orden]);
+    if (!forzar && this.cargando() && huella === this.consultaEnCurso) return;
 
-    this.data.listarPagina<CategoriaProducto>('CategoriaProducto', this.filtroActual(), desde, tamanio).subscribe({
-      next: ({ filas, total }) => {
-        if (miSecuencia !== this.secuencia) return; // respuesta vieja, se descarta
-        this.categoriasPagina.set(filas);
-        this.totalFiltrado.set(total);
-        this.cargando.set(false);
-      },
-      error: () => {
-        if (miSecuencia !== this.secuencia) return;
-        this.cargando.set(false);
-      },
-    });
+    this.consultaEnCurso = huella;
+    this.cargando.set(true);
+    const miSecuencia = ++this.secuencia;
+
+    this.data
+      .listarPagina<CategoriaProducto>('CategoriaProducto', filtro, desde, tamanio, orden, { columnas: COLUMNAS_GRID })
+      .subscribe({
+        next: ({ filas, total }) => {
+          if (miSecuencia !== this.secuencia) return; // respuesta vieja, se descarta
+          this.categoriasPagina.set(filas);
+          this.totalFiltrado.set(total);
+          this.consultaEnCurso = null;
+          this.cargando.set(false);
+        },
+        error: () => {
+          if (miSecuencia !== this.secuencia) return;
+          this.consultaEnCurso = null;
+          this.cargando.set(false);
+        },
+      });
   }
 
   private reiniciarYCargar(): void {
@@ -183,6 +233,7 @@ export class CategoriasProductoComponent implements OnInit, OnDestroy {
    *  dentro del formulario de búsqueda (nunca en cada tecla, Mandato 83
    *  Sección 2). "Congela" el filtro en edición como filtro aplicado. */
   protected buscar(): void {
+    this.haBuscado.set(true);
     this.busquedaAplicada = this.busquedaEnEdicion();
     this.mostrarInactivasAplicado = this.mostrarInactivasEnEdicion();
     this.reiniciarYCargar();
@@ -200,6 +251,47 @@ export class CategoriasProductoComponent implements OnInit, OnDestroy {
   protected onPaginaCambio(pagina: number): void {
     this.paginaActual.set(pagina);
     this.cargar();
+  }
+
+  protected onOrdenCambio(evento: { campo: keyof CategoriaProducto & string; direccion: 'asc' | 'desc' }): void {
+    this.columnaOrden.set(evento.campo);
+    this.direccionOrden.set(evento.direccion);
+    this.reiniciarYCargar();
+  }
+
+  // ── Exportar CSV ────────────────────────────────────────────────────────
+
+  /** Exporta TODO lo que cumple el filtro y orden APLICADOS, en lotes.
+   *  Deshabilitado hasta la primera búsqueda y mientras otra está en curso. */
+  /** Mandato 90.5 (§17): filtros/orden APLICADOS congelados al iniciar,
+   *  en lotes, con progreso y cancelación. */
+  async exportarCsvArchivo(): Promise<void> {
+    if (!this.haBuscado() || this.exportacion.activa()) return;
+    const filtro = this.filtroActual();
+    const orden = this.ordenActual();
+    const exportadas = await this.exportacion.ejecutar({
+      nombreArchivo: 'categorias-producto.csv',
+      tamanoLote: TAMANO_LOTE_EXPORTAR,
+      columnas: [
+        { clave: 'clave', etiqueta: 'Clave' },
+        { clave: 'nombre', etiqueta: 'Nombre' },
+        { clave: 'descripcion', etiqueta: 'Descripción' },
+        { clave: 'activo', etiqueta: 'Activo' },
+      ],
+      obtenerLote: (desde, cantidad) =>
+        firstValueFrom(
+          this.data.listarPagina<CategoriaProducto>('CategoriaProducto', filtro, desde, cantidad, orden, { columnas: COLUMNAS_GRID }),
+        ),
+      transformar: (f: CategoriaProducto) => ({
+        clave: f.clave,
+        nombre: f.nombre,
+        descripcion: f.descripcion ?? '',
+        activo: f.activo !== false ? 'Sí' : 'No',
+      }),
+    });
+    if (exportadas !== null) {
+      this.toast.exito(`Se descargó categorias-producto.csv (${exportadas} registro${exportadas === 1 ? '' : 's'}).`);
+    }
   }
 
   // ── Alta / edición ──────────────────────────────────────────────────────
@@ -371,7 +463,9 @@ export class CategoriasProductoComponent implements OnInit, OnDestroy {
         this.guardando.set(false);
         this.toast.exito(esEdicion ? 'Categoría actualizada.' : 'Categoría creada.');
         this.cerrarModal();
-        this.cargar();
+        // Solo se refresca si ya hay una búsqueda aplicada — un alta antes
+        // de buscar no dispara una consulta que el usuario no pidió.
+        if (this.haBuscado()) this.cargar(true);
       },
       // El error ya se muestra vía el toast genérico de DataClientService
       // (incluye "Ya existe un registro con esos datos." para clave
@@ -384,23 +478,40 @@ export class CategoriasProductoComponent implements OnInit, OnDestroy {
 
   // ── Eliminación ───────────────────────────────────────────────────────
 
+  /** Antes: list('Producto', {categoriaProductoId}) descargaba TODOS los
+   *  productos de la categoría (filas completas) solo para contarlos. Ahora
+   *  se pide una sola fila con `count` exacto — mismo mensaje y misma
+   *  regla de negocio (no se elimina si algún producto la usa). */
   pedirEliminar(categoria: CategoriaProducto): void {
-    this.data.list<{ id: number }>('Producto', { categoriaProductoId: categoria.id }).subscribe((productos) => {
-      if (productos.length > 0) {
-        this.toast.advertencia(
-          `No se puede eliminar: ${productos.length} producto${productos.length === 1 ? '' : 's'} usa${productos.length === 1 ? '' : 'n'} esta categoría.`,
-        );
-        return;
-      }
-      this.categoriaAEliminar.set(categoria);
-    });
+    if (this.verificandoEliminar) return;
+    this.verificandoEliminar = true;
+    this.data
+      .listarPagina<{ id: number }>('Producto', { categoriaProductoId: categoria.id }, 0, 1, undefined, { columnas: ['id'] })
+      .subscribe({
+        next: ({ total }) => {
+          this.verificandoEliminar = false;
+          if (total > 0) {
+            this.toast.advertencia(
+              `No se puede eliminar: ${total} producto${total === 1 ? '' : 's'} usa${total === 1 ? '' : 'n'} esta categoría.`,
+            );
+            return;
+          }
+          this.categoriaAEliminar.set(categoria);
+        },
+        error: () => {
+          this.verificandoEliminar = false;
+        },
+      });
   }
 
   confirmarEliminar(): void {
     const categoria = this.categoriaAEliminar();
-    if (!categoria) return;
+    if (!categoria || this.eliminando()) return;
+    this.eliminando.set(true);
     this.data.baja('CategoriaProducto', categoria.id).subscribe({
+      error: () => this.eliminando.set(false),
       next: () => {
+        this.eliminando.set(false);
         this.toast.exito('Categoría eliminada.');
         this.categoriaAEliminar.set(null);
         // Si era la última fila de una página distinta de la primera, se
@@ -409,7 +520,7 @@ export class CategoriasProductoComponent implements OnInit, OnDestroy {
         if (this.categoriasPagina().length === 1 && this.paginaActual() > 1) {
           this.paginaActual.update((p) => p - 1);
         }
-        this.cargar();
+        this.cargar(true);
       },
     });
   }

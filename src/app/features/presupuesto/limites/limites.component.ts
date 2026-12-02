@@ -78,7 +78,7 @@ export class LimitesComponent implements OnInit, OnDestroy {
       lte: textoFechaDeLocal(hoy.getFullYear(), hoy.getMonth(), ultimoDiaMes),
     };
     this.data
-      .list<MovimientoPresupuesto>('MovimientoPresupuesto', { fecha: rangoMesActual })
+      .listarColumnas<MovimientoPresupuesto>('MovimientoPresupuesto', { fecha: rangoMesActual }, ['id', 'fecha', 'tipo', 'cuentaPresupuestoId', 'categoriaPresupuestoId', 'monto', 'transferenciaId', 'origenRecurrenteId', 'proyectado', 'fechaCreacion'])
       .subscribe((m) => this.movimientos.set(m));
     this.cargar();
   }

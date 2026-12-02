@@ -6,7 +6,7 @@ import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialo
 import { ToastService } from '../../../shared/services/toast.service';
 import { PreferenciasGridService } from '../../../shared/services/preferencias-grid.service';
 import { ValorLista } from '../../../shared/valor-lista/valor-lista.model';
-import { obtenerOSembrarValorLista } from '../familia.util';
+import { obtenerValorListaOPredeterminados } from '../familia.util';
 import { ContactoFamiliar, GRUPO_CATEGORIA_CONTACTO, SEMILLA_CATEGORIA_CONTACTO } from '../contacto-familiar.model';
 
 const ENTIDAD = 'ContactoFamiliar';
@@ -22,7 +22,7 @@ const ENTIDAD = 'ContactoFamiliar';
  * La categoría es un catálogo ValorLista propio (grupo GRUPO_CATEGORIA_CONTACTO,
  * ver categoria-contacto.component.ts bajo Familia → Catálogos), igual que
  * Parentesco/Tipo de sangre/etc. — se siembra solo la primera vez que se usa
- * (obtenerOSembrarValorLista), así el filtro/combo nunca aparece vacío.
+ * (obtenerValorListaOPredeterminados), así el filtro/combo nunca aparece vacío.
  */
 @Component({
   selector: 'app-directorio-familiar',
@@ -81,7 +81,7 @@ export class DirectorioFamiliarComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     document.documentElement.setAttribute('data-wide', 'grid');
-    obtenerOSembrarValorLista(this.data, GRUPO_CATEGORIA_CONTACTO, SEMILLA_CATEGORIA_CONTACTO).subscribe((v) =>
+    obtenerValorListaOPredeterminados(this.data, GRUPO_CATEGORIA_CONTACTO, SEMILLA_CATEGORIA_CONTACTO).subscribe((v) =>
       this.categorias.set(v.filter((r) => r.activo !== false).sort((a, b) => a.orden - b.orden)),
     );
     this.cargar();

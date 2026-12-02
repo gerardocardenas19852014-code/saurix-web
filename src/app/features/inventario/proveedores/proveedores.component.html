@@ -12,6 +12,19 @@
     Limpiar filtros
   </button>
 
+  <div class="toolbar-group">
+    <button
+      type="button"
+      class="btn-secondary small toolbar-icon-button"
+      title="Exportar CSV (filtros aplicados)"
+      aria-label="Exportar a CSV"
+      [disabled]="!haBuscado() || exportacion.activa()"
+      (click)="exportarCsvArchivo()"
+    >
+      ⇩
+    </button>
+  </div>
+
   <div class="grid-filter">
     <input
       type="search"
@@ -34,6 +47,8 @@
 <!-- Mandato 84: no se consulta nada al abrir la pantalla (ver ngOnInit() en
      el .ts) -- solo se muestra esta invitación hasta que el usuario presione
      "Buscar" o Enter por primera vez (mismo criterio que historial-ventas). -->
+<app-progreso-exportacion [control]="exportacion" />
+
 @if (!haBuscado()) {
   <p class="empty" style="margin-top:20px;">Presiona "🔍 Buscar" para consultar los registros.</p>
 } @else {
@@ -51,6 +66,9 @@
   (editar)="editar($event)"
   (eliminar)="pedirEliminar($event)"
   (paginaCambio)="onPaginaCambio($event)"
+  (ordenCambio)="onOrdenCambio($event)"
+  [campoOrdenExterno]="columnaOrden()"
+  [direccionOrdenExterno]="direccionOrden()"
 />
 }
 

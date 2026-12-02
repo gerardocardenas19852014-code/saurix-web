@@ -1,3 +1,17 @@
 /* Reutiliza .grid-toolbar/.grid-filter/.modal-overlay/.pos-ticket-* globales
  * (antes usaba ".toolbar", una clase que nunca existió en styles.scss — el buscador
  * se veía sin estilo alguno, distinto al resto de catálogos). */
+
+/* Mandato 90.5: franja de totales/antigüedad del filtro aplicado (solo
+ * visible con la RPC fn_cxc_resumen activa). */
+.grid-resumen-cxc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper-raised);
+  font-size: 13px;
+}

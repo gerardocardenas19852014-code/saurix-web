@@ -64,6 +64,9 @@
   }
 </div>
 
+@if (errorSrv()) {
+  <p class="form-error" role="alert">{{ errorSrv() }}</p>
+}
 @if (cargando()) {
   <p class="empty">Cargando…</p>
 } @else {

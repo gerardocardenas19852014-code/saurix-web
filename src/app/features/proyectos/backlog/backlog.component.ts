@@ -5,7 +5,7 @@ import { Observable, forkJoin, of } from 'rxjs';
 import { DataClientService, ResultadoPagina } from '../../../core/services/data-client.service';
 import { ToastService } from '../../../shared/services/toast.service';
 import { colorAvatar, colorBadgeFondo, colorBadgeTexto, iniciales } from '../kanban/avatar.util';
-import { Ticket } from '../kanban/ticket.model';
+import { Ticket, COLUMNAS_TICKET_VISTAS } from '../kanban/ticket.model';
 import { ProyectoOpcion, TableroColumna } from '../tableros/tablero-columna.model';
 import { TicketPrioridad } from '../ticket-prioridades/ticket-prioridad.model';
 import { TicketTipo } from '../ticket-tipos/ticket-tipo.model';
@@ -332,7 +332,7 @@ export class BacklogComponent implements OnInit {
   private cargarTicketsDeSprintCerrado(sprintId: number): void {
     if (this.ticketsSprintCerradoCargado().has(sprintId)) return;
     const proyectoId = this.proyectoSeleccionadoId();
-    this.data.list<Ticket>('Ticket', { proyectoId, activo: true, sprintId }).subscribe({
+    this.data.listarColumnas<Ticket>('Ticket', { proyectoId, activo: true, sprintId }, COLUMNAS_TICKET_VISTAS).subscribe({
       next: (tickets) => {
         this.tickets.update((actuales) => [...actuales, ...tickets]);
         this.ticketsSprintCerradoCargado.update((set) => new Set(set).add(sprintId));

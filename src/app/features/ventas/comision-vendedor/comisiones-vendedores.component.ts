@@ -1,3 +1,6 @@
+import { firstValueFrom } from 'rxjs';
+import { ExportacionLotes } from '../../../shared/utils/exportacion-lotes';
+import { ProgresoExportacionComponent } from '../../../shared/components/progreso-exportacion/progreso-exportacion.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -11,7 +14,6 @@ import {
   viewChild,
 } from '@angular/core';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
-import { forkJoin, from } from 'rxjs';
 import { DataClientService, FiltroBusqueda, FILTRO_BUSQUEDA } from '../../../core/services/data-client.service';
 import { ColumnaTabla, DataTableComponent } from '../../../shared/components/data-table/data-table.component';
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
@@ -54,7 +56,7 @@ interface FilaVendedor {
 @Component({
   selector: 'app-comisiones-vendedores',
   standalone: true,
-  imports: [ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent],
+  imports: [ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent, ProgresoExportacionComponent],
   templateUrl: './comisiones-vendedores.component.html',
   styleUrl: './comisiones-vendedores.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -89,6 +91,7 @@ export class ComisionesVendedoresComponent implements OnInit, OnDestroy {
     {
       campo: 'comision',
       etiqueta: 'Comisión configurada',
+      ordenable: false,
       formatear: (f) =>
         f.comision
           ? f.comision.tipo === 'Porcentaje'
@@ -145,34 +148,97 @@ export class ComisionesVendedoresComponent implements OnInit, OnDestroy {
   /** Usuario (paginado/filtrado en servidor) + ComisionVendedor (catálogo
    *  acotado al número de vendedores -- se trae completo en paralelo, igual
    *  que antes de esta homologación, no uno por fila). */
+  // ── Mandato 90.5 (Bloque L) ─────────────────────────────────────────────
+  // Orden real en el servidor (Vendedor = nombre del usuario), comisiones
+  // SOLO de los vendedores de la página (antes: catálogo de comisiones
+  // completo en cada carga), exportación por lotes y sin solicitudes
+  // idénticas simultáneas.
+  protected readonly columnaOrden = signal<'usuario' | null>(null);
+  protected readonly direccionOrden = signal<'asc' | 'desc'>('asc');
+  protected readonly exportacion = new ExportacionLotes();
+  private huellaEnCurso: string | null = null;
+
+  private ordenActual(): { columna: string; direccion: 'asc' | 'desc' } | undefined {
+    return this.columnaOrden() ? { columna: 'nombre', direccion: this.direccionOrden() } : undefined;
+  }
+
+  protected onOrdenCambio(evento: { campo: string; direccion: 'asc' | 'desc' }): void {
+    if (evento.campo !== 'usuario') return;
+    this.columnaOrden.set('usuario');
+    this.direccionOrden.set(evento.direccion);
+    this.reiniciarYCargar();
+  }
+
+  /** Página de vendedores + sus comisiones (1 consulta IN). */
+  private async paginaConComisiones(
+    filtro: Record<string, unknown>,
+    desde: number,
+    cantidad: number,
+    orden: { columna: string; direccion: 'asc' | 'desc' } | undefined,
+  ): Promise<{ filas: FilaVendedor[]; total: number; comisiones: ComisionVendedor[] }> {
+    const pagina = await firstValueFrom(this.data.listarPagina<Usuario>('Usuario', filtro, desde, cantidad, orden));
+    const ids = pagina.filas.map((u) => u.id);
+    const comisiones = ids.length
+      ? (
+          await firstValueFrom(
+            this.data.listarPagina<ComisionVendedor>('ComisionVendedor', { usuarioId: ids }, 0, ids.length * 2, undefined, { conteo: 'ninguno' }),
+          )
+        ).filas
+      : [];
+    return {
+      total: pagina.total,
+      comisiones,
+      filas: pagina.filas.map((usuario) => ({
+        id: usuario.id,
+        usuario,
+        comision: comisiones.find((c) => c.usuarioId === usuario.id) ?? null,
+      })),
+    };
+  }
+
   private cargar(): void {
-    this.cargando.set(true);
-    const miSecuencia = ++this.secuencia;
     const tamanio = Math.max(1, this.preferenciasGrid.tamanoPagina());
     const desde = (this.paginaActual() - 1) * tamanio;
+    const filtro = this.filtroActual();
+    const orden = this.ordenActual();
+    const huella = JSON.stringify([filtro, desde, tamanio, orden]);
+    if (this.cargando() && huella === this.huellaEnCurso) return;
+    this.huellaEnCurso = huella;
+    this.cargando.set(true);
+    const miSecuencia = ++this.secuencia;
 
-    forkJoin({
-      pagina: this.data.listarPagina<Usuario>('Usuario', this.filtroActual(), desde, tamanio),
-      comisiones: from(this.comisionService.listar()),
-    }).subscribe({
-      next: ({ pagina, comisiones }) => {
+    this.paginaConComisiones(filtro, desde, tamanio, orden)
+      .then(({ filas, total, comisiones }) => {
         if (miSecuencia !== this.secuencia) return;
         this.comisiones.set(comisiones);
-        this.filas.set(
-          pagina.filas.map((usuario) => ({
-            id: usuario.id,
-            usuario,
-            comision: comisiones.find((c) => c.usuarioId === usuario.id) ?? null,
-          })),
-        );
-        this.totalFiltrado.set(pagina.total);
-        this.cargando.set(false);
-      },
-      error: () => {
+        this.filas.set(filas);
+        this.totalFiltrado.set(total);
+      })
+      .catch(() => undefined)
+      .finally(() => {
         if (miSecuencia !== this.secuencia) return;
+        this.huellaEnCurso = null;
         this.cargando.set(false);
-      },
+      });
+  }
+
+  protected async exportarCsvArchivo(): Promise<void> {
+    if (!this.haBuscado()) return;
+    const filtro = this.filtroActual();
+    const orden = this.ordenActual();
+    const exportadas = await this.exportacion.ejecutar({
+      nombreArchivo: 'comisiones-vendedores.csv',
+      columnas: [
+        { clave: 'vendedor', etiqueta: 'Vendedor' },
+        { clave: 'comision', etiqueta: 'Comisión configurada' },
+      ],
+      obtenerLote: (desde, cantidad) => this.paginaConComisiones(filtro, desde, cantidad, orden),
+      transformar: (f: FilaVendedor) => ({
+        vendedor: nombreCompletoUsuario(f.usuario),
+        comision: this.columnas[1].formatear ? this.columnas[1].formatear(f) : '',
+      }),
     });
+    if (exportadas !== null) this.toast.exito(`Se descargó comisiones-vendedores.csv (${exportadas} registros).`);
   }
 
   private reiniciarYCargar(): void {

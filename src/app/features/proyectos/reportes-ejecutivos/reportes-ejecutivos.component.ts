@@ -1,11 +1,12 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { DataClientService } from '../../../core/services/data-client.service';
 import { PreferenciasGridService } from '../../../shared/services/preferencias-grid.service';
 import { ColumnaCsv, exportarCsv } from '../../../shared/utils/csv.util';
 import { colorBadgeFondo, colorBadgeTexto } from '../kanban/avatar.util';
-import { Ticket, TicketHistorialEstado, UsuarioOpcion } from '../kanban/ticket.model';
+import { Ticket, TicketHistorialEstado, UsuarioOpcion, COLUMNAS_TICKET_VISTAS } from '../kanban/ticket.model';
 import { Sprint } from '../sprints/sprint.model';
 import { ProyectoOpcion, TableroColumna } from '../tableros/tablero-columna.model';
+import { ProyectosServidorService, ReportesEjecutivosServidor } from '../shared/proyectos-servidor.service';
 import { TicketPrioridad } from '../ticket-prioridades/ticket-prioridad.model';
 import { TicketModulo } from '../ticket-modulos/ticket-modulo.model';
 import { Usuario, nombreCompletoUsuario } from '../../seguridad/usuarios/usuario.model';
@@ -84,6 +85,65 @@ export class ReportesEjecutivosComponent implements OnInit {
   private readonly MS_POR_DIA = 86400000;
 
   protected readonly cargando = signal(false);
+
+  /** Mandato 90.6 (SQL B7, bandera proyectosAgregados): las 6 gráficas salen
+   *  de proyectos.fn_reportes_ejecutivos (un JSON acotado) y la tabla de
+   *  tickets del sprint elegido de fn_tickets_consulta. No se descargan los
+   *  tickets ni el historial de toda la empresa. Corrige además el CFD del
+   *  día de HOY, que en la ruta sin bandera sale en cero (hallazgo 90.6-P07). */
+  private readonly srv = inject(ProyectosServidorService);
+  protected readonly modoServidor = this.srv.activo;
+  private readonly reporteSrv = signal<ReportesEjecutivosServidor>({});
+  private readonly ticketsSprintSrv = signal<{ sprintId: number; tickets: Ticket[] } | null>(null);
+  protected readonly errorSrv = signal<string | null>(null);
+  private readonly proyectosListos = signal(false);
+  private consultaReporteVigente = 0;
+  private consultaSprintVigente = 0;
+
+  private readonly _efectoReporteSrv = effect(() => {
+    if (!this.modoServidor || !this.proyectosListos()) return;
+    const proyectoId = this.proyectoId();
+    const dias = this.diasCfd();
+    const vigente = ++this.consultaReporteVigente;
+    this.cargando.set(true);
+    this.errorSrv.set(null);
+    this.srv
+      .reportesEjecutivos(proyectoId || null, dias, null)
+      .then((r) => {
+        if (vigente === this.consultaReporteVigente) this.reporteSrv.set(r);
+      })
+      .catch((e: Error) => {
+        if (vigente === this.consultaReporteVigente) this.errorSrv.set(e.message);
+      })
+      .finally(() => {
+        if (vigente === this.consultaReporteVigente) this.cargando.set(false);
+      });
+  });
+
+  /** Sprint mostrado en el detalle (el elegido o el más reciente). */
+  private readonly sprintDetalleId = computed(() => {
+    const disponibles = this.sprintsDelProyecto();
+    return Number(this.sprintSeleccionadoId() || disponibles[0]?.id || 0);
+  });
+
+  private readonly _efectoSprintSrv = effect(() => {
+    if (!this.modoServidor || !this.proyectosListos()) return;
+    const proyectoId = this.proyectoId();
+    const sprintId = this.sprintDetalleId();
+    const vigente = ++this.consultaSprintVigente;
+    if (!proyectoId || !sprintId) {
+      this.ticketsSprintSrv.set(null);
+      return;
+    }
+    this.srv
+      .consultaCompleta({ proyecto_ids: [proyectoId], sprint_id: sprintId, excluir_prueba: true, solo_activos: true }, 'numeroTicket')
+      .then((pagina) => {
+        if (vigente === this.consultaSprintVigente) this.ticketsSprintSrv.set({ sprintId, tickets: pagina.tickets });
+      })
+      .catch((e: Error) => {
+        if (vigente === this.consultaSprintVigente) this.errorSrv.set(e.message);
+      });
+  });
   protected readonly pestana = signal<Pestana>('hecho');
   protected readonly metrica = signal<Metrica>('tickets');
   /** 0 = "Todos los proyectos" — válido para Trabajo hecho/pendiente/Control;
@@ -128,8 +188,12 @@ export class ReportesEjecutivosComponent implements OnInit {
     // tickets sin filtrar.
     this.data.list<ProyectoOpcion>('Proyecto').subscribe((p) => {
       this.proyectos.set(p);
+      if (this.modoServidor) {
+        this.proyectosListos.set(true);
+        return;
+      }
       const idsProyectosReales = p.filter((x) => !x.esPrueba).map((x) => x.id);
-      this.data.list<Ticket>('Ticket', { proyectoId: idsProyectosReales }).subscribe((t) => {
+      this.data.listarColumnas<Ticket>('Ticket', { proyectoId: idsProyectosReales }, COLUMNAS_TICKET_VISTAS).subscribe((t) => {
       this.tickets.set(t);
       this.cargando.set(false);
       // TicketHistorialEstado es una tabla "multiplicador" (muchas filas por
@@ -143,7 +207,7 @@ export class ReportesEjecutivosComponent implements OnInit {
         return;
       }
       this.data
-        .list<TicketHistorialEstado>('TicketHistorialEstado', { ticketId: idsTickets })
+        .listarPorIds<TicketHistorialEstado>('TicketHistorialEstado', 'ticketId', idsTickets)
         .subscribe((h) => this.historial.set(h));
       });
     });
@@ -358,6 +422,7 @@ export class ReportesEjecutivosComponent implements OnInit {
   });
 
   protected estaResuelto(ticket: Ticket): boolean {
+    if (this.modoServidor && 'resuelto' in ticket) return Boolean((ticket as Ticket & { resuelto: boolean }).resuelto);
     return this.ultimaColumnaPorProyecto().get(Number(ticket.proyectoId)) === Number(ticket.tableroColumnaId);
   }
 
@@ -450,6 +515,13 @@ export class ReportesEjecutivosComponent implements OnInit {
 
   protected readonly trabajoHecho = computed<PuntoBarra[]>(() => {
     const meses = this.ultimosMeses(6);
+    if (this.modoServidor) {
+      const porMesSrv = new Map((this.reporteSrv().trabajo_hecho ?? []).map((f) => [f.mes, f]));
+      return meses.map((m) => {
+        const f = porMesSrv.get(m.clave);
+        return { etiqueta: m.etiqueta, valor: this.redondear(f ? (this.metrica() === 'horas' ? Number(f.horas) : Number(f.tickets)) : 0) };
+      });
+    }
     const resueltos = this.ticketsFiltrados().filter((t) => this.estaResuelto(t));
     const porMes = new Map<string, number>();
     for (const t of resueltos) {
@@ -471,6 +543,30 @@ export class ReportesEjecutivosComponent implements OnInit {
 
   protected readonly trabajoPendiente = computed<PuntoBarra[]>(() => {
     const proyectoId = this.proyectoId();
+    if (this.modoServidor) {
+      const filas = this.reporteSrv().trabajo_pendiente ?? [];
+      const valorDe = (f: { tickets: number; horas: number }) => (this.metrica() === 'horas' ? Number(f.horas) : Number(f.tickets));
+      if (proyectoId) {
+        const porColumna = new Map(filas.map((f) => [Number(f.columna_id), f]));
+        return this.columnas()
+          .filter((c) => Number(c.proyectoId) === proyectoId)
+          .sort((a, b) => a.orden - b.orden)
+          .map((c) => {
+            const f = porColumna.get(Number(c.id));
+            return { etiqueta: c.nombre, valor: this.redondear(f ? valorDe(f) : 0) };
+          });
+      }
+      const columnasPorIdSrv = new Map(this.columnas().map((c) => [Number(c.id), c]));
+      const porNombreSrv = new Map<string, number>();
+      for (const f of filas) {
+        const columna = columnasPorIdSrv.get(Number(f.columna_id));
+        if (!columna) continue;
+        porNombreSrv.set(columna.nombre, (porNombreSrv.get(columna.nombre) ?? 0) + valorDe(f));
+      }
+      return [...porNombreSrv.entries()]
+        .map(([nombre, valor]) => ({ etiqueta: nombre, valor: this.redondear(valor) }))
+        .sort((a, b) => b.valor - a.valor);
+    }
     const pendientes = this.ticketsFiltrados().filter((t) => !this.estaResuelto(t));
 
     if (proyectoId) {
@@ -520,6 +616,31 @@ export class ReportesEjecutivosComponent implements OnInit {
    *  poder aplicarlo a UN sprint (sprintReporte, drill-down de abajo) o a TODOS los
    *  del proyecto a la vez (resumenSprints, la tabla de arriba). */
   private resumenDeSprint(sprint: Sprint) {
+    if (this.modoServidor) {
+      const datos = (this.reporteSrv().sprints ?? []).find((x) => Number(x.sprint_id) === Number(sprint.id));
+      const detalle = this.ticketsSprintSrv();
+      const ticketsSrv =
+        detalle && detalle.sprintId === Number(sprint.id)
+          ? [...detalle.tickets].sort(
+              (a, b) => Number(this.estaResuelto(a)) - Number(this.estaResuelto(b)) || a.numeroTicket.localeCompare(b.numeroTicket),
+            )
+          : [];
+      const total = Number(datos?.tickets ?? 0);
+      const resueltosN = Number(datos?.resueltos ?? 0);
+      const horasT = Number(datos?.horas ?? 0);
+      const horasR = Number(datos?.horas_resueltas ?? 0);
+      return {
+        sprint,
+        tickets: ticketsSrv,
+        totalTickets: total,
+        resueltos: resueltosN,
+        pendientes: total - resueltosN,
+        horasTotales: this.redondear(horasT),
+        horasResueltas: this.redondear(horasR),
+        porcentajeTickets: total ? Math.round((resueltosN / total) * 100) : 0,
+        porcentajeHoras: horasT ? Math.round((horasR / horasT) * 100) : 0,
+      };
+    }
     const ticketsSprint = this.tickets()
       .filter((t) => t.activo !== false && Number(t.sprintId) === Number(sprint.id))
       // Pendientes primero (lo que falta es lo que más le importa a quien revisa
@@ -593,6 +714,14 @@ export class ReportesEjecutivosComponent implements OnInit {
       .filter((s) => s.estado === 'cerrado' && Number(s.proyectoId) === proyectoId)
       .sort((a, b) => (a.fechaFin ?? a.fechaInicio ?? '').localeCompare(b.fechaFin ?? b.fechaInicio ?? ''))
       .slice(-8);
+    if (this.modoServidor) {
+      const porSprint = new Map((this.reporteSrv().sprints ?? []).map((x) => [Number(x.sprint_id), x]));
+      return cerrados.map((s) => {
+        const x = porSprint.get(Number(s.id));
+        const valor = this.metrica() === 'horas' ? Number(x?.horas_resueltas ?? 0) : Number(x?.resueltos ?? 0);
+        return { etiqueta: s.nombre, valor: this.redondear(valor) };
+      });
+    }
     return cerrados.map((s) => {
       const resueltosDelSprint = this.tickets().filter(
         (t) => t.activo !== false && Number(t.sprintId) === Number(s.id) && this.estaResuelto(t),
@@ -624,6 +753,26 @@ export class ReportesEjecutivosComponent implements OnInit {
       .sort((a, b) => a.orden - b.orden);
     if (!columnas.length) return { dias: [], series: [] };
 
+    if (this.modoServidor) {
+      const valores = new Map<string, number>();
+      for (const f of this.reporteSrv().cfd ?? []) valores.set(`${f.dia_atras}|${f.columna_id}`, Number(f.tickets));
+      const numDiasSrv = this.diasCfd();
+      const hoySrv = new Date();
+      const etiquetas: string[] = [];
+      for (let i = numDiasSrv - 1; i >= 0; i--) {
+        const momento = new Date(hoySrv);
+        momento.setDate(momento.getDate() - i);
+        etiquetas.push(momento.toLocaleDateString('es-MX', { day: '2-digit', month: 'short' }).replace('.', ''));
+      }
+      return {
+        dias: etiquetas,
+        series: columnas.map((c, idx) => {
+          const serie: number[] = [];
+          for (let i = numDiasSrv - 1; i >= 0; i--) serie.push(valores.get(`${i}|${Number(c.id)}`) ?? 0);
+          return { nombre: c.nombre, color: COLORES_SERIE[idx % COLORES_SERIE.length], valores: serie };
+        }),
+      };
+    }
     const ordenPorColumna = new Map(columnas.map((c) => [Number(c.id), c.orden]));
     const ticketsProyecto = this.tickets().filter((t) => t.activo !== false && Number(t.proyectoId) === proyectoId);
     const segmentosPorTicket = ticketsProyecto.map((t) => this.segmentosDeTicket(t)).filter((s) => s.length > 0);
@@ -697,6 +846,14 @@ export class ReportesEjecutivosComponent implements OnInit {
   // ---------------------------------------------------------------------
 
   protected readonly control = computed<PuntoControl[]>(() => {
+    if (this.modoServidor) {
+      return (this.reporteSrv().control ?? []).map((f) => ({
+        fecha: f.fecha,
+        dias: this.redondear(Number(f.dias)),
+        folio: f.folio,
+        titulo: f.titulo,
+      }));
+    }
     const resueltos = this.ticketsFiltrados().filter((t) => this.estaResuelto(t));
     const puntos: PuntoControl[] = [];
     for (const t of resueltos) {

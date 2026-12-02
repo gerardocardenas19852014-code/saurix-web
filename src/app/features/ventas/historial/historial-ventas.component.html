@@ -50,6 +50,7 @@
        Clientes/Productos/Órdenes de compra. La paginación usa SIEMPRE los
        filtros de la última búsqueda ejecutada (filtrosAplicados), nunca lo
        que se esté editando en ese momento. -->
+  @if (!v2) {
   <div class="grid-paginador" style="display:flex; align-items:center; justify-content:flex-end; gap:12px; margin-bottom:10px;">
     <span class="hint" style="margin:0;">
       Página {{ paginaActual() }} de {{ totalPaginas() }} — {{ totalVentasFiltradas() }} venta(s)
@@ -61,6 +62,7 @@
       Siguiente →
     </button>
   </div>
+  }
 
   <app-data-table
     [tamanoPagina]="preferenciasGrid.tamanoPagina()"
@@ -71,6 +73,13 @@
     accionExtraEtiqueta="Ver detalle"
     accionExtraTitulo="Ver renglones, pagos y acciones de esta venta"
     (accionExtra)="verDetalle($event)"
+    [modoServidor]="v2"
+    [paginaExterna]="paginaActual()"
+    [totalExterno]="totalVentasFiltradas()"
+    [campoOrdenExterno]="campoOrden()"
+    [direccionOrdenExterno]="direccionOrden()"
+    (ordenCambio)="onOrdenCambio($event)"
+    (paginaCambio)="onPaginaCambio($event)"
   />
 }
 

@@ -219,12 +219,22 @@ export class MovimientosBodegaComponent implements OnInit, OnDestroy {
     this.refrescarTrasGuardar();
   }
 
+  // ── Mandato 90.5 (Bloque L): filtros APLICADOS por pestaña — los signals
+  // de filtro son los filtros EN EDICIÓN; paginación, exportación y
+  // refrescos usan solo lo congelado al presionar "Buscar".
+  private aplExistencia = { busqueda: '', bodegaId: 0, soloConExistencia: false };
+  private aplHistorial = { productoId: 0, bodegaId: 0, desde: '', hasta: '' };
+  private aplTransito = { origenId: 0, destinoId: 0 };
+
   seleccionarTab(tab: TabMovimientosBodega): void {
     this.tabActiva.set(tab);
     // Historial ya no se auto-carga al entrar a la pestaña — arranca vacío
     // hasta el primer "Buscar", igual que Existencia (ver cambiarFiltroHistorial()).
+    // Tránsito es una bandeja operativa (recepciones pendientes): se carga al
+    // abrir la pestaña por primera vez, con los filtros vigentes congelados.
     if (tab === 'transito' && !this.transitoTabCargada()) {
       this.transitoTabCargada.set(true);
+      this.aplTransito = { origenId: this.filtroBodegaOrigenTransito(), destinoId: this.filtroBodegaDestinoTransito() };
       this.cargarTransito();
     }
   }
@@ -269,6 +279,11 @@ export class MovimientosBodegaComponent implements OnInit, OnDestroy {
   }
 
   protected cambiarFiltroExistencia(): void {
+    this.aplExistencia = {
+      busqueda: this.busquedaExistencia().trim(),
+      bodegaId: this.bodegaIdFiltroExistencia(),
+      soloConExistencia: this.soloConExistencia(),
+    };
     this.busquedaRealizadaExistencia.set(true);
     this.paginaActualExistencia.set(1);
     this.cargarExistencia();
@@ -300,9 +315,9 @@ export class MovimientosBodegaComponent implements OnInit, OnDestroy {
     const tamanio = Math.max(1, this.preferenciasGrid.tamanoPagina());
     const desde = (this.paginaActualExistencia() - 1) * tamanio;
     const { data, error } = await this.sb.schema('inventario').rpc('fn_movimientos_existencia_bodega', {
-      p_busqueda: this.busquedaExistencia().trim() || null,
-      p_bodega_id: this.bodegaIdFiltroExistencia() || null,
-      p_solo_con_existencia: this.soloConExistencia(),
+      p_busqueda: this.aplExistencia.busqueda || null,
+      p_bodega_id: this.aplExistencia.bodegaId || null,
+      p_solo_con_existencia: this.aplExistencia.soloConExistencia,
       p_desde: desde,
       p_cantidad: tamanio,
     });
@@ -369,6 +384,12 @@ export class MovimientosBodegaComponent implements OnInit, OnDestroy {
   private secuenciaHistorial = 0;
 
   protected cambiarFiltroHistorial(): void {
+    this.aplHistorial = {
+      productoId: this.filtroProductoId(),
+      bodegaId: this.filtroBodegaId(),
+      desde: this.filtroDesde(),
+      hasta: this.filtroHasta(),
+    };
     this.busquedaRealizadaHistorial.set(true);
     this.paginaActualHistorial.set(1);
     this.cargarHistorial();
@@ -398,10 +419,10 @@ export class MovimientosBodegaComponent implements OnInit, OnDestroy {
 
   private parametrosHistorial(desde: number, cantidad: number) {
     return {
-      p_producto_id: this.filtroProductoId() || null,
-      p_bodega_id: this.filtroBodegaId() || null,
-      p_desde_fecha: this.filtroDesde() || null,
-      p_hasta_fecha: this.filtroHasta() || null,
+      p_producto_id: this.aplHistorial.productoId || null,
+      p_bodega_id: this.aplHistorial.bodegaId || null,
+      p_desde_fecha: this.aplHistorial.desde || null,
+      p_hasta_fecha: this.aplHistorial.hasta || null,
       p_desde: desde,
       p_cantidad: cantidad,
     };
@@ -535,6 +556,7 @@ export class MovimientosBodegaComponent implements OnInit, OnDestroy {
   protected readonly confirmandoRecepcionId = signal<number | null>(null);
 
   protected cambiarFiltroTransito(): void {
+    this.aplTransito = { origenId: this.filtroBodegaOrigenTransito(), destinoId: this.filtroBodegaDestinoTransito() };
     this.paginaActualTransito.set(1);
     this.cargarTransito();
   }
@@ -565,8 +587,8 @@ export class MovimientosBodegaComponent implements OnInit, OnDestroy {
     const tamanio = Math.max(1, this.preferenciasGrid.tamanoPagina());
     const desde = (this.paginaActualTransito() - 1) * tamanio;
     const { data, error } = await this.sb.schema('inventario').rpc('fn_movimientos_transito', {
-      p_bodega_origen_id: this.filtroBodegaOrigenTransito() || null,
-      p_bodega_destino_id: this.filtroBodegaDestinoTransito() || null,
+      p_bodega_origen_id: this.aplTransito.origenId || null,
+      p_bodega_destino_id: this.aplTransito.destinoId || null,
       p_desde: desde,
       p_cantidad: tamanio,
     });

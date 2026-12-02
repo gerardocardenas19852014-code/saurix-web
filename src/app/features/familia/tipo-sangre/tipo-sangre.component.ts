@@ -4,7 +4,6 @@ import { BitacoraComponent } from '../../../shared/components/bitacora/bitacora.
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 import { DataTableComponent } from '../../../shared/components/data-table/data-table.component';
 import { ValorListaGrupoBase } from '../../../shared/valor-lista/valor-lista-grupo-base';
-import { obtenerOSembrarValorLista } from '../familia.util';
 import { GRUPO_TIPO_SANGRE, SEMILLA_TIPO_SANGRE } from '../miembro-familia.model';
 
 /** Pantalla propia (sin combo) para el grupo ValorLista "FamiliaTipoSangre" — ver ValorListaGrupoBase.
@@ -31,16 +30,9 @@ export class TipoSangreComponent extends ValorListaGrupoBase implements OnInit, 
     super.ngOnInit();
   }
 
-  override cargar(): void {
-    this.cargando.set(true);
-    obtenerOSembrarValorLista(this.data, this.grupo, SEMILLA_TIPO_SANGRE).subscribe({
-      next: (registros) => {
-        this.registros.set([...registros].sort((a, b) => a.orden - b.orden));
-        this.cargando.set(false);
-      },
-      error: () => this.cargando.set(false),
-    });
-  }
+  /** Mandato 90.5: valores de fábrica que se OFRECEN cargar (botón
+   *  explícito) si el grupo está vacío — ya no se escriben al abrir. */
+  protected override readonly semilla = SEMILLA_TIPO_SANGRE;
 
   ngOnDestroy(): void {
     document.documentElement.removeAttribute('data-wide');

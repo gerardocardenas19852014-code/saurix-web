@@ -74,27 +74,59 @@ export class TramitesFamiliaresComponent implements OnInit {
     this.cargarEstados();
   }
 
+  /** Mandato 90.5 (Bloque K): true cuando la empresa todavía no tiene
+   *  columnas de trámite — se ofrece crearlas con un botón explícito en vez
+   *  de darlas de alta en automático al abrir la pantalla. */
+  protected readonly sinEstados = signal(false);
+  protected readonly creandoEstados = signal(false);
+
   private cargarEstados(): void {
-    this.data.list<TramiteEstado>(ENTIDAD_ESTADO).subscribe((lista) => {
-      if (lista.length === 0) {
-        this.sembrarEstados();
-        return;
-      }
-      this.estados.set(lista);
-      this.cargarTramites();
+    this.data.list<TramiteEstado>(ENTIDAD_ESTADO).subscribe({
+      next: (lista) => {
+        this.sinEstados.set(lista.length === 0);
+        this.estados.set(lista);
+        if (lista.length === 0) {
+          this.cargando.set(false);
+          return;
+        }
+        this.cargarTramites();
+      },
+      error: () => this.cargando.set(false),
     });
   }
 
-  /** Alta secuencial de las columnas de fábrica — no hay transacciones en
-   *  este sistema, así que se encadenan una por una en vez de mandarlas en
-   *  paralelo. */
+  /** Acción EXPLÍCITA: crea las columnas de fábrica (en serie, para
+   *  conservar su orden) solo si siguen sin existir — se vuelve a leer
+   *  justo antes por si otro usuario ya las creó. */
+  protected crearEstadosPredeterminados(): void {
+    if (this.creandoEstados()) return;
+    this.creandoEstados.set(true);
+    this.data.list<TramiteEstado>(ENTIDAD_ESTADO).subscribe({
+      next: (lista) => {
+        if (lista.length > 0) {
+          this.creandoEstados.set(false);
+          this.cargando.set(true);
+          this.cargarEstados();
+          return;
+        }
+        this.sembrarEstados();
+      },
+      error: () => this.creandoEstados.set(false),
+    });
+  }
+
   private sembrarEstados(restantes: Omit<TramiteEstado, 'id'>[] = SEMILLA_TRAMITE_ESTADOS): void {
     if (restantes.length === 0) {
+      this.creandoEstados.set(false);
+      this.cargando.set(true);
       this.cargarEstados();
       return;
     }
     const [siguiente, ...resto] = restantes;
-    this.data.alta<TramiteEstado>(ENTIDAD_ESTADO, siguiente).subscribe(() => this.sembrarEstados(resto));
+    this.data.alta<TramiteEstado>(ENTIDAD_ESTADO, siguiente).subscribe({
+      next: () => this.sembrarEstados(resto),
+      error: () => this.creandoEstados.set(false),
+    });
   }
 
   private cargarTramites(): void {

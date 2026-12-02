@@ -1,14 +1,21 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
 import { Usuario, nombreCompletoUsuario } from '../../seguridad/usuarios/usuario.model';
 import { DataClientService } from '../../../core/services/data-client.service';
 import { exportarCsv } from '../../../shared/utils/csv.util';
-import { Ticket, TicketEtiqueta, TicketSeguidor, UsuarioOpcion } from '../kanban/ticket.model';
+import { Ticket, TicketEtiqueta, TicketSeguidor, UsuarioOpcion, COLUMNAS_TICKET_VISTAS } from '../kanban/ticket.model';
 import { TicketPrioridad } from '../ticket-prioridades/ticket-prioridad.model';
 import { TicketModulo } from '../ticket-modulos/ticket-modulo.model';
 import { ProyectoOpcion, TableroColumna } from '../tableros/tablero-columna.model';
 import { Sprint, nombreSprintCorto } from '../sprints/sprint.model';
+import {
+  ConteosTickets,
+  FiltrosTicketsServidor,
+  LIMITE_LISTA_TICKETS,
+  ProyectosServidorService,
+  TicketServidor,
+} from '../shared/proyectos-servidor.service';
 
 type ClaseSla = 'sla-ok' | 'sla-warning' | 'sla-expired';
 
@@ -77,6 +84,19 @@ export class ProyectosDashboardComponent implements OnInit {
   private readonly data = inject(DataClientService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  /** Mandato 90.6 (SQL B7, bandera proyectosAgregados): conteos y listas
+   *  calculados en el servidor; no se descargan todos los tickets. */
+  private readonly srv = inject(ProyectosServidorService);
+  protected readonly modoServidor = this.srv.activo;
+  protected readonly conteosSrv = signal<ConteosTickets | null>(null);
+  private readonly pendientesSrv = signal<TicketServidor[]>([]);
+  protected readonly totalPendientesSrv = signal(0);
+  private readonly resueltosSrv = signal<TicketServidor[]>([]);
+  private readonly seguidosSrv = signal<TicketServidor[]>([]);
+  protected readonly totalSeguidosSrv = signal(0);
+  protected readonly errorSrv = signal<string | null>(null);
+  private consultaSrvVigente = 0;
+  private temporizadorSrv: ReturnType<typeof setTimeout> | null = null;
 
   protected readonly cargando = signal(false);
   protected readonly proyectos = signal<ProyectoOpcion[]>([]);
@@ -177,8 +197,13 @@ export class ProyectosDashboardComponent implements OnInit {
     // traer tickets sin filtrar.
     this.data.list<ProyectoOpcion>('Proyecto').subscribe((p) => {
       this.proyectos.set(p);
+      if (this.modoServidor) {
+        // Las listas y conteos los trae el effect de modo servidor.
+        this.proyectosListos.set(true);
+        return;
+      }
       const idsProyectosReales = p.filter((x) => !x.esPrueba).map((x) => x.id);
-      this.data.list<Ticket>('Ticket', { proyectoId: idsProyectosReales }).subscribe({
+      this.data.listarColumnas<Ticket>('Ticket', { proyectoId: idsProyectosReales }, COLUMNAS_TICKET_VISTAS).subscribe({
         next: (tickets) => {
         this.tickets.set(tickets);
         this.cargando.set(false);
@@ -192,7 +217,7 @@ export class ProyectosDashboardComponent implements OnInit {
           this.etiquetasPorTicket.set(new Map());
           return;
         }
-        this.data.list<TicketEtiqueta>('TicketEtiqueta', { ticketId: idsTickets }).subscribe((etiquetas) => {
+        this.data.listarPorIds<TicketEtiqueta>('TicketEtiqueta', 'ticketId', idsTickets).subscribe((etiquetas) => {
           const mapa = new Map<number, TicketEtiqueta[]>();
           for (const e of etiquetas) {
             const arr = mapa.get(e.ticketId) ?? [];
@@ -205,10 +230,86 @@ export class ProyectosDashboardComponent implements OnInit {
         error: () => this.cargando.set(false),
       });
     });
-    this.data
-      .list<TicketSeguidor>('TicketSeguidor', { usuarioId: this.usuarioActualId })
-      .subscribe((seguidos) => this.seguidos.set(seguidos));
+    if (!this.modoServidor) {
+      this.data
+        .list<TicketSeguidor>('TicketSeguidor', { usuarioId: this.usuarioActualId })
+        .subscribe((seguidos) => this.seguidos.set(seguidos));
+    }
   }
+
+  private readonly proyectosListos = signal(false);
+
+  /** Filtros del servidor equivalentes a los de la pantalla (persona vista,
+   *  modo asignado/reportado, proyecto, módulo, prioridad y texto). El texto
+   *  busca en folio, folio interno y título (las etiquetas y el nombre de
+   *  sprint solo se buscan en la ruta sin bandera). */
+  private filtrosBaseSrv(): FiltrosTicketsServidor {
+    const id = this.usuarioViendoId();
+    // solo_activos: false — igual que la ruta sin bandera, que tampoco
+    // excluye los tickets dados de baja (comportamiento vigente; ver informe).
+    const f: FiltrosTicketsServidor = { excluir_prueba: true, solo_activos: false };
+    if (id !== this.ID_TODOS) {
+      if (this.modoAsignacion() === 'reportado') f.reportado_por_usuario_id = id;
+      else f.asignado_usuario_id = id;
+    }
+    if (this.filtroProyectoId()) f.proyecto_ids = [this.filtroProyectoId()];
+    const modulo = this.filtroModuloId();
+    if (modulo) f.modulo_id = modulo === -1 ? 0 : modulo;
+    if (this.filtroPrioridadId()) f.prioridad_id = this.filtroPrioridadId();
+    const texto = this.filtroTexto().trim();
+    if (texto) f.texto = texto;
+    return f;
+  }
+
+  private readonly _efectoServidor = effect(() => {
+    if (!this.modoServidor || !this.proyectosListos()) return;
+    const base = this.filtrosBaseSrv();
+    if (this.temporizadorSrv) clearTimeout(this.temporizadorSrv);
+    // Pausa corta para no consultar en cada tecla del buscador.
+    this.temporizadorSrv = setTimeout(() => untracked(() => void this.cargarServidor(base)), 350);
+  });
+
+  private async cargarServidor(base: FiltrosTicketsServidor, masPendientes = false): Promise<void> {
+    const vigente = ++this.consultaSrvVigente;
+    this.cargando.set(!masPendientes);
+    this.errorSrv.set(null);
+    try {
+      if (masPendientes) {
+        const pagina = await this.srv.consulta({ ...base, resuelto: false }, 'sla', 'asc', this.pendientesSrv().length);
+        if (vigente !== this.consultaSrvVigente) return;
+        this.pendientesSrv.update((a) => [...a, ...pagina.tickets]);
+        this.totalPendientesSrv.set(pagina.total);
+        return;
+      }
+      const { asignado_usuario_id, reportado_por_usuario_id, ...sinPersona } = base;
+      void asignado_usuario_id;
+      void reportado_por_usuario_id;
+      const [conteos, pendientes, resueltos, seguidos] = await Promise.all([
+        this.srv.conteos(base),
+        this.srv.consulta({ ...base, resuelto: false }, 'sla'),
+        this.srv.consulta({ ...base, resuelto: true }, 'fechaCreacion', 'desc', 0, 8),
+        this.srv.consulta({ ...sinPersona, seguidor_usuario_id: this.usuarioActualId }, 'sla'),
+      ]);
+      if (vigente !== this.consultaSrvVigente) return;
+      this.conteosSrv.set(conteos);
+      this.pendientesSrv.set(pendientes.tickets);
+      this.totalPendientesSrv.set(pendientes.total);
+      this.resueltosSrv.set(resueltos.tickets);
+      this.seguidosSrv.set(seguidos.tickets);
+      this.totalSeguidosSrv.set(seguidos.total);
+    } catch (e) {
+      if (vigente === this.consultaSrvVigente) this.errorSrv.set((e as Error).message);
+    } finally {
+      if (vigente === this.consultaSrvVigente) this.cargando.set(false);
+    }
+  }
+
+  /** "Cargar más" de Tareas pendientes (modo servidor, de 200 en 200). */
+  cargarMasPendientes(): void {
+    void this.cargarServidor(this.filtrosBaseSrv(), true);
+  }
+
+  protected readonly LIMITE_LISTA = LIMITE_LISTA_TICKETS;
 
   private etiquetasDe(ticketId: number): TicketEtiqueta[] {
     return this.etiquetasPorTicket().get(ticketId) ?? [];
@@ -268,6 +369,7 @@ export class ProyectosDashboardComponent implements OnInit {
   });
 
   private estaResuelto(ticket: Ticket): boolean {
+    if (this.modoServidor && 'resuelto' in ticket) return (ticket as TicketServidor).resuelto;
     return this.ultimaColumnaPorProyecto().get(Number(ticket.proyectoId)) === Number(ticket.tableroColumnaId);
   }
 
@@ -343,8 +445,16 @@ export class ProyectosDashboardComponent implements OnInit {
       .map((t) => this.aResumen(t));
   });
 
-  protected readonly pendientes = computed(() => this.ticketsDeUsuarioViendo().filter((r) => !this.estaResuelto(r.ticket)));
-  protected readonly resueltos = computed(() => this.ticketsDeUsuarioViendo().filter((r) => this.estaResuelto(r.ticket)));
+  protected readonly pendientes = computed(() =>
+    this.modoServidor
+      ? this.pendientesSrv().map((t) => this.aResumen(t))
+      : this.ticketsDeUsuarioViendo().filter((r) => !this.estaResuelto(r.ticket)),
+  );
+  protected readonly resueltos = computed(() =>
+    this.modoServidor
+      ? this.resueltosSrv().map((t) => this.aResumen(t))
+      : this.ticketsDeUsuarioViendo().filter((r) => this.estaResuelto(r.ticket)),
+  );
   protected readonly porVencer = computed(() => this.ticketsDeUsuarioViendo().filter((r) => r.clase === 'sla-warning'));
   protected readonly vencidos = computed(() => this.ticketsDeUsuarioViendo().filter((r) => r.clase === 'sla-expired'));
   /** Tickets con Prioridad crítica (p.ej. "DETIENE OPERACION") que aún no están resueltos —
@@ -352,6 +462,19 @@ export class ProyectosDashboardComponent implements OnInit {
   protected readonly criticos = computed(() =>
     this.ticketsDeUsuarioViendo().filter((r) => r.critica && !this.estaResuelto(r.ticket)),
   );
+
+  /** Números de las tarjetas: en modo servidor vienen de fn_tickets_conteos
+   *  (todo el conjunto filtrado, no solo lo cargado). */
+  protected readonly nCriticos = computed(() => (this.modoServidor ? (this.conteosSrv()?.criticos ?? 0) : this.criticos().length));
+  protected readonly nAsignados = computed(() =>
+    this.modoServidor ? (this.conteosSrv()?.tickets ?? 0) : this.ticketsDeUsuarioViendo().length,
+  );
+  protected readonly nPendientes = computed(() =>
+    this.modoServidor ? (this.conteosSrv()?.pendientes ?? 0) : this.pendientes().length,
+  );
+  protected readonly nPorVencer = computed(() => (this.modoServidor ? (this.conteosSrv()?.porVencer ?? 0) : this.porVencer().length));
+  protected readonly nVencidos = computed(() => (this.modoServidor ? (this.conteosSrv()?.vencidos ?? 0) : this.vencidos().length));
+  protected readonly nResueltos = computed(() => (this.modoServidor ? (this.conteosSrv()?.resueltos ?? 0) : this.resueltos().length));
 
   private readonly pesoSla: Record<'sla-expired' | 'sla-warning' | 'sla-ok' | 'sin-sla', number> = {
     'sla-expired': 0,
@@ -464,6 +587,7 @@ export class ProyectosDashboardComponent implements OnInit {
   }
 
   protected readonly ticketsQueSigo = computed(() => {
+    if (this.modoServidor) return this.seguidosSrv().map((t) => this.aResumen(t));
     const idsSeguidos = new Set(this.seguidos().map((s) => Number(s.ticketId)));
     return this.tickets()
       .filter((t) => idsSeguidos.has(Number(t.id)) && this.coincideFiltros(t))

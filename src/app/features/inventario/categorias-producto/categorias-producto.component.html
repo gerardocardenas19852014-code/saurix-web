@@ -12,6 +12,19 @@
     Limpiar filtros
   </button>
 
+  <div class="toolbar-group">
+    <button
+      type="button"
+      class="btn-secondary small toolbar-icon-button"
+      title="Exportar CSV (filtros aplicados)"
+      aria-label="Exportar categorías de producto a CSV"
+      [disabled]="!haBuscado() || exportacion.activa()"
+      (click)="exportarCsvArchivo()"
+    >
+      ⇩
+    </button>
+  </div>
+
   <div class="grid-filter">
     <input
       type="search"
@@ -31,18 +44,27 @@
   </div>
 </div>
 
-<app-data-table
-  [tamanoPagina]="preferenciasGrid.tamanoPagina()"
-  [columnas]="columnas"
-  [filas]="categoriasPagina()"
-  [cargando]="cargando()"
-  [modoServidor]="true"
-  [paginaExterna]="paginaActual()"
-  [totalExterno]="totalFiltrado()"
-  (editar)="editar($event)"
-  (eliminar)="pedirEliminar($event)"
-  (paginaCambio)="onPaginaCambio($event)"
-/>
+<app-progreso-exportacion [control]="exportacion" />
+
+@if (!haBuscado()) {
+  <p class="empty" style="margin-top:20px;">Presiona "🔍 Buscar" para consultar los registros.</p>
+} @else {
+  <app-data-table
+    [tamanoPagina]="preferenciasGrid.tamanoPagina()"
+    [columnas]="columnas"
+    [filas]="categoriasPagina()"
+    [cargando]="cargando()"
+    [modoServidor]="true"
+    [paginaExterna]="paginaActual()"
+    [totalExterno]="totalFiltrado()"
+    [campoOrdenExterno]="columnaOrden()"
+    [direccionOrdenExterno]="direccionOrden()"
+    (editar)="editar($event)"
+    (eliminar)="pedirEliminar($event)"
+    (paginaCambio)="onPaginaCambio($event)"
+    (ordenCambio)="onOrdenCambio($event)"
+  />
+}
 
 @if (modalAbierto()) {
   <div class="modal-overlay show" (click)="onClicFondoModal($event)">

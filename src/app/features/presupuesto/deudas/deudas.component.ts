@@ -118,7 +118,7 @@ export class DeudasComponent implements OnInit, OnDestroy {
           return;
         }
         this.data
-          .list<DeudaPresupuestoAbono>('DeudaPresupuestoAbono', { deudaPresupuestoId: idsDeudas })
+          .listarPorIds<DeudaPresupuestoAbono>('DeudaPresupuestoAbono', 'deudaPresupuestoId', idsDeudas)
           .subscribe((a) => this.abonos.set(a));
       },
       error: () => this.cargando.set(false),

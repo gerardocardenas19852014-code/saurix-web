@@ -6,7 +6,7 @@
       class="btn-secondary small toolbar-icon-button"
       title="Exportar CSV"
       aria-label="Exportar actividades a CSV"
-      [disabled]="actividadesFiltradas().length === 0"
+      [disabled]="!hayActividades() || exportando()"
       (click)="exportarActividadesCsv()"
     >
       ⬇️
@@ -14,6 +14,9 @@
   </div>
 </div>
 
+@if (errorSrv()) {
+  <p class="form-error" role="alert">{{ errorSrv() }}</p>
+}
 @if (cargando()) {
   <p class="empty">Cargando…</p>
 } @else {

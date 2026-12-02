@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
+import { PresupuestoAgregadosService, fechaIsoLocal } from '../shared/presupuesto-agregados.service';
 import { DecimalPipe } from '@angular/common';
 import { AuthService } from '../../../core/services/auth.service';
 import { ToastService } from '../../../shared/services/toast.service';
@@ -67,6 +68,60 @@ export class ReportesComponent implements OnInit, OnDestroy {
    *  futuros" en Fijos y Proyección, aún sin confirmar): estos reportes deben
    *  reflejar solo lo que ya ocurrió de verdad. */
   protected readonly movimientosReales = computed(() => this.movimientos().filter((m) => !m.proyectado));
+
+  // ── Mandato 90.6 (SQL B6, FUNCIONES_SERVIDOR.presupuestoAgregados) ─────
+  // Sin descargar el historial: totales EXACTOS de los rangos actual y
+  // anterior ('total') y, para el patrimonio de 12 meses, saldo a la fecha
+  // de corte + sumas mensuales del último año.
+  private readonly agregados = inject(PresupuestoAgregadosService);
+  private readonly patrimonioServidor = signal<{ base: number; meses: MovimientoPresupuesto[] } | null>(null);
+  private secuenciaRangos = 0;
+  private readonly _cargarRangosServidor = effect(() => {
+    if (!this.agregados.conServidor) return;
+    const { actual, anterior } = this.rangosDe(this.periodo());
+    untracked(() => void this.cargarRangosServidor(actual, anterior));
+  });
+
+  private async cargarRangosServidor(actual: RangoFecha, anterior: RangoFecha): Promise<void> {
+    const n = ++this.secuenciaRangos;
+    this.cargando.set(true);
+    try {
+      const pedir = async (r: RangoFecha) =>
+        r.fin.getTime() <= 0
+          ? []
+          : (await this.agregados.movimientosAgrupados(fechaIsoLocal(r.inicio), fechaIsoLocal(r.fin), 'total')).map((m) => ({
+              ...m,
+              fecha: fechaIsoLocal(r.inicio),
+              descripcion: claveRango(r),
+            }));
+      const [a, b] = await Promise.all([pedir(actual), pedir(anterior)]);
+      if (n !== this.secuenciaRangos) return;
+      this.movimientos.set([...a, ...b]);
+    } catch {
+      /* el toast ya lo mostró el servicio */
+    } finally {
+      if (n === this.secuenciaRangos) this.cargando.set(false);
+    }
+  }
+
+  private async cargarPatrimonioServidor(): Promise<void> {
+    const hoy = new Date();
+    const corte = fechaIsoLocal(new Date(hoy.getFullYear(), hoy.getMonth() - 11, 0));
+    const desde = fechaIsoLocal(new Date(hoy.getFullYear(), hoy.getMonth() - 11, 1));
+    const hasta = fechaIsoLocal(new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0));
+    try {
+      const [saldos, meses] = await Promise.all([
+        this.agregados.saldosPorCuenta(corte),
+        this.agregados.movimientosAgrupados(desde, hasta, 'mes'),
+      ]);
+      this.patrimonioServidor.set({
+        base: [...saldos.values()].reduce((s, v) => s + v, 0),
+        meses: meses.filter((m) => !m.proyectado),
+      });
+    } catch {
+      /* el toast ya lo mostró el servicio */
+    }
+  }
   protected readonly categorias = signal<CategoriaPresupuesto[]>([]);
   protected readonly recurrentes = signal<MovimientoRecurrentePresupuesto[]>([]);
   protected readonly cargando = signal(false);
@@ -98,7 +153,11 @@ export class ReportesComponent implements OnInit, OnDestroy {
     this.data
       .list<MovimientoRecurrentePresupuesto>('MovimientoRecurrentePresupuesto')
       .subscribe((r) => this.recurrentes.set(r));
-    this.data.list<MovimientoPresupuesto>('MovimientoPresupuesto').subscribe({
+    if (this.agregados.conServidor) {
+      void this.cargarPatrimonioServidor();
+      return; // los rangos los carga el efecto _cargarRangosServidor
+    }
+    this.data.listarColumnas<MovimientoPresupuesto>('MovimientoPresupuesto', undefined, ['id', 'fecha', 'tipo', 'cuentaPresupuestoId', 'categoriaPresupuestoId', 'monto', 'transferenciaId', 'origenRecurrenteId', 'proyectado', 'fechaCreacion']).subscribe({
       next: (m) => {
         this.movimientos.set(m);
         this.cargando.set(false);
@@ -167,13 +226,22 @@ export class ReportesComponent implements OnInit, OnDestroy {
 
   protected readonly etiquetaPeriodo = computed(() => this.rangosDe(this.periodo()).etiqueta);
 
+  /** Mandato 90.6: en modo servidor los renglones son TOTALES exactos de cada
+   *  rango (fn_movimientos_agrupados 'total'), marcados con su rango; así un
+   *  período personalizado de días sueltos da exactamente lo mismo que sumar
+   *  los movimientos individuales. Sin bandera, igual que siempre. */
+  private enRangoMov(m: MovimientoPresupuesto, rango: RangoFecha): boolean {
+    if (m.descripcion?.startsWith('__rango:')) return m.descripcion === claveRango(rango);
+    return this.enRango(m.fecha, rango);
+  }
+
   private enRango(fecha: string, rango: RangoFecha): boolean {
     const f = fechaLocalDeTexto(fecha);
     return f >= rango.inicio && f <= rango.fin;
   }
 
   private totales(rango: RangoFecha): { ingreso: number; gasto: number } {
-    const reales = this.movimientosReales().filter((m) => !m.transferenciaId && this.enRango(m.fecha, rango));
+    const reales = this.movimientosReales().filter((m) => !m.transferenciaId && this.enRangoMov(m, rango));
     return {
       ingreso: reales.filter((m) => m.tipo === 'Ingreso').reduce((s, m) => s + m.monto, 0),
       gasto: reales.filter((m) => m.tipo === 'Gasto').reduce((s, m) => s + m.monto, 0),
@@ -220,7 +288,7 @@ export class ReportesComponent implements OnInit, OnDestroy {
   /** Gasto por categoría del periodo seleccionado, de mayor a menor (subcategorías sumadas a su padre). */
   protected readonly gastoPorCategoria = computed<GastoCategoria[]>(() => {
     const rango = this.rangosDe(this.periodo()).actual;
-    const gastos = this.movimientosReales().filter((m) => m.tipo === 'Gasto' && !m.transferenciaId && this.enRango(m.fecha, rango));
+    const gastos = this.movimientosReales().filter((m) => m.tipo === 'Gasto' && !m.transferenciaId && this.enRangoMov(m, rango));
     const total = gastos.reduce((s, m) => s + m.monto, 0);
     const porCategoria = new Map<number | null, number>();
     for (const m of gastos) {
@@ -245,7 +313,7 @@ export class ReportesComponent implements OnInit, OnDestroy {
   /** Ingresos por categoría del periodo seleccionado, de mayor a menor (misma lógica que gasto por categoría, subcategorías sumadas a su padre). */
   protected readonly ingresoPorCategoria = computed<GastoCategoria[]>(() => {
     const rango = this.rangosDe(this.periodo()).actual;
-    const ingresos = this.movimientosReales().filter((m) => m.tipo === 'Ingreso' && !m.transferenciaId && this.enRango(m.fecha, rango));
+    const ingresos = this.movimientosReales().filter((m) => m.tipo === 'Ingreso' && !m.transferenciaId && this.enRangoMov(m, rango));
     const total = ingresos.reduce((s, m) => s + m.monto, 0);
     const porCategoria = new Map<number | null, number>();
     for (const m of ingresos) {
@@ -282,11 +350,13 @@ export class ReportesComponent implements OnInit, OnDestroy {
   /** Patrimonio neto histórico: saldo acumulado de todos los movimientos hasta el fin de cada uno de los últimos 12 meses. */
   protected readonly patrimonioHistorico = computed<PuntoPatrimonio[]>(() => {
     const hoy = new Date();
-    const movimientos = this.movimientosReales();
+    const servidor = this.patrimonioServidor();
+    const movimientos = servidor ? servidor.meses : this.movimientosReales();
+    const base = servidor ? servidor.base : 0;
     const puntos: { etiqueta: string; valor: number }[] = [];
     for (let i = 11; i >= 0; i--) {
       const finMes = new Date(hoy.getFullYear(), hoy.getMonth() - i + 1, 0, 23, 59, 59);
-      const valor = movimientos
+      const valor = base + movimientos
         .filter((m) => fechaLocalDeTexto(m.fecha) <= finMes)
         .reduce((s, m) => s + (m.tipo === 'Ingreso' ? m.monto : -m.monto), 0);
       puntos.push({ etiqueta: finMes.toLocaleDateString('es-MX', { month: 'short' }), valor });
@@ -364,7 +434,7 @@ export class ReportesComponent implements OnInit, OnDestroy {
     }
 
     const real = new Map<string, number>();
-    for (const m of this.movimientosReales().filter((m) => !m.transferenciaId && this.enRango(m.fecha, rango))) {
+    for (const m of this.movimientosReales().filter((m) => !m.transferenciaId && this.enRangoMov(m, rango))) {
       const id = m.categoriaPresupuestoId ? Number(m.categoriaPresupuestoId) : null;
       const k = clave(id, m.tipo);
       real.set(k, (real.get(k) ?? 0) + m.monto);
@@ -403,4 +473,9 @@ export class ReportesComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     document.documentElement.removeAttribute('data-wide');
   }
+}
+
+/** Marca de rango de los renglones agregados (modo servidor). */
+function claveRango(r: { inicio: Date; fin: Date }): string {
+  return `__rango:${r.inicio.getTime()}|${r.fin.getTime()}`;
 }

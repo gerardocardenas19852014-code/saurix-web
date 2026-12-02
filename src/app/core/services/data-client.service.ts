@@ -1,4 +1,4 @@
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 
 /**
  * Contrato único para acceder a los datos de cualquier entidad del sistema,
@@ -53,6 +53,17 @@ export interface FiltroBusqueda {
  *  con el nombre camelCase de una columna real. */
 export const FILTRO_BUSQUEDA = '_busqueda';
 
+/** Clave reservada (Mandato 90.5) para "cumple CUALQUIERA de estas listas"
+ *  — un OR entre condiciones IN de varias columnas numéricas, p.ej.
+ *  `{ [FILTRO_O_EN]: { clienteId: [1,2], ventaId: [7] } }` =
+ *  `cliente_id IN (1,2) OR venta_id IN (7)`. Pensado para resolver en el
+ *  servidor una búsqueda que primero encontró ids candidatos en otras
+ *  tablas (p.ej. Cuentas por cobrar: por nombre de cliente o por folio de
+ *  venta) sin traer la tabla principal completa. Solo acepta números; las
+ *  columnas que la entidad no tiene se descartan; si TODAS las listas
+ *  quedan vacías el filtro no puede coincidir con nada. */
+export const FILTRO_O_EN = '_oEn';
+
 /** Resultado de listarPagina(): la página pedida + el total real que hay
  *  (filtrado, antes de recortar a la página) — para poder mostrar "mostrando
  *  X de Y" y decidir si todavía hay más por cargar. */
@@ -71,6 +82,23 @@ export interface ResultadoPagina<T> {
 export interface OrdenPagina {
   columna: string;
   direccion?: 'asc' | 'desc';
+}
+
+/** Opciones adicionales (opcionales) para listarPagina().
+ *  `columnas`: claves camelCase que la pantalla realmente necesita — en
+ *  Supabase se traduce a un SELECT explícito (whitelist contra el esquema
+ *  conocido de la entidad, igual que filtros y orden; `id` se agrega
+ *  siempre). Sin este campo, o si ninguna clave es válida, se mantiene
+ *  `select('*')` de siempre. Implementaciones que no lo soporten (Http)
+ *  simplemente lo ignoran y devuelven el registro completo — un superconjunto,
+ *  nunca menos datos de los pedidos. Mandato 90.4. */
+export interface OpcionesListado {
+  columnas?: string[];
+  /** Mandato 90.5: 'ninguno' omite el `count` exacto (más barato cuando
+   *  solo importa si hay filas, ver existe()); en ese caso `total` NO es el
+   *  total real — es solo la cantidad de filas devueltas. Por defecto
+   *  'exacto' (comportamiento de siempre). */
+  conteo?: 'exacto' | 'ninguno';
 }
 
 /** Opciones para alta() — ver el comentario de ese método. */
@@ -123,5 +151,115 @@ export abstract class DataClientService {
     desde: number,
     cantidad: number,
     orden?: OrdenPagina,
+    opciones?: OpcionesListado,
   ): Observable<ResultadoPagina<T>>;
+
+  /** Mandato 90.5 — "¿existe al menos un registro que cumpla el filtro?"
+   *  sin descargar registros: pide 1 sola fila, solo su `id`, sin conteo.
+   *  Pensado para validar dependencias antes de eliminar (antes se hacía
+   *  con list(), que descargaba TODAS las filas dependientes completas). */
+  existe(entidad: string, filtro: Record<string, unknown>): Observable<boolean> {
+    return this.listarPagina<{ id: number }>(entidad, filtro, 0, 1, undefined, { columnas: ['id'], conteo: 'ninguno' }).pipe(
+      map(({ filas }) => filas.length > 0),
+    );
+  }
+
+  /**
+   * Mandato 90.5 — como list(), pero pidiendo SOLO las columnas indicadas
+   * (SELECT explícito) y en páginas de 1000 vía listarPagina(): la primera
+   * trae el `count` exacto y las siguientes se piden en paralelo con un tope
+   * de 6 a la vez (mismo criterio que SupabaseDataClientService.listar()).
+   * Pensado para vistas que todavía necesitan todas las filas de un
+   * alcance (p.ej. el Gantt de un proyecto) pero no sus columnas pesadas
+   * (descripción, solución, foto…). No sustituye a la paginación: para
+   * listados de catálogo se usa listarPagina() directamente.
+   */
+  listarColumnas<T>(entidad: string, filtro: Record<string, unknown> | undefined, columnas: string[]): Observable<T[]> {
+    const LOTE = 1000;
+    const CONCURRENCIA = 6;
+    const orden: OrdenPagina = { columna: 'id' };
+    const pagina = (desde: number) =>
+      new Promise<ResultadoPagina<T>>((resolve, reject) =>
+        this.listarPagina<T>(entidad, filtro, desde, LOTE, orden, { columnas }).subscribe({ next: resolve, error: reject }),
+      );
+    return new Observable<T[]>((suscriptor) => {
+      let cancelado = false;
+      (async () => {
+        const primera = await pagina(0);
+        const filas: T[] = [...primera.filas];
+        const desdes: number[] = [];
+        for (let d = primera.filas.length; d < primera.total; d += LOTE) desdes.push(d);
+        let siguiente = 0;
+        const resultados: T[][] = new Array(desdes.length);
+        const trabajador = async () => {
+          while (!cancelado && siguiente < desdes.length) {
+            const i = siguiente++;
+            resultados[i] = (await pagina(desdes[i])).filas;
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(CONCURRENCIA, desdes.length) }, trabajador));
+        for (const r of resultados) if (r) filas.push(...r);
+        return filas;
+      })().then(
+        (filas) => {
+          if (cancelado) return;
+          suscriptor.next(filas);
+          suscriptor.complete();
+        },
+        (e) => !cancelado && suscriptor.error(e),
+      );
+      return () => {
+        cancelado = true;
+      };
+    });
+  }
+
+  /**
+   * Mandato 90.5 — registros cuyo `campo` está en `ids`, partiendo la lista
+   * de ids en grupos de 300 (una condición IN con miles de ids rompe el
+   * límite de longitud de URL de PostgREST) y pidiendo solo `columnas`
+   * (vacío = todas). Grupos en paralelo con tope de 3.
+   */
+  listarPorIds<T>(entidad: string, campo: string, ids: number[], columnas: string[] = [], filtroExtra: Record<string, unknown> = {}): Observable<T[]> {
+    const GRUPO = 300;
+    const unicos = [...new Set(ids)];
+    const grupos: number[][] = [];
+    for (let i = 0; i < unicos.length; i += GRUPO) grupos.push(unicos.slice(i, i + GRUPO));
+    return new Observable<T[]>((suscriptor) => {
+      let cancelado = false;
+      (async () => {
+        const resultados: T[][] = new Array(grupos.length);
+        let siguiente = 0;
+        const trabajador = async () => {
+          while (!cancelado && siguiente < grupos.length) {
+            const i = siguiente++;
+            resultados[i] = await new Promise<T[]>((resolve, reject) =>
+              this.listarColumnas<T>(entidad, { ...filtroExtra, [campo]: grupos[i] }, columnas).subscribe({ next: resolve, error: reject }),
+            );
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(3, grupos.length) }, trabajador));
+        return resultados.flat();
+      })().then(
+        (filas) => {
+          if (cancelado) return;
+          suscriptor.next(filas);
+          suscriptor.complete();
+        },
+        (e) => !cancelado && suscriptor.error(e),
+      );
+      return () => {
+        cancelado = true;
+      };
+    });
+  }
+
+  /** Mandato 90.5 — conteo exacto en el servidor sin descargar registros
+   *  (1 fila de `id` + `count` exacto). Para cuando sí hay que mostrar la
+   *  cantidad (p.ej. "3 productos usan esta categoría"). */
+  contar(entidad: string, filtro: Record<string, unknown>): Observable<number> {
+    return this.listarPagina<{ id: number }>(entidad, filtro, 0, 1, undefined, { columnas: ['id'] }).pipe(
+      map(({ total }) => total),
+    );
+  }
 }

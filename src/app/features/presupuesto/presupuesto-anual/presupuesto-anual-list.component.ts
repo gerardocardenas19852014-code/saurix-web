@@ -55,10 +55,31 @@ export class PresupuestoAnualListComponent implements OnInit, OnDestroy {
 
   protected readonly mostrarInactivos = signal(false);
 
+  // ── Mandato 90.5 (Bloque L) — SAURIX-CAT-001 v1.1 ────────────────────
+  // Catálogo chico y acotado: al presionar Buscar se lee completo (lo
+  // necesitan la validación de duplicados y la jerarquía), pero ya NO se
+  // consulta al entrar ni se filtra en vivo al escribir: `busqueda` y
+  // `mostrarInactivos` son filtros EN EDICIÓN y estos son los APLICADOS.
+  protected readonly haBuscado = signal(false);
+  protected readonly busquedaAplicada = signal('');
+  protected readonly mostrarInactivosAplicado = signal(false);
+
+  protected buscar(): void {
+    this.haBuscado.set(true);
+    this.busquedaAplicada.set(this.busqueda());
+    this.mostrarInactivosAplicado.set(this.mostrarInactivos());
+    this.cargar();
+  }
+
+  protected limpiarFiltros(): void {
+    this.busqueda.set('');
+    this.mostrarInactivos.set(false);
+  }
+
   protected readonly registros = computed(() => {
-    const texto = this.busqueda().trim().toLowerCase();
+    const texto = this.busquedaAplicada().trim().toLowerCase();
     const todos = [...this.registrosTodos()]
-      .filter((r) => this.mostrarInactivos() || r.activo !== false)
+      .filter((r) => this.mostrarInactivosAplicado() || r.activo !== false)
       .sort((a, b) => b.anio - a.anio);
     if (!texto) return todos;
     return todos.filter((r) => String(r.anio).includes(texto) || r.descripcion.toLowerCase().includes(texto));
@@ -103,7 +124,7 @@ export class PresupuestoAnualListComponent implements OnInit, OnDestroy {
     this.data.list<ValorLista>('ValorLista', { grupo: GRUPO_ESTATUS }).subscribe((valores) =>
       this.estatus.set(valores.filter((v) => v.grupo === GRUPO_ESTATUS).sort((a, b) => a.orden - b.orden)),
     );
-    this.cargar();
+    // Mandato 90.5: sin consulta al entrar (antes: this.cargar()).
   }
 
   etiquetaEstatus(clave: string): string {
@@ -135,6 +156,9 @@ export class PresupuestoAnualListComponent implements OnInit, OnDestroy {
   }
 
   nuevo(): void {
+    // La validación de duplicados/jerarquía necesita el catálogo: si aún no
+    // se buscó, se lee una vez (acción explícita del usuario).
+    if (!this.haBuscado() && this.registrosTodos().length === 0) this.cargar();
     this.registroEnEdicion.set(null);
     const anio = new Date().getFullYear();
     const primerEstatus = this.estatus()[0]?.clave ?? '';
@@ -192,13 +216,14 @@ export class PresupuestoAnualListComponent implements OnInit, OnDestroy {
           .subscribe();
         this.toast.exito(esEdicion ? 'Presupuesto anual actualizado.' : 'Presupuesto anual creado.');
         this.modalAbierto.set(false);
-        this.cargar();
+        if (this.haBuscado()) this.cargar();
       },
       error: () => this.toast.error('No se pudo guardar. Intenta de nuevo.'),
     });
   }
 
   exportarCsvArchivo(): void {
+    if (!this.haBuscado()) return;
     const filas = this.registros();
     exportarCsv(
       'presupuesto-anual.csv',
@@ -236,7 +261,7 @@ export class PresupuestoAnualListComponent implements OnInit, OnDestroy {
           .subscribe();
         this.toast.exito('Presupuesto anual eliminado.');
         this.registroAEliminar.set(null);
-        this.cargar();
+        if (this.haBuscado()) this.cargar();
       },
       error: () => this.toast.error('No se pudo eliminar. Intenta de nuevo.'),
     });

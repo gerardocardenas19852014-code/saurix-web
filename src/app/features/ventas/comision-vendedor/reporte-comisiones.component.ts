@@ -120,7 +120,11 @@ export class ReporteComisionesComponent implements OnInit, OnDestroy {
     // El catálogo de vendedores SÍ se carga al abrir (solo llena el combo de
     // filtro, nunca calcula nada) -- lo que ya NO se hace al abrir es
     // consultar el reporte: eso espera a que se presione "Buscar".
-    const usuarios = await firstValueFrom(this.data.list<Usuario>('Usuario'));
+    // Mandato 90.5: solo las columnas que usa el combo de vendedor (el número
+    // de usuarios por empresa ya lo acota la licencia — max_usuarios).
+    const usuarios = await firstValueFrom(
+      this.data.listarColumnas<Usuario>('Usuario', undefined, ['id', 'nombreUsuario', 'nombre', 'apellidoPaterno', 'apellidoMaterno', 'email', 'activo']),
+    );
     this.usuarios.set(usuarios);
   }
 

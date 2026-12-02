@@ -1,13 +1,15 @@
 import { ChangeDetectionStrategy, Component, HostListener, OnDestroy, OnInit, inject, signal } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { Observable, firstValueFrom, from } from 'rxjs';
+import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
+import { SupabaseService } from '../../../core/services/supabase.service';
 import { DataClientService, FiltroBusqueda, FILTRO_BUSQUEDA } from '../../../core/services/data-client.service';
 import { ColumnaTabla, DataTableComponent } from '../../../shared/components/data-table/data-table.component';
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 import { ToastService } from '../../../shared/services/toast.service';
 import { PreferenciasGridService } from '../../../shared/services/preferencias-grid.service';
-import { exportarCsv } from '../../../shared/utils/csv.util';
+import { ExportacionLotes } from '../../../shared/utils/exportacion-lotes';
+import { ProgresoExportacionComponent } from '../../../shared/components/progreso-exportacion/progreso-exportacion.component';
 import { ClienteFormModalComponent } from './cliente-form-modal.component';
-import { ClienteService } from './cliente.service';
 import { Cliente } from './cliente.model';
 
 const ENTIDAD = 'Cliente';
@@ -24,6 +26,16 @@ const TAMANO_LOTE_EXPORTAR = 1000;
 /** Clave de PreferenciasGridService para los anchos de columna de ESTA
  *  pantalla (mismo mecanismo que la Lista de tickets). */
 const ID_GRID = 'ventas-clientes';
+
+/** Mandato 90.4: el grid pide SOLO estas columnas (antes `select('*')`
+ *  traía las 25 columnas del cliente: domicilio fiscal completo, régimen,
+ *  puntos, auditoría…). `esGenerico` es necesaria para la columna Tipo y
+ *  para proteger "Público en General" al eliminar. */
+const COLUMNAS_GRID = ['id', 'nombre', 'rfc', 'correo', 'telefono', 'esGenerico', 'activo'] as const;
+/** Fila del grid — un subconjunto de Cliente. El tipo impide pasar una
+ *  fila parcial al formulario: para editar se pide el registro completo
+ *  por id (ver editar()). */
+type ClienteFila = Pick<Cliente, (typeof COLUMNAS_GRID)[number]>;
 
 /** Catálogo de clientes de Ventas. El formulario vive aparte
  *  (ClienteFormModalComponent) porque Cobro también lo usa — por eso esta
@@ -50,35 +62,47 @@ const ID_GRID = 'ventas-clientes';
  * - Exportación CSV con los filtros/orden aplicados y anchos de columna
  *   redimensionables persistidos (PreferenciasGridService).
  *
- * La única llamada al entrar es obtenerOCrearGenerico() (una consulta
- * filtrada por esGenerico=true, más un alta solo si aún no existe) — no es
- * una consulta del grid, garantiza que "Público en General" exista. */
+ * Mandato 90.4:
+ * - Al entrar ya NO se ejecuta ninguna consulta ni escritura: se retiró la
+ *   llamada a obtenerOCrearGenerico() de ngOnInit(). "Público en General"
+ *   lo siguen sembrando Cobro (al abrir la pantalla) y Cotizaciones (al
+ *   abrir una nueva), que son quienes lo necesitan para vender.
+ * - El grid pide solo las columnas que muestra (COLUMNAS_GRID); editar pide
+ *   el registro completo por id justo antes de abrir el formulario.
+ * - Solicitudes duplicadas: una consulta idéntica a la que ya está en vuelo
+ *   no se repite; editar/eliminar/exportar tienen su propia bandera de
+ *   "en curso"; el formulario solo se monta mientras está abierto (sus
+ *   catálogos de listas de precio y regímenes ya no se piden al entrar). */
 @Component({
   selector: 'app-clientes',
   standalone: true,
-  imports: [DataTableComponent, ConfirmDialogComponent, ClienteFormModalComponent],
+  imports: [DataTableComponent, ConfirmDialogComponent, ClienteFormModalComponent, ProgresoExportacionComponent],
   templateUrl: './clientes.component.html',
   styleUrl: './clientes.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ClientesComponent implements OnInit, OnDestroy {
   private readonly data = inject(DataClientService);
+  private readonly sb = inject(SupabaseService).cliente;
   protected readonly toast = inject(ToastService);
   protected readonly preferenciasGrid = inject(PreferenciasGridService);
-  private readonly clienteService = inject(ClienteService);
 
   // ── Listado paginado en servidor ─────────────────────────────────────────
   /** Solo la página actual, ya filtrada/ordenada/recortada por el servidor. */
-  protected readonly clientesPagina = signal<Cliente[]>([]);
+  protected readonly clientesPagina = signal<ClienteFila[]>([]);
   /** Total real (count del servidor) que cumple el filtro aplicado. */
   protected readonly totalFiltrado = signal(0);
   protected readonly paginaActual = signal(1);
   protected readonly cargando = signal(false);
   /** false hasta la primera búsqueda — nunca se consulta el grid al entrar. */
   protected readonly haBuscado = signal(false);
-  protected readonly exportando = signal(false);
+  protected readonly exportacion = new ExportacionLotes();
+  /** Bandera de "abriendo edición" (pidiendo el registro completo) y de
+   *  "eliminando" — evitan una segunda petición por doble clic. */
+  private abriendoEdicion = false;
+  protected readonly eliminando = signal(false);
 
-  protected readonly columnaOrden = signal<keyof Cliente & string>('nombre');
+  protected readonly columnaOrden = signal<keyof ClienteFila & string>('nombre');
   protected readonly direccionOrden = signal<'asc' | 'desc'>('asc');
 
   /** Filtros EN EDICIÓN — lo que el usuario escribe/marca; nunca consultan. */
@@ -90,15 +114,19 @@ export class ClientesComponent implements OnInit, OnDestroy {
 
   /** Guardia de secuencia anti-respuestas-tardías. */
   private secuencia = 0;
+  /** Huella de la consulta en vuelo (filtro + página + tamaño + orden):
+   *  si se pide exactamente la misma mientras sigue en curso (doble clic en
+   *  Buscar, Enter repetido), no se envía otra. */
+  private consultaEnCurso: string | null = null;
 
   /** Anchos de columna personalizados (redimensionado manual). */
   protected readonly anchosColumnas = signal<Record<string, number>>(this.preferenciasGrid.leerAnchosColumnas(ID_GRID));
 
   protected readonly modalAbierto = signal(false);
   protected readonly clienteEnEdicion = signal<Cliente | null>(null);
-  protected readonly clienteAEliminar = signal<Cliente | null>(null);
+  protected readonly clienteAEliminar = signal<ClienteFila | null>(null);
 
-  protected readonly columnas: ColumnaTabla<Cliente>[] = [
+  protected readonly columnas: ColumnaTabla<ClienteFila>[] = [
     { campo: 'nombre', etiqueta: 'Nombre / Razón social', anchoMinimo: 160 },
     { campo: 'rfc', etiqueta: 'RFC', anchoMinimo: 110 },
     { campo: 'correo', etiqueta: 'Correo', formatear: (fila) => fila.correo ?? '—', anchoMinimo: 120 },
@@ -119,11 +147,11 @@ export class ClientesComponent implements OnInit, OnDestroy {
     },
   ];
 
-  async ngOnInit(): Promise<void> {
+  ngOnInit(): void {
     document.documentElement.setAttribute('data-wide', 'grid');
-    // Asegura que "Público en General" exista (no es una consulta del
-    // grid). Ya NO se llama a cargar() aquí: el grid arranca vacío.
-    await this.clienteService.obtenerOCrearGenerico();
+    // Ninguna consulta ni escritura al entrar (Mandato 90.4): ni el grid
+    // (arranca vacío hasta "Buscar") ni la siembra de "Público en General"
+    // (la hacen Cobro y Cotizaciones, ver encabezado).
   }
 
   ngOnDestroy(): void {
@@ -144,38 +172,98 @@ export class ClientesComponent implements OnInit, OnDestroy {
     return filtro;
   }
 
-  private ordenActual(): { columna: keyof Cliente & string; direccion: 'asc' | 'desc' } {
+  private ordenActual(): { columna: keyof ClienteFila & string; direccion: 'asc' | 'desc' } {
     return { columna: this.columnaOrden(), direccion: this.direccionOrden() };
   }
 
   /** Trae SOLO la página actual que cumple el filtro aplicado (con count
    *  real) — nunca la tabla completa. */
-  private cargar(): void {
-    this.cargando.set(true);
-    const miSecuencia = ++this.secuencia;
+  /** `forzar`: para el refresco tras alta/edición/baja — ahí los datos
+   *  cambiaron, así que nunca se descarta aunque coincida con la consulta
+   *  en vuelo (la guardia de secuencia se queda con la respuesta nueva). */
+  private cargar(forzar = false): void {
     const tamanio = Math.max(1, this.preferenciasGrid.tamanoPagina());
     const desde = (this.paginaActual() - 1) * tamanio;
+    const filtro = this.filtroActual();
+    const orden = this.ordenActual();
+    const huella = JSON.stringify([filtro, desde, tamanio, orden]);
+    if (!forzar && this.cargando() && huella === this.consultaEnCurso) return;
 
-    this.data.listarPagina<Cliente>(ENTIDAD, this.filtroActual(), desde, tamanio, this.ordenActual()).subscribe({
+    this.consultaEnCurso = huella;
+    this.cargando.set(true);
+    const miSecuencia = ++this.secuencia;
+
+    this.consultarPagina(filtro, desde, tamanio, orden)
+      .subscribe({
       next: ({ filas, total }) => {
         if (miSecuencia !== this.secuencia) return;
         // Si la página quedó vacía (p.ej. se eliminó el último cliente de la
         // última página), retrocede a la última página real en vez de dejar
         // la tabla en blanco — comportamiento previo, se conserva.
-        if (filas.length === 0 && this.paginaActual() > 1 && total > 0) {
-          this.paginaActual.set(Math.max(1, Math.ceil(total / tamanio)));
-          this.cargar();
+        // (Con la RPC el total viaja en cada fila: una página vacía trae
+        // total 0, así que se vuelve a la página 1.)
+        if (filas.length === 0 && this.paginaActual() > 1 && (total > 0 || FUNCIONES_SERVIDOR.clientesBuscar)) {
+          this.paginaActual.set(total > 0 ? Math.max(1, Math.ceil(total / tamanio)) : 1);
+          this.cargar(true);
           return;
         }
         this.clientesPagina.set(filas);
         this.totalFiltrado.set(total);
+        this.consultaEnCurso = null;
         this.cargando.set(false);
       },
       error: () => {
         if (miSecuencia !== this.secuencia) return;
+        this.consultaEnCurso = null;
         this.cargando.set(false);
       },
     });
+  }
+
+  /** Una página de clientes con el filtro/orden APLICADOS.
+   *  - Ruta compatible (hoy): listarPagina con solo COLUMNAS_GRID y count.
+   *  - Ruta RPC (FUNCIONES_SERVIDOR.clientesBuscar, SQL A.3 pendiente de
+   *    autorización): ventas.fn_clientes_buscar — mismos 4 campos de
+   *    búsqueda, mismo orden permitido, mismas columnas. */
+  private consultarPagina(
+    filtro: Record<string, unknown>,
+    desde: number,
+    cantidad: number,
+    orden: { columna: keyof ClienteFila & string; direccion: 'asc' | 'desc' },
+  ): Observable<{ filas: ClienteFila[]; total: number }> {
+    if (!FUNCIONES_SERVIDOR.clientesBuscar) {
+      return this.data.listarPagina<ClienteFila>(ENTIDAD, filtro, desde, cantidad, orden, { columnas: [...COLUMNAS_GRID] });
+    }
+    const texto = (filtro[FILTRO_BUSQUEDA] as FiltroBusqueda | undefined)?.texto ?? null;
+    return from(
+      (async () => {
+        const { data, error } = await this.sb.schema('ventas').rpc('fn_clientes_buscar', {
+          p_busqueda: texto,
+          p_mostrar_inactivos: filtro['activo'] !== true,
+          p_orden: orden.columna,
+          p_direccion: orden.direccion,
+          p_desde: desde,
+          p_cantidad: cantidad,
+        });
+        if (error) {
+          this.toast.error('No se pudo consultar los clientes.');
+          throw error;
+        }
+        const filas = (data ?? []) as Array<Record<string, unknown>>;
+        return {
+          total: filas.length ? Number(filas[0]['total_filas']) : 0,
+          filas: filas.map((f) => ({
+            id: Number(f['id']),
+            nombre: String(f['nombre'] ?? ''),
+            rfc: String(f['rfc'] ?? ''),
+            correo: (f['correo'] as string | null) ?? null,
+            telefono: (f['telefono'] as string | null) ?? null,
+            esGenerico: f['es_generico'] === true,
+            activo: f['activo'] !== false,
+          }) as ClienteFila),
+        };
+      })(),
+    );
   }
 
   private reiniciarYCargar(): void {
@@ -203,7 +291,7 @@ export class ClientesComponent implements OnInit, OnDestroy {
     this.cargar();
   }
 
-  protected onOrdenCambio(evento: { campo: keyof Cliente & string; direccion: 'asc' | 'desc' }): void {
+  protected onOrdenCambio(evento: { campo: keyof ClienteFila & string; direccion: 'asc' | 'desc' }): void {
     this.columnaOrden.set(evento.campo);
     this.direccionOrden.set(evento.direccion);
     this.reiniciarYCargar();
@@ -220,46 +308,35 @@ export class ClientesComponent implements OnInit, OnDestroy {
    *  página visible), en lotes. Deshabilitado hasta la primera búsqueda y
    *  mientras otra exportación esté en curso (evita solicitudes duplicadas). */
   async exportarCsvArchivo(): Promise<void> {
-    if (!this.haBuscado() || this.exportando()) return;
-    this.exportando.set(true);
-    try {
-      const filtro = this.filtroActual();
-      const orden = this.ordenActual();
-      const todas: Cliente[] = [];
-      let desde = 0;
-      let total = Infinity;
-      while (desde < total) {
-        const { filas, total: totalReal } = await firstValueFrom(
-          this.data.listarPagina<Cliente>(ENTIDAD, filtro, desde, TAMANO_LOTE_EXPORTAR, orden),
-        );
-        if (filas.length === 0) break;
-        todas.push(...filas);
-        total = totalReal;
-        desde += TAMANO_LOTE_EXPORTAR;
-      }
-
-      exportarCsv(
-        'clientes.csv',
-        [
-          { clave: 'nombre', etiqueta: 'Nombre / Razón social' },
-          { clave: 'rfc', etiqueta: 'RFC' },
-          { clave: 'correo', etiqueta: 'Correo' },
-          { clave: 'telefono', etiqueta: 'Teléfono' },
-          { clave: 'tipo', etiqueta: 'Tipo' },
-          { clave: 'activo', etiqueta: 'Activo' },
-        ],
-        todas.map((f) => ({
-          nombre: f.nombre,
-          rfc: f.rfc ?? '',
-          correo: f.correo ?? '',
-          telefono: f.telefono ?? '',
-          tipo: f.esGenerico ? 'Genérico' : 'Cliente',
-          activo: f.activo !== false ? 'Sí' : 'No',
-        })),
-      );
-      this.toast.exito(`Se descargó clientes.csv (${todas.length} registro${todas.length === 1 ? '' : 's'}).`);
-    } finally {
-      this.exportando.set(false);
+    if (!this.haBuscado() || this.exportacion.activa()) return;
+    // Mandato 90.5 (§17): filtros/orden APLICADOS congelados al iniciar, en
+    // lotes de TAMANO_LOTE_EXPORTAR, con progreso y cancelación
+    // (ExportacionLotes + <app-progreso-exportacion>).
+    const filtro = this.filtroActual();
+    const orden = this.ordenActual();
+    const exportadas = await this.exportacion.ejecutar({
+      nombreArchivo: 'clientes.csv',
+      tamanoLote: TAMANO_LOTE_EXPORTAR,
+      columnas: [
+        { clave: 'nombre', etiqueta: 'Nombre / Razón social' },
+        { clave: 'rfc', etiqueta: 'RFC' },
+        { clave: 'correo', etiqueta: 'Correo' },
+        { clave: 'telefono', etiqueta: 'Teléfono' },
+        { clave: 'tipo', etiqueta: 'Tipo' },
+        { clave: 'activo', etiqueta: 'Activo' },
+      ],
+      obtenerLote: (desde, cantidad) => firstValueFrom(this.consultarPagina(filtro, desde, cantidad, orden)),
+      transformar: (f: ClienteFila) => ({
+        nombre: f.nombre,
+        rfc: f.rfc ?? '',
+        correo: f.correo ?? '',
+        telefono: f.telefono ?? '',
+        tipo: f.esGenerico ? 'Genérico' : 'Cliente',
+        activo: f.activo !== false ? 'Sí' : 'No',
+      }),
+    });
+    if (exportadas !== null) {
+      this.toast.exito(`Se descargó clientes.csv (${exportadas} registro${exportadas === 1 ? '' : 's'}).`);
     }
   }
 
@@ -270,9 +347,22 @@ export class ClientesComponent implements OnInit, OnDestroy {
     this.modalAbierto.set(true);
   }
 
-  editar(cliente: Cliente): void {
-    this.clienteEnEdicion.set(cliente);
-    this.modalAbierto.set(true);
+  /** El grid solo trae 7 columnas; el formulario necesita el cliente
+   *  completo (datos fiscales, domicilio, lista de precio) — se pide por id
+   *  justo antes de abrirlo, una sola vez aunque se haga doble clic. */
+  editar(fila: ClienteFila): void {
+    if (this.abriendoEdicion) return;
+    this.abriendoEdicion = true;
+    this.data.getById<Cliente>(ENTIDAD, fila.id).subscribe({
+      next: (cliente) => {
+        this.abriendoEdicion = false;
+        this.clienteEnEdicion.set(cliente);
+        this.modalAbierto.set(true);
+      },
+      error: () => {
+        this.abriendoEdicion = false;
+      },
+    });
   }
 
   alGuardar(): void {
@@ -280,10 +370,10 @@ export class ClientesComponent implements OnInit, OnDestroy {
     // Refresca la página actual con los filtros APLICADOS (nunca con lo que
     // esté escrito sin buscar). Si aún no se había buscado, el grid sigue
     // vacío: el alta no dispara una búsqueda que el usuario no pidió.
-    if (this.haBuscado()) this.cargar();
+    if (this.haBuscado()) this.cargar(true);
   }
 
-  pedirEliminar(cliente: Cliente): void {
+  pedirEliminar(cliente: ClienteFila): void {
     if (cliente.esGenerico) {
       this.toast.advertencia('El contacto "Público en General" no se puede eliminar.');
       return;
@@ -293,14 +383,17 @@ export class ClientesComponent implements OnInit, OnDestroy {
 
   confirmarEliminar(): void {
     const cliente = this.clienteAEliminar();
-    if (!cliente) return;
+    if (!cliente || this.eliminando()) return;
+    this.eliminando.set(true);
 
     this.data.baja(ENTIDAD, cliente.id).subscribe({
       next: () => {
+        this.eliminando.set(false);
         this.toast.exito('Cliente eliminado.');
         this.clienteAEliminar.set(null);
-        if (this.haBuscado()) this.cargar();
+        if (this.haBuscado()) this.cargar(true);
       },
+      error: () => this.eliminando.set(false),
     });
   }
 

@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { DataClientService } from '../../../core/services/data-client.service';
+import { ToastService } from '../../../shared/services/toast.service';
 import { TurnoCaja } from './turno-caja.model';
 
 /**
@@ -23,6 +24,7 @@ import { TurnoCaja } from './turno-caja.model';
 @Injectable({ providedIn: 'root' })
 export class TurnoCajaService {
   private readonly data = inject(DataClientService);
+  private readonly toast = inject(ToastService);
 
   private async turnoAbierto(usuarioId: number): Promise<TurnoCaja | null> {
     const turnos = await firstValueFrom(this.data.list<TurnoCaja>('TurnoCaja', { usuarioId, estado: 'Abierto' }));
@@ -42,20 +44,35 @@ export class TurnoCajaService {
     const existente = await this.turnoAbierto(usuarioId);
     if (existente) return existente; // ya tenía uno abierto: no se duplica
 
-    return firstValueFrom(
-      this.data.alta<TurnoCaja>('TurnoCaja', {
-        usuarioId,
-        fechaApertura: new Date().toISOString(),
-        montoApertura: 0,
-        notasApertura: null,
-        fechaCierre: null,
-        montoCierreContado: null,
-        montoCierreEsperado: null,
-        diferenciaCierre: null,
-        notasCierre: null,
-        estado: 'Abierto',
-        activo: true,
-      }),
-    );
+    try {
+      return await firstValueFrom(
+        this.data.alta<TurnoCaja>(
+          'TurnoCaja',
+          {
+            usuarioId,
+            fechaApertura: new Date().toISOString(),
+            montoApertura: 0,
+            notasApertura: null,
+            fechaCierre: null,
+            montoCierreContado: null,
+            montoCierreEsperado: null,
+            diferenciaCierre: null,
+            notasCierre: null,
+            estado: 'Abierto',
+            activo: true,
+          },
+          { silencioso: true },
+        ),
+      );
+    } catch (error) {
+      // Mandato 90.6 (SQL B3, índice único "un turno abierto por usuario"):
+      // si otra pestaña/equipo del mismo usuario abrió el turno en el mismo
+      // instante, el alta falla con 23505 — se usa el turno que ganó en vez
+      // de mostrar un error. Cualquier otro error se informa como siempre.
+      const ganador = await this.turnoAbierto(usuarioId);
+      if (ganador) return ganador;
+      this.toast.error((error as { message?: string })?.message || 'No se pudo abrir el turno de caja.');
+      throw error;
+    }
   }
 }

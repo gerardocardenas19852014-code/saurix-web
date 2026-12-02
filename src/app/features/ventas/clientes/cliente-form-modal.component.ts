@@ -65,6 +65,12 @@ export class ClienteFormModalComponent {
    *  ni cómo se guarda el formulario. */
   protected readonly mostrarFiscal = signal(false);
 
+  /** Mandato 90.4: true mientras el alta/modificación está en vuelo —
+   *  bloquea un segundo envío (doble clic en Guardar o Enter repetido),
+   *  que antes podía crear el mismo cliente dos veces. Aplica igual en
+   *  Clientes y en Cobro (mismo componente); no cambia ninguna validación. */
+  protected readonly guardando = signal(false);
+
   private readonly data = inject(DataClientService);
   private readonly toast = inject(ToastService);
   private readonly fb = inject(FormBuilder);
@@ -95,34 +101,16 @@ export class ClienteFormModalComponent {
   }
 
   constructor() {
-    // Carga única del catálogo de listas de precio — este componente no se
-    // vuelve a crear cada vez que se abre el modal (solo cambia `visible`),
-    // así que basta con pedirlo una sola vez.
-    // error: no-op a propósito — el DataClientService ya muestra su propio
-    // toast ante una falla (ver SupabaseDataClientService.conToast) y este
-    // catálogo es solo "nice to have" (el combo queda con su única opción
-    // por defecto); sin este callback, un error aquí quedaba como excepción
-    // no manejada (ver conToast: além del toast, siempre re-lanza).
-    this.data.list<TipoListaPrecio>('TipoListaPrecio').subscribe({
-      next: (listas) => {
-        this.opcionesListaPrecio.set([
-          { valor: 0, etiqueta: 'Precio general' },
-          ...listas.filter((l) => l.activo !== false).map((l) => ({ valor: l.id, etiqueta: l.nombre })),
-        ]);
-      },
-      error: () => {},
-    });
-
-    this.data.list<RegimenFiscal>('RegimenFiscal').subscribe({
-      next: (regimenes) => {
-        this.opcionesRegimenFiscal.set([
-          { valor: '', etiqueta: 'Sin régimen capturado' },
-          ...regimenes
-            .filter((r) => r.activo !== false)
-            .map((r) => ({ valor: r.clave, etiqueta: r.clave + ' — ' + r.nombre })),
-        ]);
-      },
-      error: () => {},
+    // Mandato 90.5 (Bloque L): los catálogos del formulario (listas de
+    // precio y regímenes fiscales) se piden la PRIMERA vez que el modal se
+    // abre, ya no al crear el componente — Cobro lo tiene siempre montado y
+    // antes los pedía al entrar a Cobro aunque nunca se diera de alta un
+    // cliente (además Cobro ya pide TipoListaPrecio por su cuenta).
+    effect(() => {
+      if (this.visible() && !this.catalogosCargados) {
+        this.catalogosCargados = true;
+        this.cargarCatalogos();
+      }
     });
 
     // País solo es editable para un contacto extranjero — para uno nacional
@@ -218,7 +206,41 @@ export class ClienteFormModalComponent {
     });
   }
 
+  private catalogosCargados = false;
+
+  private cargarCatalogos(): void {
+    // Carga única (por instancia) de los catálogos del formulario.
+    // error: no-op a propósito — el DataClientService ya muestra su propio
+    // toast ante una falla (ver SupabaseDataClientService.conToast) y este
+    // catálogo es solo "nice to have" (el combo queda con su única opción
+    // por defecto); sin este callback, un error aquí quedaba como excepción
+    // no manejada (ver conToast: além del toast, siempre re-lanza).
+    this.data.list<TipoListaPrecio>('TipoListaPrecio').subscribe({
+      next: (listas) => {
+        this.opcionesListaPrecio.set([
+          { valor: 0, etiqueta: 'Precio general' },
+          ...listas.filter((l) => l.activo !== false).map((l) => ({ valor: l.id, etiqueta: l.nombre })),
+        ]);
+      },
+      error: () => {},
+    });
+
+    this.data.list<RegimenFiscal>('RegimenFiscal').subscribe({
+      next: (regimenes) => {
+        this.opcionesRegimenFiscal.set([
+          { valor: '', etiqueta: 'Sin régimen capturado' },
+          ...regimenes
+            .filter((r) => r.activo !== false)
+            .map((r) => ({ valor: r.clave, etiqueta: r.clave + ' — ' + r.nombre })),
+        ]);
+      },
+      error: () => {},
+    });
+
+  }
+
   guardar(): void {
+    if (this.guardando()) return;
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
@@ -248,11 +270,16 @@ export class ClienteFormModalComponent {
       ? this.data.modificacion<Cliente>('Cliente', payload)
       : this.data.alta<Cliente>('Cliente', payload);
 
+    this.guardando.set(true);
     peticion.subscribe({
       next: (cliente) => {
+        this.guardando.set(false);
         this.toast.exito(esEdicion ? 'Cliente actualizado.' : 'Cliente creado.');
         this.guardado.emit(cliente);
       },
+      // El DataClientService ya muestra el toast de error; aquí solo se
+      // libera el botón para poder corregir y reintentar.
+      error: () => this.guardando.set(false),
     });
   }
 

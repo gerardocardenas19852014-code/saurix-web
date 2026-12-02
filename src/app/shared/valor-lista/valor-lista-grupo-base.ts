@@ -1,4 +1,5 @@
-import { Directive, OnInit, computed, inject, signal } from '@angular/core';
+import { Directive, HostListener, OnInit, computed, inject, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
 import { FormBuilder, Validators } from '@angular/forms';
 import { AuthService } from '../../core/services/auth.service';
 import { DataClientService } from '../../core/services/data-client.service';
@@ -25,6 +26,22 @@ const ENTIDAD = 'ValorLista';
  * Cada subclase concreta solo declara `grupo`/`tituloGrupo`/`clavesProtegidas`/
  * `moduloBitacora` y comparte esta logica + la misma plantilla
  * (valor-lista-grupo.component.html) via su propio @Component({templateUrl}).
+ *
+ * Mandato 90.5 (Bloques K y L) — SAURIX-CAT-001 v1.1 para los 11 catálogos
+ * de Lista de valores (7 de Familia + 4 de Presupuesto):
+ * - Ya NO se consulta al entrar: grid vacío hasta "Buscar"/Enter.
+ * - Filtros en edición (texto, mostrar inactivos) vs aplicados.
+ * - Se carga el GRUPO completo (catálogo chico y acotado, filtrado en el
+ *   servidor por grupo) para que la validación de clave duplicada y el
+ *   "siguiente orden" vean todos los valores; el texto aplicado solo filtra
+ *   lo que se muestra.
+ * - Ya NO se escriben valores predeterminados al abrir la pantalla (antes
+ *   los grupos de Familia se "sembraban" solos al entrar). Si el grupo está
+ *   vacío y existe una `semilla`, se ofrece el botón explícito "Cargar
+ *   valores predeterminados". La siembra definitiva corresponde a la
+ *   inicialización de la empresa (SQL del Mandato 90.5, pendiente de
+ *   autorización).
+ * - Refresco tras alta/edición/baja solo si ya hubo una búsqueda.
  */
 @Directive()
 export abstract class ValorListaGrupoBase implements OnInit {
@@ -60,10 +77,29 @@ export abstract class ValorListaGrupoBase implements OnInit {
    *  la subclase totalmente construida) y no un campo plano. */
   protected readonly soportaInactivos: boolean = false;
 
+  /** Filtro EN EDICIÓN de "Mostrar inactivos" (no consulta por sí solo). */
   protected readonly mostrarInactivos = signal(false);
+  /** Texto EN EDICIÓN (etiqueta o clave). */
+  protected readonly busquedaEnEdicion = signal('');
+  protected readonly haBuscado = signal(false);
+  private readonly aplicados = signal({ texto: '', mostrarInactivos: false });
+  /** Valores de fábrica que se ofrecen cargar si el grupo está vacío
+   *  (vacío = el grupo no tiene predeterminados). */
+  protected readonly semilla: { clave: string; etiqueta: string }[] = [];
+  protected readonly sembrando = signal(false);
+  private cargandoGrupo = false;
 
-  protected readonly registrosFiltrados = computed(() =>
-    this.registros().filter((r) => !this.soportaInactivos || this.mostrarInactivos() || r.activo !== false),
+  protected readonly registrosFiltrados = computed(() => {
+    const { texto, mostrarInactivos } = this.aplicados();
+    const t = texto.toLowerCase();
+    return this.registros()
+      .filter((r) => !this.soportaInactivos || mostrarInactivos || r.activo !== false)
+      .filter((r) => !t || r.etiqueta.toLowerCase().includes(t) || r.clave.toLowerCase().includes(t));
+  });
+
+  /** true si tras buscar el grupo resultó vacío y hay predeterminados. */
+  protected readonly ofrecerPredeterminados = computed(
+    () => this.haBuscado() && !this.cargando() && this.registros().length === 0 && this.semilla.length > 0,
   );
 
   protected get columnas(): ColumnaTabla<ValorLista>[] {
@@ -110,18 +146,95 @@ export abstract class ValorListaGrupoBase implements OnInit {
   }
 
   ngOnInit(): void {
+    // Mandato 90.5: sin consulta ni escritura al entrar.
+  }
+
+  /** "🔍 Buscar"/Enter: congela los filtros y (re)carga el grupo. */
+  buscar(): void {
+    this.haBuscado.set(true);
+    this.aplicados.set({ texto: this.busquedaEnEdicion().trim(), mostrarInactivos: this.mostrarInactivos() });
     this.cargar();
   }
 
+  /** Solo restablece los filtros EN EDICIÓN — no consulta. */
+  limpiarFiltros(): void {
+    this.busquedaEnEdicion.set('');
+    this.mostrarInactivos.set(false);
+  }
+
+  /** Lee el grupo completo (acotado, filtrado en el servidor por grupo).
+   *  Solo lectura: nunca siembra. */
   cargar(): void {
+    if (this.cargandoGrupo) return; // evita solicitudes idénticas simultáneas
+    this.cargandoGrupo = true;
     this.cargando.set(true);
     this.data.list<ValorLista>(ENTIDAD, { grupo: this.grupo }).subscribe({
       next: (registros) => {
+        this.cargandoGrupo = false;
         this.registros.set([...registros].filter((r) => r.grupo === this.grupo).sort((a, b) => a.orden - b.orden));
         this.cargando.set(false);
       },
-      error: () => this.cargando.set(false),
+      error: () => {
+        this.cargandoGrupo = false;
+        this.cargando.set(false);
+      },
     });
+  }
+
+  /** Acción EXPLÍCITA del usuario: da de alta los valores de fábrica solo si
+   *  el grupo sigue vacío (se vuelve a leer justo antes). El índice único
+   *  (empresa, grupo, clave) impide duplicados si dos usuarios lo hacen a
+   *  la vez: un alta rechazada por ese índice se ignora. */
+  async sembrarPredeterminados(): Promise<void> {
+    if (this.sembrando() || this.semilla.length === 0) return;
+    this.sembrando.set(true);
+    try {
+      const actuales = (await firstValueFrom(this.data.list<ValorLista>(ENTIDAD, { grupo: this.grupo }))).filter(
+        (r) => r.grupo === this.grupo,
+      );
+      if (actuales.length === 0) {
+        for (let i = 0; i < this.semilla.length; i++) {
+          const fila = this.semilla[i];
+          await firstValueFrom(
+            this.data.alta<ValorLista>(ENTIDAD, { ...fila, grupo: this.grupo, orden: i + 1, activo: true }, { silencioso: true }),
+          ).catch(() => undefined);
+        }
+        // Mandato 90.6: un alta rechazada por el índice único (otra pestaña
+        // sembró al mismo tiempo) se ignora; cualquier otro error se detecta
+        // releyendo el grupo: solo se informa éxito si quedaron todas las
+        // claves de fábrica.
+        const despues = (await firstValueFrom(this.data.list<ValorLista>(ENTIDAD, { grupo: this.grupo }))).filter(
+          (r) => r.grupo === this.grupo,
+        );
+        const claves = new Set(despues.map((r) => r.clave));
+        if (this.semilla.every((f) => claves.has(f.clave))) {
+          this.toast.exito('Se cargaron los valores predeterminados.');
+        } else {
+          this.toast.error('No se pudieron cargar todos los valores predeterminados. Intenta de nuevo.');
+        }
+      }
+    } finally {
+      this.sembrando.set(false);
+      this.haBuscado.set(true);
+      this.cargar();
+    }
+  }
+
+  /** Alt+N = Nuevo, Alt+B = Buscar, Alt+L = Limpiar filtros. */
+  @HostListener('keydown', ['$event'])
+  protected onAtajoTeclado(evento: KeyboardEvent): void {
+    if (!evento.altKey || evento.ctrlKey || evento.metaKey || this.modalAbierto()) return;
+    const tecla = evento.key.toLowerCase();
+    if (tecla === 'n') {
+      evento.preventDefault();
+      void this.nuevo();
+    } else if (tecla === 'b') {
+      evento.preventDefault();
+      this.buscar();
+    } else if (tecla === 'l') {
+      evento.preventDefault();
+      this.limpiarFiltros();
+    }
   }
 
   private siguienteOrden(): number {
@@ -129,7 +242,13 @@ export abstract class ValorListaGrupoBase implements OnInit {
     return ordenes.length ? Math.max(...ordenes) + 1 : 1;
   }
 
-  nuevo(): void {
+  async nuevo(): Promise<void> {
+    // La validación de clave duplicada y el "siguiente orden" necesitan el
+    // grupo: si todavía no se ha buscado, se lee una vez (acción explícita).
+    if (!this.haBuscado()) {
+      const registros = await firstValueFrom(this.data.list<ValorLista>(ENTIDAD, { grupo: this.grupo })).catch(() => []);
+      this.registros.set(registros.filter((r) => r.grupo === this.grupo).sort((a, b) => a.orden - b.orden));
+    }
     this.registroEnEdicion.set(null);
     this.form.reset({ id: 0, clave: '', etiqueta: '', orden: this.siguienteOrden(), activo: true });
     this.form.controls.clave.enable();
@@ -158,7 +277,10 @@ export abstract class ValorListaGrupoBase implements OnInit {
     this.modalAbierto.set(false);
   }
 
+  private guardando = false;
+
   guardar(): void {
+    if (this.guardando) return; // doble clic / Enter repetido
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       this.toast.error('Captura clave, etiqueta y orden.');
@@ -182,8 +304,10 @@ export abstract class ValorListaGrupoBase implements OnInit {
       ? this.data.modificacion<ValorLista>(ENTIDAD, valor)
       : this.data.alta<ValorLista>(ENTIDAD, valor);
 
+    this.guardando = true;
     peticion.subscribe({
       next: (resultado) => {
+        this.guardando = false;
         this.bitacora
           .registrar({
             modulo: this.moduloBitacora,
@@ -197,9 +321,12 @@ export abstract class ValorListaGrupoBase implements OnInit {
           .subscribe();
         this.toast.exito(esEdicion ? 'Valor actualizado.' : 'Valor creado.');
         this.modalAbierto.set(false);
-        this.cargar();
+        if (this.haBuscado()) this.cargar();
       },
-      error: () => this.toast.error('No se pudo guardar el valor. Intenta de nuevo.'),
+      error: () => {
+        this.guardando = false;
+        this.toast.error('No se pudo guardar el valor. Intenta de nuevo.');
+      },
     });
   }
 
@@ -232,7 +359,7 @@ export abstract class ValorListaGrupoBase implements OnInit {
           .subscribe();
         this.toast.exito('Valor eliminado.');
         this.registroAEliminar.set(null);
-        this.cargar();
+        if (this.haBuscado()) this.cargar();
       },
       error: () => this.toast.error('No se pudo eliminar el valor. Intenta de nuevo.'),
     });

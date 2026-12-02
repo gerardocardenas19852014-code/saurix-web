@@ -1,3 +1,7 @@
+import { firstValueFrom as firstValueFromM905 } from 'rxjs';
+import { huellaConsulta } from '../../../shared/utils/control-consulta';
+import { ExportacionLotes } from '../../../shared/utils/exportacion-lotes';
+import { ProgresoExportacionComponent } from '../../../shared/components/progreso-exportacion/progreso-exportacion.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -45,7 +49,7 @@ const COLUMNAS_BUSQUEDA: (keyof TipoListaPrecio & string)[] = ['clave', 'nombre'
 @Component({
   selector: 'app-tipos-lista-precio',
   standalone: true,
-  imports: [ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent],
+  imports: [ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent, ProgresoExportacionComponent],
   templateUrl: './tipos-lista-precio.component.html',
   styleUrl: './tipos-lista-precio.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -137,22 +141,64 @@ export class TiposListaPrecioComponent implements OnInit, OnDestroy {
     return filtro;
   }
 
+  // ── Mandato 90.5 (Bloque L): orden real en el servidor y exportación ────
+  protected readonly columnaOrden = signal<(keyof TipoListaPrecio & string) | null>(null);
+  protected readonly direccionOrden = signal<'asc' | 'desc'>('asc');
+  protected readonly exportacion = new ExportacionLotes();
+  private huellaEnCurso: string | null = null;
+
+  private ordenActual(): { columna: keyof TipoListaPrecio & string; direccion: 'asc' | 'desc' } | undefined {
+    const columna = this.columnaOrden();
+    return columna ? { columna, direccion: this.direccionOrden() } : undefined;
+  }
+
+  protected onOrdenCambio(evento: { campo: keyof TipoListaPrecio & string; direccion: 'asc' | 'desc' }): void {
+    this.columnaOrden.set(evento.campo);
+    this.direccionOrden.set(evento.direccion);
+    this.reiniciarYCargar();
+  }
+
+  /** Exporta TODO lo que cumple los filtros y el orden APLICADOS (en lotes,
+   *  con progreso y cancelación) usando las mismas columnas del grid. */
+  protected async exportarCsvArchivo(): Promise<void> {
+    if (!this.haBuscado()) return;
+    const filtro = this.filtroActual();
+    const orden = this.ordenActual();
+    const columnas = this.columnas;
+    const clave = (c: (typeof columnas)[number]) => c.claveColumna ?? c.campo;
+    const exportadas = await this.exportacion.ejecutar({
+      nombreArchivo: 'tipos-lista-precio.csv',
+      columnas: columnas.map((c) => ({ clave: clave(c), etiqueta: c.etiqueta })),
+      obtenerLote: (desde, cantidad) => firstValueFromM905(this.data.listarPagina<TipoListaPrecio>('TipoListaPrecio', filtro, desde, cantidad, orden)),
+      transformar: (fila: TipoListaPrecio) =>
+        Object.fromEntries(columnas.map((c) => [clave(c), c.formatear ? c.formatear(fila) : (fila[c.campo] ?? '')])) as Record<string, unknown>,
+    });
+    if (exportadas !== null) this.toast.exito(`Se descargó tipos-lista-precio.csv (${exportadas} registros).`);
+  }
+
   private cargar(): void {
+    // Mandato 90.5: una consulta idéntica (filtro + página + tamaño + orden)
+    // que ya está en vuelo no se vuelve a enviar (doble clic / Enter repetido).
+    const huella = huellaConsulta(this.filtroActual(), this.paginaActual(), this.preferenciasGrid.tamanoPagina(), this.ordenActual());
+    if (this.cargando() && huella === this.huellaEnCurso) return;
+    this.huellaEnCurso = huella;
     this.cargando.set(true);
     const miSecuencia = ++this.secuencia;
     const tamanio = Math.max(1, this.preferenciasGrid.tamanoPagina());
     const desde = (this.paginaActual() - 1) * tamanio;
 
-    this.data.listarPagina<TipoListaPrecio>('TipoListaPrecio', this.filtroActual(), desde, tamanio).subscribe({
+    this.data.listarPagina<TipoListaPrecio>('TipoListaPrecio', this.filtroActual(), desde, tamanio, this.ordenActual()).subscribe({
       next: ({ filas, total }) => {
         if (miSecuencia !== this.secuencia) return;
         this.tiposPagina.set(filas);
         this.totalFiltrado.set(total);
         this.cargando.set(false);
+        this.huellaEnCurso = null;
       },
       error: () => {
         if (miSecuencia !== this.secuencia) return;
         this.cargando.set(false);
+        this.huellaEnCurso = null;
       },
     });
   }

@@ -36,7 +36,7 @@ import {
   edadEnProximoCumpleanos,
   estadoVencimiento,
   fechaLocalDeTexto,
-  obtenerOSembrarValorLista,
+  obtenerValorListaOPredeterminados,
   proximoCumpleanosTexto,
 } from '../familia.util';
 import {
@@ -423,21 +423,20 @@ export class MiembrosFamiliaComponent implements OnInit {
     this.data.list<ValorLista>('ValorLista', { grupo: 'DocumentoFamiliaTipo' }).subscribe((v) =>
       this.tiposDocumento.set(v.filter((r) => r.grupo === 'DocumentoFamiliaTipo' && r.activo !== false).sort((a, b) => a.orden - b.orden)),
     );
-    // Sexo/Entidad de nacimiento/Tipo de sangre se siembran solos la primera vez
-    // que se usan en este navegador (ver obtenerOSembrarValorLista) — así el
-    // combo nunca aparece vacío aunque el usuario nunca haya abierto esos
-    // catálogos desde Familia → Catálogos.
-    obtenerOSembrarValorLista(
+    // Sexo/Entidad de nacimiento/Tipo de sangre: si el grupo está vacío se
+    // ofrecen sus valores de fábrica en memoria (sin escribir — Mandato 90.5,
+    // ver obtenerValorListaOPredeterminados) para que el combo nunca aparezca vacío.
+    obtenerValorListaOPredeterminados(
       this.data,
       GRUPO_SEXO,
       OPCIONES_SEXO.map((o) => ({ clave: o.valor, etiqueta: o.etiqueta })),
     ).subscribe((v) => this.sexos.set(v.filter((r) => r.activo !== false).sort((a, b) => a.orden - b.orden)));
-    obtenerOSembrarValorLista(
+    obtenerValorListaOPredeterminados(
       this.data,
       GRUPO_ENTIDAD_NACIMIENTO,
       OPCIONES_ENTIDAD.map((o) => ({ clave: o.valor, etiqueta: o.etiqueta })),
     ).subscribe((v) => this.entidadesNacimiento.set(v.filter((r) => r.activo !== false).sort((a, b) => a.orden - b.orden)));
-    obtenerOSembrarValorLista(this.data, GRUPO_TIPO_SANGRE, SEMILLA_TIPO_SANGRE).subscribe((v) =>
+    obtenerValorListaOPredeterminados(this.data, GRUPO_TIPO_SANGRE, SEMILLA_TIPO_SANGRE).subscribe((v) =>
       this.tiposSangre.set(v.filter((r) => r.activo !== false).sort((a, b) => a.orden - b.orden)),
     );
     this.data.list<DocumentoFamilia>(ENTIDAD_DOCUMENTO).subscribe((d) => this.documentos.set(d));

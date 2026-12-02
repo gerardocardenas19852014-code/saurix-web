@@ -215,11 +215,17 @@ export class ConteoFisicoComponent implements OnInit, OnDestroy {
     this.paginaActual.set(1);
   }
 
+  /** Mandato 90.5 (Bloque L): filtros APLICADOS (los signals de búsqueda son
+   *  filtros EN EDICIÓN; la paginación usa solo lo congelado al buscar). */
+  private aplicados = { bodegaId: 0, nombre: '', codigo: '' };
+  private aplHistorial = { bodegaId: 0, desde: '', hasta: '' };
+
   protected cambiarFiltro(): void {
     if (!this.bodegaId()) {
       this.toast.advertencia('Primero elige una bodega.');
       return;
     }
+    this.aplicados = { bodegaId: this.bodegaId(), nombre: this.busquedaNombre().trim(), codigo: this.busquedaCodigo().trim() };
     this.busquedaRealizada.set(true);
     this.paginaActual.set(1);
     this.cargar();
@@ -260,9 +266,9 @@ export class ConteoFisicoComponent implements OnInit, OnDestroy {
     const tamanio = Math.max(1, this.preferenciasGrid.tamanoPagina());
     const desde = (this.paginaActual() - 1) * tamanio;
     const { data, error } = await this.sb.schema('inventario').rpc('fn_conteo_fisico_productos', {
-      p_bodega_id: this.bodegaId(),
-      p_busqueda_nombre: this.busquedaNombre().trim() || null,
-      p_busqueda_codigo: this.busquedaCodigo().trim() || null,
+      p_bodega_id: this.aplicados.bodegaId || this.bodegaId(),
+      p_busqueda_nombre: this.aplicados.nombre || null,
+      p_busqueda_codigo: this.aplicados.codigo || null,
       p_desde: desde,
       p_cantidad: tamanio,
     });
@@ -432,6 +438,11 @@ export class ConteoFisicoComponent implements OnInit, OnDestroy {
   private secuenciaHistorial = 0;
 
   protected cambiarFiltroHistorial(): void {
+    this.aplHistorial = {
+      bodegaId: this.filtroHistorialBodegaId(),
+      desde: this.filtroHistorialDesde(),
+      hasta: this.filtroHistorialHasta(),
+    };
     this.busquedaRealizadaHistorial.set(true);
     this.paginaActualHistorial.set(1);
     this.cargarHistorial();
@@ -467,9 +478,9 @@ export class ConteoFisicoComponent implements OnInit, OnDestroy {
 
   private parametrosHistorial(desde: number, cantidad: number) {
     return {
-      p_bodega_id: this.filtroHistorialBodegaId() || null,
-      p_desde_fecha: this.filtroHistorialDesde() || null,
-      p_hasta_fecha: this.filtroHistorialHasta() || null,
+      p_bodega_id: this.aplHistorial.bodegaId || null,
+      p_desde_fecha: this.aplHistorial.desde || null,
+      p_hasta_fecha: this.aplHistorial.hasta || null,
       p_desde: desde,
       p_cantidad: cantidad,
     };

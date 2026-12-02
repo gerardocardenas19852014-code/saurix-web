@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
-import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { Subscription, debounceTime, distinctUntilChanged, firstValueFrom, skip } from 'rxjs';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { firstValueFrom } from 'rxjs';
+import { ControlConsulta, huellaConsulta } from '../../../shared/utils/control-consulta';
 import {
   AbstractControl,
   FormsModule,
@@ -17,7 +18,8 @@ import { BitacoraComponent } from '../../../shared/components/bitacora/bitacora.
 import { BitacoraService } from '../../../shared/services/bitacora.service';
 import { PreferenciasGridService } from '../../../shared/services/preferencias-grid.service';
 import { ToastService } from '../../../shared/services/toast.service';
-import { exportarCsv } from '../../../shared/utils/csv.util';
+import { ExportacionLotes } from '../../../shared/utils/exportacion-lotes';
+import { ProgresoExportacionComponent } from '../../../shared/components/progreso-exportacion/progreso-exportacion.component';
 import { evaluarFortaleza, generarPasswordTemporal, hashPassword } from '../../../shared/utils/password.util';
 import { hoyIso } from '../../../shared/utils/vigencia.util';
 import { Usuario, nombreCompletoUsuario } from './usuario.model';
@@ -97,7 +99,7 @@ function estadoVigenciaInfo(usuario: Usuario): { texto: string; clase: string } 
 @Component({
   selector: 'app-usuarios-list',
   standalone: true,
-  imports: [FormsModule, ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent, BitacoraComponent],
+  imports: [FormsModule, ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent, BitacoraComponent, ProgresoExportacionComponent],
   templateUrl: './usuarios-list.component.html',
   styleUrl: './usuarios-list.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -137,7 +139,17 @@ export class UsuariosListComponent implements OnInit, OnDestroy {
    *  secuenciaExistencia/secuenciaHistorial en movimientos-bodega.component.ts)
    *  — nunca se deja que una respuesta vieja pise a una más nueva. */
   private secuencia = 0;
-  private busquedaSub?: Subscription;
+
+  // ── Mandato 90.5 (Bloque J) — SAURIX-CAT-001 v1.1 ───────────────────────
+  // Antes: consultaba al entrar, volvía a consultar 300 ms después de cada
+  // pausa al escribir (debounce) y al cambiar el filtro de estado. Ahora:
+  // grid vacío hasta "Buscar"/Enter; `busqueda`/`filtroEstado` son filtros
+  // EN EDICIÓN y estos son los APLICADOS (paginación, orden, exportación y
+  // refresco tras alta/edición/baja usan solo estos).
+  protected readonly haBuscado = signal(false);
+  private aplicados: { texto: string; estado: FiltroEstado } = { texto: '', estado: 'todos' };
+  private readonly control = new ControlConsulta();
+  protected readonly exportacion = new ExportacionLotes();
 
   protected readonly modalAbierto = signal(false);
   protected readonly usuarioEnEdicion = signal<Usuario | null>(null);
@@ -231,25 +243,18 @@ export class UsuariosListComponent implements OnInit, OnDestroy {
     // ancho angosto por defecto (ver html[data-wide='grid'] en styles.scss).
     document.documentElement.setAttribute('data-wide', 'grid');
     this.cargarRoles();
-    this.cargar();
+    // Mandato 90.5: sin consulta de usuarios al entrar.
     this.sincronizarErrorConfirmacionPassword();
     this.sincronizarErrorDuplicado(this.form.controls.nombreUsuario, 'usuarioDuplicado');
     this.sincronizarErrorDuplicado(this.form.controls.email, 'usuarioDuplicado');
 
-    // Búsqueda con debounce: el signal `busqueda` se actualiza en cada tecla
-    // (para que el campo de texto responda al instante), pero la petición
-    // real al servidor espera 300ms de silencio y descarta valores
-    // intermedios (debounceTime + distinctUntilChanged) — nunca una
-    // petición por tecla. skip(1) evita una recarga duplicada con el valor
-    // inicial (la carga inicial ya la hace cargar() arriba).
-    this.busquedaSub = toObservable(this.busqueda)
-      .pipe(skip(1), debounceTime(300), distinctUntilChanged())
-      .subscribe(() => this.reiniciarYCargar());
+    // Mandato 90.5: se eliminó la búsqueda automática con debounce al
+    // escribir — escribir ya no consulta; solo "Buscar"/Enter.
   }
 
   ngOnDestroy(): void {
     document.documentElement.removeAttribute('data-wide');
-    this.busquedaSub?.unsubscribe();
+    this.control.invalidar();
   }
 
   /** Catálogo de Roles para el <select> del modal — se carga UNA sola vez al
@@ -301,11 +306,11 @@ export class UsuariosListComponent implements OnInit, OnDestroy {
    *  exactamente los mismos filtros. */
   private filtroActual(): Record<string, unknown> {
     const filtro: Record<string, unknown> = {};
-    const texto = this.busqueda().trim();
+    const texto = this.aplicados.texto;
     if (texto) {
       filtro[FILTRO_BUSQUEDA] = { columnas: COLUMNAS_BUSQUEDA, texto } satisfies FiltroBusqueda;
     }
-    if (this.filtroEstado() !== 'todos') filtro['activo'] = this.filtroEstado() === 'activos';
+    if (this.aplicados.estado !== 'todos') filtro['activo'] = this.aplicados.estado === 'activos';
     return filtro;
   }
 
@@ -317,24 +322,44 @@ export class UsuariosListComponent implements OnInit, OnDestroy {
   /** Carga SOLO la página actual, con los filtros/orden vigentes — nunca la
    *  tabla completa. Se usa tanto para la carga inicial como para cualquier
    *  cambio de búsqueda/filtro/orden/página. */
-  private cargar(): void {
-    this.cargando.set(true);
-    const miSecuencia = ++this.secuencia;
+  private cargar(forzar = false): void {
+    if (!this.haBuscado()) return;
     const tamanio = Math.max(1, this.preferenciasGrid.tamanoPagina());
     const desde = (this.paginaActual() - 1) * tamanio;
+    const filtro = this.filtroActual();
+    const orden = this.ordenActual();
+    const n = this.control.iniciar(huellaConsulta(filtro, desde, tamanio, orden), forzar);
+    if (n === null) return; // consulta idéntica ya en vuelo
+    this.cargando.set(true);
+    const miSecuencia = ++this.secuencia;
 
-    this.data.listarPagina<Usuario>('Usuario', this.filtroActual(), desde, tamanio, this.ordenActual()).subscribe({
+    this.data.listarPagina<Usuario>('Usuario', filtro, desde, tamanio, orden).subscribe({
       next: ({ filas, total }) => {
         if (miSecuencia !== this.secuencia) return; // respuesta vieja, se descarta
+        this.control.terminar(n);
         this.usuariosPagina.set(filas);
         this.totalFiltrado.set(total);
         this.cargando.set(false);
       },
       error: () => {
         if (miSecuencia !== this.secuencia) return;
+        this.control.terminar(n);
         this.cargando.set(false);
       },
     });
+  }
+
+  /** Único disparador de una búsqueda nueva ("🔍 Buscar"/Enter). */
+  protected buscar(): void {
+    this.haBuscado.set(true);
+    this.aplicados = { texto: this.busqueda().trim(), estado: this.filtroEstado() };
+    this.reiniciarYCargar();
+  }
+
+  /** Solo restablece los filtros EN EDICIÓN — no consulta. */
+  protected limpiarFiltros(): void {
+    this.busqueda.set('');
+    this.filtroEstado.set('todos');
   }
 
   /** Vuelve a página 1 y recarga — para cualquier cambio que invalide la
@@ -345,9 +370,9 @@ export class UsuariosListComponent implements OnInit, OnDestroy {
     this.cargar();
   }
 
+  /** Cambiar el estado ya NO consulta (filtro en edición). */
   protected cambiarFiltroEstado(valor: FiltroEstado): void {
     this.filtroEstado.set(valor);
-    this.reiniciarYCargar();
   }
 
   protected onPaginaCambio(pagina: number): void {
@@ -474,7 +499,7 @@ export class UsuariosListComponent implements OnInit, OnDestroy {
           .subscribe();
         this.toast.exito(esEdicion ? 'Usuario actualizado.' : 'Usuario creado.');
         this.modalAbierto.set(false);
-        this.cargar();
+        this.cargar(true);
       },
       // El propio DataClientService (conToast) ya muestra un toast con el
       // mensaje real del error (incluido el de la Edge Function — límite de
@@ -528,31 +553,16 @@ export class UsuariosListComponent implements OnInit, OnDestroy {
    *  solo la página visible), pidiéndolos en lotes de TAMANO_LOTE_EXPORTAR —
    *  nunca en una sola petición gigante ni descargando de más: mismo patrón
    *  ya usado por exportarCsvHistorial() en movimientos-bodega.component.ts. */
+  /** Mandato 90.5 (§17): exporta filtros/orden APLICADOS (congelados al
+   *  iniciar) en lotes, con progreso y cancelación. */
   async exportarUsuariosCsv(): Promise<void> {
+    if (!this.haBuscado() || this.exportacion.activa()) return;
     const filtro = this.filtroActual();
     const orden = this.ordenActual();
-    const todas: Usuario[] = [];
-    let desde = 0;
-    let total = Infinity;
-    while (desde < total) {
-      const { filas, total: totalReal } = await firstValueFrom(
-        this.data.listarPagina<Usuario>('Usuario', filtro, desde, TAMANO_LOTE_EXPORTAR, orden),
-      );
-      if (filas.length === 0) break;
-      todas.push(...filas);
-      total = totalReal;
-      desde += TAMANO_LOTE_EXPORTAR;
-    }
-
-    const filas = todas.map((u) => ({
-      ...u,
-      nombreCompletoTexto: nombreCompletoUsuario(u),
-      ultimoAccesoTexto: u.ultimoAcceso ? new Date(u.ultimoAcceso).toLocaleString('es-MX') : 'Nunca',
-    }));
-
-    exportarCsv(
-      'usuarios.csv',
-      [
+    const exportadas = await this.exportacion.ejecutar({
+      nombreArchivo: 'usuarios.csv',
+      tamanoLote: TAMANO_LOTE_EXPORTAR,
+      columnas: [
         { clave: 'nombreUsuario', etiqueta: 'Usuario' },
         { clave: 'nombreCompletoTexto', etiqueta: 'Nombre completo' },
         { clave: 'email', etiqueta: 'Correo' },
@@ -561,10 +571,21 @@ export class UsuariosListComponent implements OnInit, OnDestroy {
         { clave: 'fechaFinVigencia', etiqueta: 'Vigencia hasta' },
         { clave: 'ultimoAccesoTexto', etiqueta: 'Último acceso' },
       ],
-      filas,
-    );
-
-    this.toast.exito(`Se descargó usuarios.csv (${filas.length} registro${filas.length === 1 ? '' : 's'}).`);
+      obtenerLote: (desde, cantidad) =>
+        firstValueFrom(this.data.listarPagina<Usuario>('Usuario', filtro, desde, cantidad, orden)),
+      transformar: (u: Usuario) => ({
+        nombreUsuario: u.nombreUsuario,
+        nombreCompletoTexto: nombreCompletoUsuario(u),
+        email: u.email,
+        role: u.role,
+        fechaInicioVigencia: u.fechaInicioVigencia ?? '',
+        fechaFinVigencia: u.fechaFinVigencia ?? '',
+        ultimoAccesoTexto: u.ultimoAcceso ? new Date(u.ultimoAcceso).toLocaleString('es-MX') : 'Nunca',
+      }),
+    });
+    if (exportadas !== null) {
+      this.toast.exito(`Se descargó usuarios.csv (${exportadas} registro${exportadas === 1 ? '' : 's'}).`);
+    }
   }
 
   pedirEliminar(usuario: Usuario): void {
@@ -660,7 +681,7 @@ export class UsuariosListComponent implements OnInit, OnDestroy {
         if (this.usuariosPagina().length === 1 && this.paginaActual() > 1) {
           this.paginaActual.update((p) => p - 1);
         }
-        this.cargar();
+        this.cargar(true);
       },
       error: () => this.toast.error('No se pudo eliminar el usuario. Intenta de nuevo.'),
     });

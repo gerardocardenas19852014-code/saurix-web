@@ -7,6 +7,7 @@
         class="btn-secondary small"
         title="Exportar CSV"
         aria-label="Exportar movimientos a CSV"
+        [disabled]="!haBuscado() || exportacion.activa()"
         (click)="exportarCsvArchivo()"
       >
         ⇩ Exportar CSV
@@ -29,6 +30,9 @@
 </div>
 
 @if (tabActiva() === 'cuentas') {
+  @if (cargandoSaldos()) {
+    <p class="hint">Calculando saldos…</p>
+  }
   <div class="wallet-accounts-grid" style="margin-bottom:28px;">
     @for (c of cuentasConInfo(); track c.cuenta.id) {
       <div class="wallet-account-card" style="cursor:default;">
@@ -81,6 +85,9 @@
 }
 
 @if (tabActiva() === 'grafica') {
+  @if (cargandoGrafica()) {
+    <p class="hint">Calculando ingresos y gastos…</p>
+  }
   <div class="board-filters" style="margin-bottom:18px;">
     <label class="board-filter-field">
       Año
@@ -162,7 +169,7 @@
 <div class="board-filters">
   <label class="board-filter-field board-filter-field-buscar">
     Buscar
-    <input type="search" [value]="filtroTexto()" placeholder="Buscar por descripción…" (input)="filtroTexto.set($any($event.target).value)" />
+    <input type="search" [value]="filtroTexto()" placeholder="Buscar por descripción o monto…" (input)="filtroTexto.set($any($event.target).value)" (keyup.enter)="buscar()" />
   </label>
   <label class="board-filter-field">
     Cuenta
@@ -224,9 +231,6 @@
       <option value="asc">Más antiguo primero</option>
     </select>
   </label>
-  @if (hayFiltros()) {
-    <button type="button" class="btn-secondary small" (click)="limpiarFiltros()">✕ Limpiar filtros</button>
-  }
 </div>
 
 <div class="board-filters">
@@ -240,7 +244,25 @@
   </label>
 </div>
 
-@if (cargando()) {
+<!-- Mandato 90.5: los filtros de arriba son filtros EN EDICIÓN; solo
+     "Buscar" (o Enter en el buscador) consulta al servidor. -->
+<div class="grid-toolbar">
+  <button type="button" class="btn-primary small" (click)="buscar()">🔍 Buscar</button>
+  <button type="button" class="btn-secondary small" (click)="limpiarFiltros()">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px; margin-right:4px;">
+      <path d="M12.531 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14v6a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341l.427-.473" />
+      <path d="m16.5 3.5 5 5" />
+      <path d="m21.5 3.5-5 5" />
+    </svg>
+    Limpiar filtros
+  </button>
+</div>
+
+<app-progreso-exportacion [control]="exportacion" />
+
+@if (!haBuscado()) {
+  <p class="empty" style="margin-top:20px;">Presiona "🔍 Buscar" para consultar los registros.</p>
+} @else if (cargando() && movimientosFiltrados().length === 0) {
   <p class="empty">Cargando…</p>
 } @else if (movimientosFiltrados().length === 0) {
   <div class="empty-state-block">
@@ -325,6 +347,18 @@
           </tbody>
         </table>
       </div>
+      }
+    </div>
+  }
+  @if (totalFiltrado() > 0) {
+    <div class="grid-footer">
+      <span class="hint" style="margin:0;">{{ totalFiltrado() }} resultado{{ totalFiltrado() === 1 ? '' : 's' }}</span>
+      @if (totalPaginas() > 1) {
+        <div class="grid-pagination">
+          <button type="button" [disabled]="paginaActual() === 1 || cargando()" (click)="irAPagina(paginaActual() - 1)">‹ Anterior</button>
+          <span>Página {{ paginaActual() }} de {{ totalPaginas() }}</span>
+          <button type="button" [disabled]="paginaActual() === totalPaginas() || cargando()" (click)="irAPagina(paginaActual() + 1)">Siguiente ›</button>
+        </div>
       }
     </div>
   }

@@ -1,3 +1,4 @@
+import { PresupuestoAgregadosService, fechaIsoLocal } from '../shared/presupuesto-agregados.service';
 import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { forkJoin } from 'rxjs';
 import { AuthService } from '../../../core/services/auth.service';
@@ -159,12 +160,37 @@ export class ProyeccionComponent implements OnInit, OnDestroy {
     document.documentElement.removeAttribute('data-wide');
   }
 
+  private readonly agregados = inject(PresupuestoAgregadosService);
+  /** Saldo real al inicio de la ventana calculado en el servidor (modo B6). */
+  private readonly saldoInicialServidor = signal<number | null>(null);
+
+  /** Ventana de datos en modo servidor: desde 12 meses antes del inicio de la
+   *  ventana (comparación con el año anterior) hasta el fin de la ventana. */
+  private filtroVentanaServidor(): Record<string, unknown> | undefined {
+    if (!this.agregados.conServidor) return undefined;
+    const hoy = new Date();
+    const inicio = new Date(hoy.getFullYear(), hoy.getMonth() - MESES_ATRAS - 12, 1);
+    const fin = new Date(hoy.getFullYear(), hoy.getMonth() - MESES_ATRAS + MESES_ATRAS + MESES_ADELANTE, 0);
+    return { fecha: { gte: fechaIsoLocal(inicio), lte: fechaIsoLocal(fin) } };
+  }
+
   cargar(): void {
     this.cargando.set(true);
+    if (this.agregados.conServidor) {
+      const hoy = new Date();
+      const corte = fechaIsoLocal(new Date(hoy.getFullYear(), hoy.getMonth() - MESES_ATRAS, 0));
+      this.agregados
+        .saldosPorCuenta(corte)
+        .then((m) => this.saldoInicialServidor.set([...m.values()].reduce((s, v) => s + v, 0)))
+        .catch(() => undefined);
+    }
     forkJoin({
       categorias: this.data.list<CategoriaPresupuesto>('CategoriaPresupuesto'),
       cuentas: this.data.list<CuentaPresupuesto>('CuentaPresupuesto'),
-      movimientos: this.data.list<MovimientoPresupuesto>('MovimientoPresupuesto'),
+      // Mandato 90.6 (SQL B6): con la bandera, solo los movimientos de la
+      // ventana visible (más 12 meses atrás para "vs. año anterior"); el saldo
+      // inicial sale de fn_saldos_cuentas al día anterior a la ventana.
+      movimientos: this.data.listarColumnas<MovimientoPresupuesto>('MovimientoPresupuesto', this.filtroVentanaServidor(), ['id', 'fecha', 'tipo', 'cuentaPresupuestoId', 'categoriaPresupuestoId', 'monto', 'transferenciaId', 'origenRecurrenteId', 'proyectado', 'fechaCreacion', 'descripcion']),
       recurrentes: this.data.list<MovimientoRecurrentePresupuesto>('MovimientoRecurrentePresupuesto'),
       ajustes: this.data.list<ProyeccionAjuste>('ProyeccionAjuste'),
       presupuestosAnuales: this.data.list<PresupuestoAnual>('PresupuestoAnual'),
@@ -538,6 +564,8 @@ export class ProyeccionComponent implements OnInit, OnDestroy {
   private saldoRealAlInicioDeVentana(): number {
     const primera = this.quincenas()[0];
     if (!primera) return 0;
+    const delServidor = this.saldoInicialServidor();
+    if (delServidor !== null) return delServidor;
     const dia = primera.mitad === 1 ? 1 : 16;
     const fechaInicio = `${primera.anio}-${String(primera.mes + 1).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
     return this.movimientos()

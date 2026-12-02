@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { DataClientService, ResultadoPagina, OrdenPagina, OpcionesEscritura } from './data-client.service';
+import { DataClientService, ResultadoPagina, OrdenPagina, OpcionesEscritura, OpcionesListado } from './data-client.service';
 
 /**
  * Implementación FUTURA: llama a los endpoints reales de PlataformaSaurix
@@ -56,6 +56,9 @@ export class HttpDataClientService extends DataClientService {
     desde: number,
     cantidad: number,
     orden?: OrdenPagina,
+    // OpcionesListado.columnas no aplica a este backend: se ignora y se
+    // devuelve el registro completo (superconjunto) — ver data-client.service.ts.
+    _opciones?: OpcionesListado,
   ): Observable<ResultadoPagina<T>> {
     let params = new HttpParams().set('desde', desde).set('cantidad', cantidad);
     if (filtro) {

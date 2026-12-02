@@ -1,12 +1,18 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DataClientService } from '../../../core/services/data-client.service';
 import { colorAvatar, colorBadgeFondo, colorBadgeTexto, iniciales } from '../kanban/avatar.util';
 import { Usuario, nombreCompletoUsuario } from '../../seguridad/usuarios/usuario.model';
-import { Ticket } from '../kanban/ticket.model';
+import { Ticket, COLUMNAS_TICKET_VISTAS } from '../kanban/ticket.model';
 import { TicketPrioridad } from '../ticket-prioridades/ticket-prioridad.model';
 import { TicketTipo } from '../ticket-tipos/ticket-tipo.model';
 import { ProyectoOpcion, TableroColumna } from '../tableros/tablero-columna.model';
+import {
+  DistribucionTickets,
+  FiltrosTicketsServidor,
+  LIMITE_LISTA_TICKETS,
+  ProyectosServidorService,
+} from '../shared/proyectos-servidor.service';
 
 interface UsuarioOpcionActivo {
   id: number;
@@ -53,6 +59,79 @@ export class BalanceoComponent implements OnInit {
   protected readonly iniciales = iniciales;
 
   protected readonly cargando = signal(false);
+
+  /** Mandato 90.6 (SQL B7, bandera proyectosAgregados): la matriz persona ×
+   *  prioridad sale de fn_tickets_distribucion; los tickets de una persona se
+   *  piden solo al expandir su fila (fn_tickets_consulta, "N de M"). */
+  private readonly srv = inject(ProyectosServidorService);
+  protected readonly modoServidor = this.srv.activo;
+  private readonly matrizSrv = signal<DistribucionTickets[]>([]);
+  protected readonly ticketsPorUsuarioSrv = signal<Map<number, { tickets: Ticket[]; total: number }>>(new Map());
+  protected readonly errorSrv = signal<string | null>(null);
+  private readonly proyectosListos = signal(false);
+  private consultaSrvVigente = 0;
+  protected readonly LIMITE_LISTA = LIMITE_LISTA_TICKETS;
+
+  private filtrosSrv(): FiltrosTicketsServidor {
+    const f: FiltrosTicketsServidor = { excluir_prueba: true, solo_activos: true, resuelto: false };
+    if (this.filtroProyectoId()) f.proyecto_ids = [this.filtroProyectoId()];
+    if (this.filtroTipoId()) f.tipo_id = this.filtroTipoId();
+    if (this.filtroPrioridadId()) f.prioridad_id = this.filtroPrioridadId();
+    return f;
+  }
+
+  private readonly _efectoServidor = effect(() => {
+    if (!this.modoServidor || !this.proyectosListos()) return;
+    const filtros = this.filtrosSrv();
+    untracked(() => void this.cargarMatrizSrv(filtros));
+  });
+
+  private async cargarMatrizSrv(filtros: FiltrosTicketsServidor): Promise<void> {
+    const vigente = ++this.consultaSrvVigente;
+    this.cargando.set(true);
+    this.errorSrv.set(null);
+    try {
+      const matriz = await this.srv.distribucion(filtros, 'responsable_prioridad');
+      if (vigente !== this.consultaSrvVigente) return;
+      this.matrizSrv.set(matriz);
+      this.ticketsPorUsuarioSrv.set(new Map());
+      for (const id of this.usuariosExpandidos()) void this.cargarTicketsUsuarioSrv(id);
+    } catch (e) {
+      if (vigente === this.consultaSrvVigente) this.errorSrv.set((e as Error).message);
+    } finally {
+      if (vigente === this.consultaSrvVigente) this.cargando.set(false);
+    }
+  }
+
+  /** Tickets pendientes de una persona (0 = sin asignar) con los filtros
+   *  vigentes; "más" agrega la siguiente página. */
+  protected async cargarTicketsUsuarioSrv(usuarioId: number, mas = false): Promise<void> {
+    const vigente = this.consultaSrvVigente;
+    const previo = this.ticketsPorUsuarioSrv().get(usuarioId);
+    try {
+      const pagina = await this.srv.consulta(
+        { ...this.filtrosSrv(), asignado_usuario_id: usuarioId },
+        'sla',
+        'asc',
+        mas ? (previo?.tickets.length ?? 0) : 0,
+      );
+      if (vigente !== this.consultaSrvVigente) return;
+      this.ticketsPorUsuarioSrv.update((m) => {
+        const nuevo = new Map(m);
+        nuevo.set(usuarioId, {
+          tickets: mas ? [...(previo?.tickets ?? []), ...pagina.tickets] : pagina.tickets,
+          total: pagina.total,
+        });
+        return nuevo;
+      });
+    } catch (e) {
+      this.errorSrv.set((e as Error).message);
+    }
+  }
+
+  protected totalTicketsUsuarioSrv(usuarioId: number): number {
+    return this.ticketsPorUsuarioSrv().get(usuarioId)?.total ?? 0;
+  }
   protected readonly proyectos = signal<ProyectoOpcion[]>([]);
   protected readonly columnas = signal<TableroColumna[]>([]);
   protected readonly tickets = signal<Ticket[]>([]);
@@ -94,8 +173,12 @@ export class BalanceoComponent implements OnInit {
     // al traer tickets sin filtrar.
     this.data.list<ProyectoOpcion>('Proyecto').subscribe((p) => {
       this.proyectos.set(p);
+      if (this.modoServidor) {
+        this.proyectosListos.set(true);
+        return;
+      }
       const idsProyectosReales = p.filter((x) => !x.esPrueba).map((x) => x.id);
-      this.data.list<Ticket>('Ticket', { proyectoId: idsProyectosReales }).subscribe({
+      this.data.listarColumnas<Ticket>('Ticket', { proyectoId: idsProyectosReales }, COLUMNAS_TICKET_VISTAS).subscribe({
         next: (tickets) => {
           this.tickets.set(tickets);
           this.cargando.set(false);
@@ -185,7 +268,17 @@ export class BalanceoComponent implements OnInit {
   protected readonly filas = computed<FilaBalanceo[]>(() => {
     const porUsuario = new Map<number, Map<number, number>>();
     const totalPorUsuario = new Map<number, number>();
-    for (const t of this.ticketsFiltrados()) {
+    if (this.modoServidor) {
+      for (const d of this.matrizSrv()) {
+        const usuarioId = Number(d.clave) || 0;
+        const prioridadId = Number(d.clave2);
+        const mapaPrioridad = porUsuario.get(usuarioId) ?? new Map<number, number>();
+        mapaPrioridad.set(prioridadId, (mapaPrioridad.get(prioridadId) ?? 0) + d.tickets);
+        porUsuario.set(usuarioId, mapaPrioridad);
+        totalPorUsuario.set(usuarioId, (totalPorUsuario.get(usuarioId) ?? 0) + d.tickets);
+      }
+    }
+    for (const t of this.modoServidor ? [] : this.ticketsFiltrados()) {
       const usuarioId = Number(t.asignadoUsuarioId) || 0;
       const prioridadId = Number(t.ticketPrioridadId);
       const mapaPrioridad = porUsuario.get(usuarioId) ?? new Map<number, number>();
@@ -242,7 +335,9 @@ export class BalanceoComponent implements OnInit {
     return filas.sort((a, b) => direccion * (valorColumna(a) - valorColumna(b)) || a.nombre.localeCompare(b.nombre));
   });
 
-  protected readonly totalPendientes = computed(() => this.ticketsFiltrados().length);
+  protected readonly totalPendientes = computed(() =>
+    this.modoServidor ? this.matrizSrv().reduce((s, d) => s + d.tickets, 0) : this.ticketsFiltrados().length,
+  );
   protected readonly totalSinAsignar = computed(() => this.filas().find((f) => f.usuarioId === 0)?.total ?? 0);
   protected readonly personasEnAlerta = computed(
     () => this.filas().filter((f) => f.usuarioId !== 0 && this.tieneAlgunaAlerta(f)).length,
@@ -253,7 +348,9 @@ export class BalanceoComponent implements OnInit {
   protected readonly ticketsEnComparacion = computed<Ticket[]>(() => {
     const ids = this.ticketsComparar();
     if (ids.size === 0) return [];
-    const todos = this.tickets();
+    const todos = this.modoServidor
+      ? [...this.ticketsPorUsuarioSrv().values()].flatMap((x) => x.tickets)
+      : this.tickets();
     const resultado: Ticket[] = [];
     for (const id of ids) {
       const ticket = todos.find((t) => t.id === id);
@@ -285,6 +382,7 @@ export class BalanceoComponent implements OnInit {
         nuevo.delete(id);
       } else {
         nuevo.add(id);
+        if (this.modoServidor && !this.ticketsPorUsuarioSrv().has(id)) void this.cargarTicketsUsuarioSrv(id);
       }
       return nuevo;
     });
@@ -293,6 +391,7 @@ export class BalanceoComponent implements OnInit {
   /** Tickets pendientes (ya filtrados por Proyecto/Tipo/Prioridad) de un usuario en
    *  particular, para la lista desplegable de su fila. */
   protected ticketsDe(usuarioId: number): Ticket[] {
+    if (this.modoServidor) return this.ticketsPorUsuarioSrv().get(usuarioId)?.tickets ?? [];
     return this.ticketsFiltrados().filter((t) => (Number(t.asignadoUsuarioId) || 0) === usuarioId);
   }
 
@@ -403,8 +502,15 @@ export class BalanceoComponent implements OnInit {
   reasignar(ticket: Ticket, usuarioIdTexto: string): void {
     const usuarioId = Number(usuarioIdTexto) || null;
     if (Number(ticket.asignadoUsuarioId ?? 0) === Number(usuarioId ?? 0)) return;
-    this.data.modificacion<Ticket>('Ticket', { ...ticket, asignadoUsuarioId: usuarioId }).subscribe({
+    // Mandato 90.6: se envía SOLO el campo que cambia (antes se reenviaba el
+    // ticket completo leído al entrar, lo que podía pisar cambios que otra
+    // persona hubiera guardado mientras tanto en otros campos).
+    this.data.modificacion<Ticket>('Ticket', { id: ticket.id, asignadoUsuarioId: usuarioId }).subscribe({
       next: (actualizado) => {
+        if (this.modoServidor) {
+          void this.cargarMatrizSrv(this.filtrosSrv());
+          return;
+        }
         this.tickets.update((lista) => lista.map((t) => (t.id === actualizado.id ? actualizado : t)));
       },
     });

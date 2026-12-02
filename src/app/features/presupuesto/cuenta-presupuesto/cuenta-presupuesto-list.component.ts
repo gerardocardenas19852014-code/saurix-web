@@ -1,3 +1,4 @@
+import { forkJoin } from 'rxjs';
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService } from '../../../core/services/auth.service';
@@ -50,9 +51,30 @@ export class CuentaPresupuestoListComponent implements OnInit, OnDestroy {
 
   protected readonly mostrarInactivos = signal(false);
 
+  // ── Mandato 90.5 (Bloque L) — SAURIX-CAT-001 v1.1 ────────────────────
+  // Catálogo chico y acotado: al presionar Buscar se lee completo (lo
+  // necesitan la validación de duplicados y la jerarquía), pero ya NO se
+  // consulta al entrar ni se filtra en vivo al escribir: `busqueda` y
+  // `mostrarInactivos` son filtros EN EDICIÓN y estos son los APLICADOS.
+  protected readonly haBuscado = signal(false);
+  protected readonly busquedaAplicada = signal('');
+  protected readonly mostrarInactivosAplicado = signal(false);
+
+  protected buscar(): void {
+    this.haBuscado.set(true);
+    this.busquedaAplicada.set(this.busqueda());
+    this.mostrarInactivosAplicado.set(this.mostrarInactivos());
+    this.cargar();
+  }
+
+  protected limpiarFiltros(): void {
+    this.busqueda.set('');
+    this.mostrarInactivos.set(false);
+  }
+
   protected readonly registros = computed(() => {
-    const texto = this.busqueda().trim().toLowerCase();
-    const base = this.registrosTodos().filter((r) => this.mostrarInactivos() || r.activo !== false);
+    const texto = this.busquedaAplicada().trim().toLowerCase();
+    const base = this.registrosTodos().filter((r) => this.mostrarInactivosAplicado() || r.activo !== false);
     if (!texto) return base;
     return base.filter((r) => r.nombre.toLowerCase().includes(texto));
   });
@@ -101,7 +123,7 @@ export class CuentaPresupuestoListComponent implements OnInit, OnDestroy {
     // ancho "wide" del layout para aprovechar mejor el espacio (ver
     // html[data-wide='grid'] en styles.scss, mismo patrón que Movimientos).
     document.documentElement.setAttribute('data-wide', 'grid');
-    this.cargar();
+    // Mandato 90.5: sin consulta al entrar (antes: this.cargar()).
     this.data.list<ValorLista>('ValorLista', { grupo: GRUPO_VALOR_LISTA }).subscribe({
       next: (valores) =>
         this.tipos.set(valores.filter((v) => v.grupo === GRUPO_VALOR_LISTA).sort((a, b) => a.orden - b.orden)),
@@ -121,6 +143,9 @@ export class CuentaPresupuestoListComponent implements OnInit, OnDestroy {
   }
 
   nuevo(): void {
+    // La validación de duplicados/jerarquía necesita el catálogo: si aún no
+    // se buscó, se lee una vez (acción explícita del usuario).
+    if (!this.haBuscado() && this.registrosTodos().length === 0) this.cargar();
     this.registroEnEdicion.set(null);
     this.form.reset({
       id: 0,
@@ -205,13 +230,14 @@ export class CuentaPresupuestoListComponent implements OnInit, OnDestroy {
           .subscribe();
         this.toast.exito(esEdicion ? 'Cuenta actualizada.' : 'Cuenta creada.');
         this.modalAbierto.set(false);
-        this.cargar();
+        if (this.haBuscado()) this.cargar();
       },
       error: () => this.toast.error('No se pudo guardar la cuenta. Intenta de nuevo.'),
     });
   }
 
   exportarCsvArchivo(): void {
+    if (!this.haBuscado()) return;
     const filas = this.registros();
     exportarCsv(
       'cuentas-presupuesto.csv',
@@ -227,16 +253,28 @@ export class CuentaPresupuestoListComponent implements OnInit, OnDestroy {
   }
 
   /** No deja eliminar una cuenta con movimientos/recurrentes que la usen. */
+  /** Mandato 90.5: evita repetir la verificación por doble clic. */
+  private verificandoEliminar = false;
+
   pedirEliminar(registro: CuentaPresupuesto): void {
-    this.data.list<{ id: number }>('MovimientoPresupuesto', { cuentaPresupuestoId: registro.id }).subscribe((movimientos) => {
-      this.data.list<{ id: number }>('MovimientoRecurrentePresupuesto', { cuentaPresupuestoId: registro.id }).subscribe((recurrentes) => {
-        const total = movimientos.length + recurrentes.length;
+    // Mandato 90.5 (Bloque G): conteos exactos en el servidor en vez de
+    // descargar todos los movimientos/recurrentes de la cuenta.
+    if (this.verificandoEliminar) return;
+    this.verificandoEliminar = true;
+    forkJoin([
+      this.data.contar('MovimientoPresupuesto', { cuentaPresupuestoId: registro.id }),
+      this.data.contar('MovimientoRecurrentePresupuesto', { cuentaPresupuestoId: registro.id }),
+    ]).subscribe({
+      error: () => (this.verificandoEliminar = false),
+      next: ([movimientos, recurrentes]) => {
+        this.verificandoEliminar = false;
+        const total = movimientos + recurrentes;
         if (total > 0) {
           this.toast.advertencia(`No se puede eliminar: ${total} registro${total === 1 ? '' : 's'} de Presupuesto usa${total === 1 ? '' : 'n'} esta cuenta.`);
           return;
         }
         this.registroAEliminar.set(registro);
-      });
+      },
     });
   }
 
@@ -259,7 +297,7 @@ export class CuentaPresupuestoListComponent implements OnInit, OnDestroy {
           .subscribe();
         this.toast.exito('Cuenta eliminada.');
         this.registroAEliminar.set(null);
-        this.cargar();
+        if (this.haBuscado()) this.cargar();
       },
       error: () => this.toast.error('No se pudo eliminar la cuenta. Intenta de nuevo.'),
     });

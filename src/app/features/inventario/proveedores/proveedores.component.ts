@@ -1,3 +1,7 @@
+import { firstValueFrom as firstValueFromM905 } from 'rxjs';
+import { huellaConsulta } from '../../../shared/utils/control-consulta';
+import { ExportacionLotes } from '../../../shared/utils/exportacion-lotes';
+import { ProgresoExportacionComponent } from '../../../shared/components/progreso-exportacion/progreso-exportacion.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -12,7 +16,9 @@ import {
 } from '@angular/core';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { Observable, forkJoin, from } from 'rxjs';
+import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
+import { SupabaseService } from '../../../core/services/supabase.service';
 import { DataClientService, FiltroBusqueda, FILTRO_BUSQUEDA } from '../../../core/services/data-client.service';
 import { ColumnaTabla, DataTableComponent } from '../../../shared/components/data-table/data-table.component';
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
@@ -50,13 +56,14 @@ const COLUMNAS_BUSQUEDA: (keyof Proveedor & string)[] = ['nombre', 'contacto'];
 @Component({
   selector: 'app-proveedores',
   standalone: true,
-  imports: [ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent],
+  imports: [ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent, ProgresoExportacionComponent],
   templateUrl: './proveedores.component.html',
   styleUrl: './proveedores.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ProveedoresComponent implements OnInit, OnDestroy {
   private readonly data = inject(DataClientService);
+  private readonly sb = inject(SupabaseService).cliente;
   protected readonly toast = inject(ToastService);
   protected readonly preferenciasGrid = inject(PreferenciasGridService);
   private readonly fb = inject(FormBuilder);
@@ -144,22 +151,107 @@ export class ProveedoresComponent implements OnInit, OnDestroy {
     return filtro;
   }
 
+  /** Mandato 90.6 (SQL B5): con FUNCIONES_SERVIDOR.proveedoresBuscar la
+   *  búsqueda (nombre/contacto) usa índices bajo RLS (fn_proveedores_buscar);
+   *  sin la bandera, listarPagina como hasta ahora. Mismos filtros y orden. */
+  private consultarProveedores(
+    filtro: Record<string, unknown>,
+    desde: number,
+    cantidad: number,
+    orden: { columna: keyof Proveedor & string; direccion: 'asc' | 'desc' } | undefined,
+  ): Observable<{ filas: Proveedor[]; total: number }> {
+    if (!FUNCIONES_SERVIDOR.proveedoresBuscar) {
+      return this.data.listarPagina<Proveedor>('Proveedor', filtro, desde, cantidad, orden);
+    }
+    const texto = (filtro[FILTRO_BUSQUEDA] as FiltroBusqueda | undefined)?.texto ?? null;
+    return from(
+      (async () => {
+        const { data, error } = await this.sb.schema('inventario').rpc('fn_proveedores_buscar', {
+          p_texto: texto,
+          p_mostrar_inactivos: filtro['activo'] !== true,
+          p_orden: orden?.columna ?? 'nombre',
+          p_direccion: orden?.direccion ?? 'asc',
+          p_desde: desde,
+          p_cantidad: cantidad,
+        });
+        if (error) {
+          this.toast.error('No se pudo consultar los proveedores.');
+          throw error;
+        }
+        const filas = (data ?? []) as Array<Record<string, unknown>>;
+        return {
+          total: filas.length ? Number(filas[0]['total_filas']) : 0,
+          filas: filas.map((f) => ({
+            id: Number(f['id']),
+            nombre: String(f['nombre'] ?? ''),
+            contacto: (f['contacto'] as string | null) ?? null,
+            telefono: (f['telefono'] as string | null) ?? null,
+            correo: (f['correo'] as string | null) ?? null,
+            activo: f['activo'] !== false,
+          }) as unknown as Proveedor),
+        };
+      })(),
+    );
+  }
+
+  // ── Mandato 90.5 (Bloque L): orden real en el servidor y exportación ────
+  protected readonly columnaOrden = signal<(keyof Proveedor & string) | null>(null);
+  protected readonly direccionOrden = signal<'asc' | 'desc'>('asc');
+  protected readonly exportacion = new ExportacionLotes();
+  private huellaEnCurso: string | null = null;
+
+  private ordenActual(): { columna: keyof Proveedor & string; direccion: 'asc' | 'desc' } | undefined {
+    const columna = this.columnaOrden();
+    return columna ? { columna, direccion: this.direccionOrden() } : undefined;
+  }
+
+  protected onOrdenCambio(evento: { campo: keyof Proveedor & string; direccion: 'asc' | 'desc' }): void {
+    this.columnaOrden.set(evento.campo);
+    this.direccionOrden.set(evento.direccion);
+    this.reiniciarYCargar();
+  }
+
+  /** Exporta TODO lo que cumple los filtros y el orden APLICADOS (en lotes,
+   *  con progreso y cancelación) usando las mismas columnas del grid. */
+  protected async exportarCsvArchivo(): Promise<void> {
+    if (!this.haBuscado()) return;
+    const filtro = this.filtroActual();
+    const orden = this.ordenActual();
+    const columnas = this.columnas;
+    const clave = (c: (typeof columnas)[number]) => c.claveColumna ?? c.campo;
+    const exportadas = await this.exportacion.ejecutar({
+      nombreArchivo: 'proveedores.csv',
+      columnas: columnas.map((c) => ({ clave: clave(c), etiqueta: c.etiqueta })),
+      obtenerLote: (desde, cantidad) => firstValueFromM905(this.consultarProveedores(filtro, desde, cantidad, orden)),
+      transformar: (fila: Proveedor) =>
+        Object.fromEntries(columnas.map((c) => [clave(c), c.formatear ? c.formatear(fila) : (fila[c.campo] ?? '')])) as Record<string, unknown>,
+    });
+    if (exportadas !== null) this.toast.exito(`Se descargó proveedores.csv (${exportadas} registros).`);
+  }
+
   private cargar(): void {
+    // Mandato 90.5: una consulta idéntica (filtro + página + tamaño + orden)
+    // que ya está en vuelo no se vuelve a enviar (doble clic / Enter repetido).
+    const huella = huellaConsulta(this.filtroActual(), this.paginaActual(), this.preferenciasGrid.tamanoPagina(), this.ordenActual());
+    if (this.cargando() && huella === this.huellaEnCurso) return;
+    this.huellaEnCurso = huella;
     this.cargando.set(true);
     const miSecuencia = ++this.secuencia;
     const tamanio = Math.max(1, this.preferenciasGrid.tamanoPagina());
     const desde = (this.paginaActual() - 1) * tamanio;
 
-    this.data.listarPagina<Proveedor>('Proveedor', this.filtroActual(), desde, tamanio).subscribe({
+    this.consultarProveedores(this.filtroActual(), desde, tamanio, this.ordenActual()).subscribe({
       next: ({ filas, total }) => {
         if (miSecuencia !== this.secuencia) return;
         this.proveedoresPagina.set(filas);
         this.totalFiltrado.set(total);
         this.cargando.set(false);
+        this.huellaEnCurso = null;
       },
       error: () => {
         if (miSecuencia !== this.secuencia) return;
         this.cargando.set(false);
+        this.huellaEnCurso = null;
       },
     });
   }

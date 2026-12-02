@@ -137,7 +137,17 @@ export class SugerenciaReposicionComponent implements OnInit, OnDestroy {
       .catch(() => {});
   }
 
+  /** Mandato 90.5 (Bloque L): filtros APLICADOS (congelados al buscar). El
+   *  orden se aplica al hacer clic en el encabezado (acción explícita). */
+  private aplicados = { nombre: '', codigo: '', proveedorId: 0, bodegaId: 0 };
+
   protected cambiarFiltro(): void {
+    this.aplicados = {
+      nombre: this.busquedaNombre().trim(),
+      codigo: this.busquedaCodigo().trim(),
+      proveedorId: this.filtroProveedorId(),
+      bodegaId: this.filtroBodegaId(),
+    };
     this.busquedaRealizada.set(true);
     this.paginaActual.set(1);
     this.cargar();
@@ -191,10 +201,10 @@ export class SugerenciaReposicionComponent implements OnInit, OnDestroy {
     const tamanio = Math.max(1, this.preferenciasGrid.tamanoPagina());
     const desde = (this.paginaActual() - 1) * tamanio;
     const { data, error } = await this.sb.schema('inventario').rpc('fn_sugerencia_reposicion', {
-      p_busqueda_nombre: this.busquedaNombre().trim() || null,
-      p_busqueda_codigo: this.busquedaCodigo().trim() || null,
-      p_proveedor_id: this.filtroProveedorId() || null,
-      p_bodega_id: this.filtroBodegaId() || null,
+      p_busqueda_nombre: this.aplicados.nombre || null,
+      p_busqueda_codigo: this.aplicados.codigo || null,
+      p_proveedor_id: this.aplicados.proveedorId || null,
+      p_bodega_id: this.aplicados.bodegaId || null,
       p_orden: this.orden(),
       p_direccion: this.direccion(),
       p_desde: desde,

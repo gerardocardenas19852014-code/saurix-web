@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { DataClientService } from '../../../core/services/data-client.service';
+import { DataClientService, FILTRO_BUSQUEDA } from '../../../core/services/data-client.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { ToastService } from '../../../shared/services/toast.service';
@@ -331,7 +331,7 @@ export class EmpresasComponent implements OnInit, OnDestroy {
     // Usa todo el ancho disponible (ver html[data-wide='grid'] en styles.scss),
     // igual que Usuarios, en vez del ancho angosto por defecto.
     document.documentElement.setAttribute('data-wide', 'grid');
-    if (this.permitido) this.cargar();
+    // Mandato 90.5: sin consulta al entrar (grid vacío hasta "Buscar").
     // Si el modo deja de ser "pedidos_online" la pestaña "Entrega" se oculta
     // (ver .html) — si el usuario estaba parado ahi, lo manda a "Tienda
     // pública" para que no se quede en una pestaña que ya no existe. Esto
@@ -347,15 +347,69 @@ export class EmpresasComponent implements OnInit, OnDestroy {
     document.documentElement.removeAttribute('data-wide');
   }
 
+  // ── Mandato 90.5 (Bloque L) — SAURIX-CAT-001 v1.1 ─────────────────────
+  // Antes: list('Empresa') COMPLETO al entrar (incluyendo logo, portada,
+  // horarios, métodos de pago y configuración de tienda de cada empresa).
+  // Ahora: grid vacío hasta "Buscar"; búsqueda por clave/nombre en el
+  // servidor (en edición vs aplicada); página/orden/conteo reales; solo
+  // las columnas del grid. Editar pide la empresa completa por id.
+  protected readonly haBuscado = signal(false);
+  protected readonly busquedaEnEdicion = signal('');
+  private busquedaAplicada = '';
+  protected readonly paginaActual = signal(1);
+  protected readonly totalFiltrado = signal(0);
+  protected readonly columnaOrden = signal<keyof Empresa & string>('nombre');
+  protected readonly direccionOrden = signal<'asc' | 'desc'>('asc');
+  private secuenciaEmpresas = 0;
+  private abriendoEdicion = false;
+
+  protected buscar(): void {
+    this.haBuscado.set(true);
+    this.busquedaAplicada = this.busquedaEnEdicion().trim();
+    this.paginaActual.set(1);
+    this.cargar();
+  }
+
+  protected limpiarFiltros(): void {
+    this.busquedaEnEdicion.set('');
+  }
+
+  protected onPaginaCambio(pagina: number): void {
+    this.paginaActual.set(pagina);
+    this.cargar();
+  }
+
+  protected onOrdenCambio(evento: { campo: keyof Empresa & string; direccion: 'asc' | 'desc' }): void {
+    this.columnaOrden.set(evento.campo);
+    this.direccionOrden.set(evento.direccion);
+    this.paginaActual.set(1);
+    this.cargar();
+  }
+
   cargar(): void {
+    if (!this.haBuscado()) return;
+    const tamanio = Math.max(1, this.preferenciasGrid.tamanoPagina());
+    const desde = (this.paginaActual() - 1) * tamanio;
+    const filtro: Record<string, unknown> = {};
+    if (this.busquedaAplicada) filtro[FILTRO_BUSQUEDA] = { columnas: ['clave', 'nombre'], texto: this.busquedaAplicada };
+    const miSecuencia = ++this.secuenciaEmpresas;
     this.cargando.set(true);
-    this.data.list<Empresa>('Empresa').subscribe({
-      next: (filas) => {
-        this.empresas.set(filas);
-        this.cargando.set(false);
-      },
-      error: () => this.cargando.set(false),
-    });
+    this.data
+      .listarPagina<Empresa>('Empresa', filtro, desde, tamanio, { columna: this.columnaOrden(), direccion: this.direccionOrden() }, {
+        columnas: ['id', 'clave', 'nombre', 'activo', 'maxUsuarios', 'fechaCreacion', 'catalogoPublicoActivo', 'modoTienda'],
+      })
+      .subscribe({
+        next: ({ filas, total }) => {
+          if (miSecuencia !== this.secuenciaEmpresas) return;
+          this.empresas.set(filas);
+          this.totalFiltrado.set(total);
+          this.cargando.set(false);
+        },
+        error: () => {
+          if (miSecuencia !== this.secuenciaEmpresas) return;
+          this.cargando.set(false);
+        },
+      });
   }
 
   // ── Alta / edición ────────────────────────────────────────────────
@@ -403,7 +457,21 @@ export class EmpresasComponent implements OnInit, OnDestroy {
     this.modalEmpresa.set(true);
   }
 
-  editar(empresa: Empresa): void {
+  /** La fila del grid solo trae 8 columnas: se pide la empresa completa
+   *  por id antes de abrir el formulario (una vez aunque haya doble clic). */
+  editar(fila: Empresa): void {
+    if (this.abriendoEdicion) return;
+    this.abriendoEdicion = true;
+    this.data.getById<Empresa>('Empresa', fila.id).subscribe({
+      next: (empresa) => {
+        this.abriendoEdicion = false;
+        this.abrirEdicion(empresa);
+      },
+      error: () => (this.abriendoEdicion = false),
+    });
+  }
+
+  private abrirEdicion(empresa: Empresa): void {
     this.empresaEnEdicion.set(empresa);
     const horarioGuardado = empresa.horarioAtencion ?? [];
     this.formEmpresa.reset({

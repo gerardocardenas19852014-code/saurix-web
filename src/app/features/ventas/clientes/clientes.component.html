@@ -20,7 +20,7 @@
       class="btn-secondary small toolbar-icon-button"
       title="Exportar CSV (filtros aplicados)"
       aria-label="Exportar clientes a CSV"
-      [disabled]="!haBuscado() || exportando()"
+      [disabled]="!haBuscado() || exportacion.activa()"
       (click)="exportarCsvArchivo()"
     >
       ⇩
@@ -46,6 +46,8 @@
     </label>
   </div>
 </div>
+
+<app-progreso-exportacion [control]="exportacion" />
 
 @if (!haBuscado()) {
   <p class="empty" style="margin-top:20px;">Presiona "🔍 Buscar" para consultar los registros.</p>
@@ -74,12 +76,17 @@
   />
 }
 
-<app-cliente-form-modal
-  [visible]="modalAbierto()"
-  [clienteEnEdicion]="clienteEnEdicion()"
-  (guardado)="alGuardar()"
-  (cancelado)="modalAbierto.set(false)"
-/>
+<!-- Mandato 90.4: el formulario se monta solo mientras está abierto — así
+     sus catálogos (listas de precio, regímenes fiscales) se piden al abrirlo,
+     no al entrar a Clientes. El componente compartido con Cobro no cambia. -->
+@if (modalAbierto()) {
+  <app-cliente-form-modal
+    [visible]="true"
+    [clienteEnEdicion]="clienteEnEdicion()"
+    (guardado)="alGuardar()"
+    (cancelado)="modalAbierto.set(false)"
+  />
+}
 
 <app-confirm-dialog
   [visible]="clienteAEliminar() !== null"

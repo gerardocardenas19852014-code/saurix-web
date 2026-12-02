@@ -12,6 +12,15 @@
 
 <div class="grid-toolbar">
   <button type="button" class="toolbar-btn" (click)="nuevo()">+ Nuevo</button>
+  <button type="button" class="btn-primary small" (click)="buscar()">🔍 Buscar</button>
+  <button type="button" class="btn-secondary small" (click)="limpiarFiltros()">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px; margin-right:4px;">
+      <path d="M12.531 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14v6a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341l.427-.473" />
+      <path d="m16.5 3.5 5 5" />
+      <path d="m21.5 3.5-5 5" />
+    </svg>
+    Limpiar filtros
+  </button>
 
   <div class="toolbar-group">
     <button
@@ -19,6 +28,7 @@
       class="btn-secondary small toolbar-icon-button"
       title="Exportar CSV"
       aria-label="Exportar presupuesto por año a CSV"
+      [disabled]="!haBuscado()"
       (click)="exportarCsvArchivo()"
     >
       ⇩
@@ -32,6 +42,7 @@
       placeholder="Buscar por año o descripción…"
       [value]="busqueda()"
       (input)="busqueda.set($any($event.target).value)"
+      (keyup.enter)="buscar()"
     />
     <label class="board-filter-field board-filter-checkbox" style="margin:0;">
       <input type="checkbox" [checked]="mostrarInactivos()" (change)="mostrarInactivos.set($any($event.target).checked)" />
@@ -40,6 +51,9 @@
   </div>
 </div>
 
+@if (!haBuscado()) {
+  <p class="empty" style="margin-top:20px;">Presiona "🔍 Buscar" para consultar los registros.</p>
+} @else {
 <app-data-table
   [columnas]="columnas"
   [filas]="registros()"
@@ -48,6 +62,7 @@
   (editar)="editar($event)"
   (eliminar)="pedirEliminar($event)"
 />
+}
 
 @if (modalAbierto()) {
   <div class="modal-overlay modal show d-block" (click)="modalAbierto.set(false); toast.info('Cambios descartados.')">

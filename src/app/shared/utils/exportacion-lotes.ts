@@ -1,0 +1,110 @@
+import { signal } from '@angular/core';
+import { ColumnaCsv } from './csv.util';
+
+/**
+ * Mandato 90.5 — exportación CSV de grandes volúmenes (SAURIX-CAT-001 v1.1,
+ * sección "Exportaciones"):
+ *
+ * - Acción explícita del usuario; respeta los filtros y el orden APLICADOS
+ *   (la pantalla los congela en `obtenerLote`).
+ * - Pide los datos en lotes (nunca una petición gigante ni solo la página
+ *   visible) y convierte cada lote a texto CSV en cuanto llega: en memoria
+ *   solo queda el texto, nunca el arreglo completo de objetos.
+ * - Expone progreso (`procesadas`/`total`) y permite cancelar; al cancelar
+ *   no se descarga nada.
+ * - Una sola exportación a la vez por pantalla (evita solicitudes
+ *   duplicadas por doble clic).
+ * - El aislamiento por empresa lo sigue dando RLS en cada lote.
+ */
+export class ExportacionLotes {
+  readonly activa = signal(false);
+  readonly procesadas = signal(0);
+  readonly total = signal(0);
+  /** Mandato 90.6: motivo por el que la última exportación NO descargó
+   *  archivo (cancelada o error). null si terminó bien o no ha corrido. */
+  readonly resultado = signal<{ tipo: 'cancelada' | 'error'; texto: string } | null>(null);
+  private cancelada = false;
+
+  cancelar(): void {
+    this.cancelada = true;
+  }
+
+  descartarResultado(): void {
+    this.resultado.set(null);
+  }
+
+  /**
+   * @param obtenerLote  pide las filas [desde, desde+cantidad) con los filtros
+   *                     y orden aplicados; devuelve filas + total real.
+   * @param transformar  convierte una fila de servidor a la fila del CSV.
+   * @returns cantidad exportada, o null si se canceló / ya había una en curso.
+   */
+  async ejecutar<F, C extends Record<string, unknown>>(opciones: {
+    nombreArchivo: string;
+    columnas: ColumnaCsv<C>[];
+    obtenerLote: (desde: number, cantidad: number) => Promise<{ filas: F[]; total: number }>;
+    transformar: (fila: F) => C;
+    tamanoLote?: number;
+  }): Promise<number | null> {
+    if (this.activa()) return null;
+    const tamanoLote = opciones.tamanoLote ?? 1000;
+    this.cancelada = false;
+    this.resultado.set(null);
+    this.activa.set(true);
+    this.procesadas.set(0);
+    this.total.set(0);
+    try {
+      const partes: string[] = ['﻿' + opciones.columnas.map((c) => escaparCsv(c.etiqueta)).join(',')];
+      let desde = 0;
+      let total = Infinity;
+      const avisarCancelada = () => {
+        this.resultado.set({ tipo: 'cancelada', texto: 'Exportación cancelada: no se descargó ningún archivo.' });
+        return null;
+      };
+      while (desde < total) {
+        if (this.cancelada) return avisarCancelada();
+        const { filas, total: totalReal } = await opciones.obtenerLote(desde, tamanoLote);
+        if (this.cancelada) return avisarCancelada();
+        total = totalReal;
+        this.total.set(totalReal);
+        if (filas.length === 0) break;
+        for (const fila of filas) {
+          const c = opciones.transformar(fila);
+          partes.push(opciones.columnas.map((col) => escaparCsv(c[col.clave])).join(','));
+        }
+        desde += filas.length;
+        this.procesadas.set(Math.min(desde, totalReal));
+      }
+      descargarTexto(opciones.nombreArchivo, partes.join('\r\n'));
+      return partes.length - 1;
+    } catch (e) {
+      // Un lote falló (red, sesión vencida, servidor): NO se descarga un
+      // archivo parcial; se informa y la pantalla queda lista para reintentar.
+      const detalle = e instanceof Error && e.message ? ` (${e.message})` : '';
+      this.resultado.set({
+        tipo: 'error',
+        texto: `No se pudo completar la exportación${detalle}. No se descargó ningún archivo; intenta de nuevo.`,
+      });
+      return null;
+    } finally {
+      this.activa.set(false);
+    }
+  }
+}
+
+function escaparCsv(valor: unknown): string {
+  const texto = valor === null || valor === undefined ? '' : String(valor);
+  return /[",\n\r]/.test(texto) ? `"${texto.replace(/"/g, '""')}"` : texto;
+}
+
+function descargarTexto(nombreArchivo: string, contenido: string): void {
+  const blob = new Blob([contenido], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nombreArchivo;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

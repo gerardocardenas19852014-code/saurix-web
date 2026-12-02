@@ -3,6 +3,7 @@ import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { DataClientService } from '../../../core/services/data-client.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
+import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { AuthService } from '../../../core/services/auth.service';
 import { ColumnaTabla, DataTableComponent } from '../../../shared/components/data-table/data-table.component';
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
@@ -156,18 +157,79 @@ export class HistorialVentasComponent implements OnInit, OnDestroy {
    *  OrdenesCompraComponent.secuenciaListado. */
   private secuenciaListado = 0;
 
+  /** Mandato 90.6 (SQL B10, bandera historialVentasV2): orden por columna
+   *  en el servidor (fn_historial_ventas_listar_v2) y fechas del filtro en
+   *  la zona horaria del navegador. Con la bandera apagada se usa la v1 de
+   *  siempre (orden fijo fecha DESC). */
+  protected readonly v2 = FUNCIONES_SERVIDOR.historialVentasV2;
+  protected readonly campoOrden = signal<keyof FilaHistorialVenta & string>('fecha');
+  protected readonly direccionOrden = signal<'asc' | 'desc'>('desc');
+  private static readonly ORDEN_V2: Partial<Record<keyof FilaHistorialVenta, string>> = {
+    fecha: 'fecha',
+    folio: 'folio',
+    total: 'total',
+    estado: 'estado',
+    clienteNombre: 'cliente',
+  };
+
+  /** Llama a la v1 o a la v2 con los mismos filtros aplicados. */
+  private listarRpc(
+    f: { busqueda: string; estado: 'Todas' | 'Completada' | 'Cancelada'; desde: string; hasta: string },
+    desde: number,
+    cantidad: number,
+  ) {
+    const base = {
+      p_busqueda: f.busqueda.trim() || null,
+      p_estado: f.estado === 'Todas' ? null : f.estado,
+      p_desde_fecha: f.desde || null,
+      p_hasta_fecha: f.hasta || null,
+      p_desde: desde,
+      p_cantidad: cantidad,
+    };
+    if (!this.v2) return this.sb.schema('ventas').rpc('fn_historial_ventas_listar', base);
+    return this.sb.schema('ventas').rpc('fn_historial_ventas_listar_v2', {
+      ...base,
+      p_orden: HistorialVentasComponent.ORDEN_V2[this.campoOrden()] ?? 'fecha',
+      p_direccion: this.direccionOrden(),
+      p_zona: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+    });
+  }
+
+  /** v2: clic en un encabezado ordenable → vuelve a la página 1 con el
+   *  nuevo orden y los filtros APLICADOS. */
+  protected onOrdenCambio(evento: { campo: keyof FilaHistorialVenta & string; direccion: 'asc' | 'desc' }): void {
+    if (!HistorialVentasComponent.ORDEN_V2[evento.campo]) return;
+    this.campoOrden.set(evento.campo);
+    this.direccionOrden.set(evento.direccion);
+    if (!this.filtrosAplicados) return;
+    this.paginaActual.set(1);
+    void this.cargarListado();
+  }
+
+  /** v2: paginación desde el pie de la tabla. */
+  protected onPaginaCambio(pagina: number): void {
+    if (!this.filtrosAplicados) return;
+    this.paginaActual.set(Math.max(1, pagina));
+    void this.cargarListado();
+  }
+
   protected readonly columnas: ColumnaTabla<FilaHistorialVenta>[] = [
     { campo: 'folio', etiqueta: 'Folio' },
     { campo: 'fecha', etiqueta: 'Fecha', formatear: (v) => this.formatearFecha(v.fecha) },
     { campo: 'clienteNombre', etiqueta: 'Cliente' },
-    { campo: 'vendedorNombre', etiqueta: 'Vendedor' },
+    { campo: 'vendedorNombre', etiqueta: 'Vendedor', ordenable: FUNCIONES_SERVIDOR.historialVentasV2 ? false : undefined },
     { campo: 'total', etiqueta: 'Total', formatear: (v) => formatMoneda(v.total) },
     {
       campo: 'estado',
       etiqueta: 'Estado',
       claseValor: (v) => (v.estado === 'Completada' ? 'grid-badge-success' : 'grid-badge-muted'),
     },
-    { campo: 'canal', etiqueta: 'Canal', formatear: (v) => v.canal || 'Mostrador' },
+    {
+      campo: 'canal',
+      etiqueta: 'Canal',
+      formatear: (v) => v.canal || 'Mostrador',
+      ordenable: FUNCIONES_SERVIDOR.historialVentasV2 ? false : undefined,
+    },
   ];
 
   protected readonly ventaDetalle = signal<Venta | null>(null);
@@ -196,7 +258,12 @@ export class HistorialVentasComponent implements OnInit, OnDestroy {
     () =>
       this.ventaDetalle()?.estado === 'Completada' &&
       this.devolucionItemsDetalle().length === 0 &&
-      this.cuentasPorCobrarDetalle().every((c) => c.estado === 'Pendiente' && c.saldoPendiente >= c.montoOriginal - 0.01),
+      // Mandato 90.6 (SAURIX-FIN-001): comparación exacta en centavos, sin
+      // tolerancia de 0.01 — solo cuentas sin ningún abono (igual que la
+      // regla de ventas.fn_venta_cancelar).
+      this.cuentasPorCobrarDetalle().every(
+        (c) => c.estado === 'Pendiente' && Math.round(c.saldoPendiente * 100) === Math.round(c.montoOriginal * 100),
+      ),
   );
 
   protected readonly puedeDevolverDetalle = computed(
@@ -277,14 +344,7 @@ export class HistorialVentasComponent implements OnInit, OnDestroy {
     if (!f) return { filas: [], total: 0 }; // defensivo: no debería llamarse sin una búsqueda ya ejecutada.
     const tamanio = Math.max(1, this.preferenciasGrid.tamanoPagina());
     const desde = (this.paginaActual() - 1) * tamanio;
-    const { data, error } = await this.sb.schema('ventas').rpc('fn_historial_ventas_listar', {
-      p_busqueda: f.busqueda.trim() || null,
-      p_estado: f.estado === 'Todas' ? null : f.estado,
-      p_desde_fecha: f.desde || null,
-      p_hasta_fecha: f.hasta || null,
-      p_desde: desde,
-      p_cantidad: tamanio,
-    });
+    const { data, error } = await this.listarRpc(f, desde, tamanio);
     if (error) {
       this.toast.error('No se pudo cargar el historial de ventas: ' + error.message);
       return { filas: [], total: 0 };
@@ -544,20 +604,11 @@ export class HistorialVentasComponent implements OnInit, OnDestroy {
       this.toast.advertencia('Presiona "Buscar" antes de exportar.');
       return;
     }
-    const parametros = {
-      p_busqueda: f.busqueda.trim() || null,
-      p_estado: f.estado === 'Todas' ? null : f.estado,
-      p_desde_fecha: f.desde || null,
-      p_hasta_fecha: f.hasta || null,
-    };
-
     const todas: FilaHistorialVenta[] = [];
     let desde = 0;
     let total = Infinity;
     while (desde < total) {
-      const { data, error } = await this.sb
-        .schema('ventas')
-        .rpc('fn_historial_ventas_listar', { ...parametros, p_desde: desde, p_cantidad: TAMANO_LOTE_EXPORTAR });
+      const { data, error } = await this.listarRpc(f, desde, TAMANO_LOTE_EXPORTAR);
       if (error) {
         this.toast.error('No se pudo exportar el historial: ' + error.message);
         return;
@@ -600,14 +651,7 @@ export class HistorialVentasComponent implements OnInit, OnDestroy {
       this.toast.advertencia('Presiona "Buscar" antes de exportar.');
       return;
     }
-    const { data, error } = await this.sb.schema('ventas').rpc('fn_historial_ventas_listar', {
-      p_busqueda: f.busqueda.trim() || null,
-      p_estado: f.estado === 'Todas' ? null : f.estado,
-      p_desde_fecha: f.desde || null,
-      p_hasta_fecha: f.hasta || null,
-      p_desde: 0,
-      p_cantidad: TOPE_FILAS_PDF,
-    });
+    const { data, error } = await this.listarRpc(f, 0, TOPE_FILAS_PDF);
     if (error) {
       this.toast.error('No se pudo exportar el historial: ' + error.message);
       return;

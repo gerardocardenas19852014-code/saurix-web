@@ -14,6 +14,14 @@
   <div class="grid-toolbar">
     <button type="button" class="toolbar-btn" (click)="nuevaOrden()">+ Nueva orden</button>
     <button type="button" class="btn-primary small" [disabled]="cargando()" (click)="cambiarFiltro()">🔍 Buscar</button>
+    <button type="button" class="btn-secondary small" (click)="limpiarFiltros()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px; margin-right:4px;">
+        <path d="M12.531 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14v6a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341l.427-.473" />
+        <path d="m16.5 3.5 5 5" />
+        <path d="m21.5 3.5-5 5" />
+      </svg>
+      Limpiar filtros
+    </button>
 
     <div class="grid-filter">
       <input
@@ -56,31 +64,25 @@
     </div>
   </div>
 
-  <!-- Paginación REAL contra el servidor (ver cargarListado()/
-       irAPaginaSiguiente()/irAPaginaAnterior()) — mismo patrón que
-       Productos y servicios/Movimientos entre bodegas (historial): el
-       paginador interno de <app-data-table> no se nota porque siempre se
-       le pasa exactamente una página de servidor. -->
-  <div class="grid-paginador" style="display:flex; align-items:center; justify-content:flex-end; gap:12px; margin-bottom:10px;">
-    <span class="hint" style="margin:0;">
-      Página {{ paginaActual() }} de {{ totalPaginas() }} — {{ totalOrdenesFiltradas() }} orden(es)
-    </span>
-    <button type="button" class="btn-secondary small" [disabled]="paginaActual() <= 1 || cargando()" (click)="irAPaginaAnterior()">
-      ← Anterior
-    </button>
-    <button type="button" class="btn-secondary small" [disabled]="paginaActual() >= totalPaginas() || cargando()" (click)="irAPaginaSiguiente()">
-      Siguiente →
-    </button>
-  </div>
-
-  <app-data-table
-    [tamanoPagina]="preferenciasGrid.tamanoPagina()"
-    [columnas]="columnas"
-    [filas]="filasListado()"
-    [cargando]="cargando()"
-    (editar)="abrirOrden($event)"
-    (eliminar)="pedirEliminar($event)"
-  />
+  @if (!haBuscado()) {
+    <p class="empty" style="margin-top:20px;">Presiona "🔍 Buscar" para consultar los registros.</p>
+  } @else {
+    <!-- Mandato 90.5: paginación estándar debajo del grid (modo servidor).
+         El orden lo fija la función de servidor (fecha desc) — los
+         encabezados no ofrecen un ordenamiento falso sobre la página. -->
+    <app-data-table
+      [tamanoPagina]="preferenciasGrid.tamanoPagina()"
+      [columnas]="columnas"
+      [filas]="filasListado()"
+      [cargando]="cargando()"
+      [modoServidor]="true"
+      [paginaExterna]="paginaActual()"
+      [totalExterno]="totalOrdenesFiltradas()"
+      (paginaCambio)="onPaginaCambio($event)"
+      (editar)="abrirOrden($event)"
+      (eliminar)="pedirEliminar($event)"
+    />
+  }
 
   <app-confirm-dialog
     [visible]="ordenAEliminar() !== null"

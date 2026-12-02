@@ -40,6 +40,14 @@
     <p class="hint">Este proyecto no tiene tickets con fecha de creación para mostrar en el diagrama.</p>
   }
 } @else {
+  @if (hayMasTicketsPorCargar()) {
+    <p class="hint" style="display:flex; gap:12px; align-items:center;">
+      Mostrando {{ tickets().length }} de {{ totalTickets() }} tickets activos del proyecto.
+      <button type="button" class="btn-secondary small" [disabled]="cargandoMas()" (click)="cargarMasTickets()">
+        {{ cargandoMas() ? 'Cargando…' : 'Cargar más' }}
+      </button>
+    </p>
+  }
   @if (cantidadSinFecha() > 0) {
     <p class="hint">
       {{ cantidadSinFecha() }} ticket(s) sin fecha de creación no se muestran en el diagrama.

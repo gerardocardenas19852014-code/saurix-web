@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { DataClientService } from '../../../core/services/data-client.service';
 import { Usuario, nombreCompletoUsuario } from '../../seguridad/usuarios/usuario.model';
 import { ProyectoOpcion, TableroColumna } from '../tableros/tablero-columna.model';
-import { Ticket, UsuarioOpcion } from '../kanban/ticket.model';
+import { Ticket, UsuarioOpcion, COLUMNAS_TICKET_VISTAS } from '../kanban/ticket.model';
 import { TicketTipo } from '../ticket-tipos/ticket-tipo.model';
 import { TicketPrioridad } from '../ticket-prioridades/ticket-prioridad.model';
 
@@ -74,6 +74,15 @@ export class GanttComponent implements OnInit {
   protected readonly prioridades = signal<TicketPrioridad[]>([]);
   protected readonly usuarios = signal<UsuarioOpcion[]>([]);
   protected readonly cargando = signal(false);
+
+  /** Mandato 90.6 (Bloque F): el Gantt ya no descarga TODOS los tickets del
+   *  proyecto (incluidos los dados de baja) de un jalón: pide solo activos,
+   *  en páginas de TOPE_TICKETS, y muestra "N de M" con "Cargar más" si el
+   *  proyecto es más grande (mismo patrón que Kanban y Backlog). */
+  private static readonly TOPE_TICKETS = 2000;
+  protected readonly totalTickets = signal(0);
+  protected readonly cargandoMas = signal(false);
+  protected readonly hayMasTicketsPorCargar = computed(() => this.tickets().length < this.totalTickets());
 
   /** Rango de fechas manual — igual que en Reportes de horas: siempre visible,
    *  formato yyyy-mm-dd (input type=date). Filtra el diagrama a los tickets cuya
@@ -244,9 +253,14 @@ export class GanttComponent implements OnInit {
     this.data.list<TableroColumna>('TableroColumna', { proyectoId }).subscribe({
       next: (columnas) => {
         this.columnasTablero.set(columnas.sort((a, b) => a.orden - b.orden));
-        this.data.list<Ticket>('Ticket', { proyectoId }).subscribe({
-          next: (tickets) => {
-            this.tickets.set(tickets);
+        this.data
+          .listarPagina<Ticket>('Ticket', { proyectoId, activo: true }, 0, GanttComponent.TOPE_TICKETS, undefined, {
+            columnas: COLUMNAS_TICKET_VISTAS,
+          })
+          .subscribe({
+          next: ({ filas, total }) => {
+            this.tickets.set(filas);
+            this.totalTickets.set(total);
             this.cargando.set(false);
           },
           error: () => this.cargando.set(false),
@@ -254,6 +268,28 @@ export class GanttComponent implements OnInit {
       },
       error: () => this.cargando.set(false),
     });
+  }
+
+  /** Siguiente página de tickets activos del proyecto (ver TOPE_TICKETS). */
+  protected cargarMasTickets(): void {
+    const proyectoId = this.proyectoSeleccionadoId();
+    if (!proyectoId || this.cargandoMas()) return;
+    this.cargandoMas.set(true);
+    this.data
+      .listarPagina<Ticket>('Ticket', { proyectoId, activo: true }, this.tickets().length, GanttComponent.TOPE_TICKETS, undefined, {
+        columnas: COLUMNAS_TICKET_VISTAS,
+      })
+      .subscribe({
+        next: ({ filas, total }) => {
+          this.tickets.update((actuales) => {
+            const ids = new Set(actuales.map((t) => t.id));
+            return [...actuales, ...filas.filter((t) => !ids.has(t.id))];
+          });
+          this.totalTickets.set(total);
+          this.cargandoMas.set(false);
+        },
+        error: () => this.cargandoMas.set(false),
+      });
   }
 
   private aTicketConBarra(ticket: Ticket): TicketConBarra {

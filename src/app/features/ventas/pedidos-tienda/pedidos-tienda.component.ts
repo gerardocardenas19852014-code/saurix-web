@@ -100,8 +100,34 @@ export class PedidosTiendaComponent implements OnInit, OnDestroy {
    *  criterio pero le faltaba esta guarda). */
   private secuenciaPedidos = 0;
 
+  /** Mandato 90.5 (Bloque L): filtros APLICADOS — los signals de filtro de
+   *  arriba son los filtros EN EDICIÓN; paginación, refresco y acciones
+   *  usan solo estos (congelados en cambiarFiltro()). */
+  private aplicados: {
+    desde: string;
+    hasta: string;
+    estado: EstadoPedidoTienda | 'Todos';
+    origen: OrigenPedidoTienda | 'Todos';
+    busqueda: string;
+  } = { desde: '', hasta: '', estado: this.filtroEstado(), origen: this.filtroOrigen(), busqueda: '' };
+
+  private congelarFiltros(): void {
+    this.aplicados = {
+      desde: this.fechaDesde(),
+      hasta: this.fechaHasta(),
+      estado: this.filtroEstado(),
+      origen: this.filtroOrigen(),
+      busqueda: this.busqueda().trim(),
+    };
+  }
+
   async ngOnInit(): Promise<void> {
     document.documentElement.setAttribute('data-wide', 'grid'); // ancho completo
+    // Excepción justificada a la búsqueda manual (Mandato 90.5): Pedidos de
+    // tienda es una BANDEJA OPERATIVA — los pedidos web/QR nuevos tienen que
+    // verse al entrar sin que el cajero tenga que buscarlos. Se consulta UNA
+    // página con los filtros por defecto; nada más se consulta solo.
+    this.congelarFiltros();
     await this.cargarPedidos();
   }
 
@@ -118,16 +144,16 @@ export class PedidosTiendaComponent implements OnInit, OnDestroy {
     const miSecuencia = ++this.secuenciaPedidos;
     const tamanio = this.tamanioPagina();
     const desde = (this.paginaActual() - 1) * tamanio;
-    const estado = this.filtroEstado();
-    const origen = this.filtroOrigen();
+    const estado = this.aplicados.estado;
+    const origen = this.aplicados.origen;
     try {
       const resultado = await this.pedidoTiendaService.listar(
         {
-          desdeFecha: this.fechaDesde() || null,
-          hastaFecha: this.fechaHasta() || null,
+          desdeFecha: this.aplicados.desde || null,
+          hastaFecha: this.aplicados.hasta || null,
           estado: estado === 'Todos' ? null : estado,
           origen: origen === 'Todos' ? null : origen,
-          busqueda: this.busqueda() || null,
+          busqueda: this.aplicados.busqueda || null,
         },
         desde,
         tamanio,
@@ -152,6 +178,7 @@ export class PedidosTiendaComponent implements OnInit, OnDestroy {
 
   /** Único disparador de los filtros — ver el comentario grande arriba. */
   protected cambiarFiltro(): void {
+    this.congelarFiltros();
     this.paginaActual.set(1);
     this.cargarPedidos();
   }

@@ -1,6 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { DataClientService } from '../../../core/services/data-client.service';
+import { SupabaseService } from '../../../core/services/supabase.service';
 import { MetodoPagoCobrado, Venta } from '../venta/venta.model';
 import { AbonoCuentaPorCobrar, CuentaPorCobrar } from './cuenta-por-cobrar.model';
 
@@ -14,6 +16,7 @@ import { AbonoCuentaPorCobrar, CuentaPorCobrar } from './cuenta-por-cobrar.model
 @Injectable({ providedIn: 'root' })
 export class CuentaPorCobrarService {
   private readonly data = inject(DataClientService);
+  private readonly sb = inject(SupabaseService).cliente;
 
   async crearDesdeVenta(venta: Venta, clienteId: number, montoCredito: number): Promise<CuentaPorCobrar> {
     return firstValueFrom(
@@ -37,11 +40,6 @@ export class CuentaPorCobrarService {
     return firstValueFrom(this.data.list<CuentaPorCobrar>('CuentaPorCobrar', { clienteId }));
   }
 
-  async todasPendientes(): Promise<CuentaPorCobrar[]> {
-    const todas = await firstValueFrom(this.data.list<CuentaPorCobrar>('CuentaPorCobrar'));
-    return todas.filter((c) => c.estado === 'Pendiente');
-  }
-
   async abonos(cuentaPorCobrarId: number): Promise<AbonoCuentaPorCobrar[]> {
     return firstValueFrom(this.data.list<AbonoCuentaPorCobrar>('AbonoCuentaPorCobrar', { cuentaPorCobrarId }));
   }
@@ -57,9 +55,46 @@ export class CuentaPorCobrarService {
     turnoCajaId: number;
     usuarioId: number;
     notas: string | null;
+    /** Mandato 90.6 — identificador ÚNICO de la operación, generado al abrir
+     *  el abono y conservado en los reintentos: si la respuesta se pierde y
+     *  el usuario vuelve a guardar, PostgreSQL devuelve el abono original en
+     *  vez de registrar otro (idempotencia en la base, no solo en el botón). */
+    claveOperacion: string;
   }): Promise<CuentaPorCobrar> {
-    const { cuenta, monto, metodoPago, turnoCajaId, usuarioId, notas } = params;
-    if (cuenta.estado !== 'Pendiente') return cuenta;
+    const { monto, metodoPago, turnoCajaId, usuarioId, notas } = params;
+
+    // Mandato 90.5 (Bloque B) — con la RPC autorizada, el abono y la
+    // actualización del saldo ocurren en UNA transacción con la cuenta
+    // bloqueada (SELECT … FOR UPDATE): dos abonos simultáneos a la misma
+    // cuenta nunca pueden pisarse el saldo.
+    if (FUNCIONES_SERVIDOR.cxcAbonoAtomico) {
+      const { data, error } = await this.sb.schema('ventas').rpc('fn_cxc_registrar_abono', {
+        p_cuenta_id: params.cuenta.id,
+        p_monto: monto,
+        p_metodo_pago: metodoPago,
+        p_turno_caja_id: turnoCajaId,
+        p_notas: notas,
+        p_clave_operacion: params.claveOperacion,
+      });
+      if (error) throw error;
+      const fila = ((data ?? []) as Array<Record<string, unknown>>)[0];
+      return firstValueFrom(this.data.getById<CuentaPorCobrar>('CuentaPorCobrar', Number(fila?.['cuenta_id'] ?? params.cuenta.id)));
+    }
+
+    // Ruta compatible (sin SQL nuevo): se RELEE la cuenta justo antes de
+    // abonar, en vez de confiar en la copia que mostraba el grid (que pudo
+    // quedar vieja si otro usuario abonó mientras tanto). Reduce, pero no
+    // elimina, la ventana de carrera — la garantía completa es la RPC.
+    const cuenta = await firstValueFrom(this.data.getById<CuentaPorCobrar>('CuentaPorCobrar', params.cuenta.id));
+    if (cuenta.estado !== 'Pendiente') {
+      throw new Error('La cuenta ya no está pendiente (otro usuario pudo haberla liquidado).');
+    }
+    // Mandato 90.6: sin tolerancias (antes +0.01 permitía sobrepagar un centavo).
+    // Con el bloque SQL B3 aplicado, PostgreSQL además rechaza el sobrepago y
+    // recalcula el saldo aunque esta ruta lo mande distinto.
+    if (Math.round(monto * 100) > Math.round(cuenta.saldoPendiente * 100)) {
+      throw new Error(`El abono supera el saldo pendiente actual (${cuenta.saldoPendiente.toFixed(2)}).`);
+    }
 
     await firstValueFrom(
       this.data.alta<AbonoCuentaPorCobrar>('AbonoCuentaPorCobrar', {
@@ -74,30 +109,17 @@ export class CuentaPorCobrarService {
       }),
     );
 
-    const nuevoSaldo = Math.max(0, Math.round((cuenta.saldoPendiente - monto) * 100) / 100);
+    const nuevoSaldo = (Math.round(cuenta.saldoPendiente * 100) - Math.round(monto * 100)) / 100;
     return firstValueFrom(
       this.data.modificacion<CuentaPorCobrar>('CuentaPorCobrar', {
         ...cuenta,
         saldoPendiente: nuevoSaldo,
-        estado: nuevoSaldo <= 0.01 ? 'Pagada' : 'Pendiente',
+        estado: nuevoSaldo === 0 ? 'Pagada' : 'Pendiente',
       }),
     );
   }
 
-  /** Cancela la(s) cuenta(s) de una venta cancelada — solo tiene sentido
-   *  llamarla cuando VentaService.cancelar() ya validó que ninguna tiene
-   *  abonos todavía. */
-  async cancelarPorVenta(ventaId: number): Promise<void> {
-    const cuentas = await this.porVenta(ventaId);
-    for (const cuenta of cuentas) {
-      if (cuenta.estado !== 'Pendiente') continue;
-      await firstValueFrom(
-        this.data.modificacion<CuentaPorCobrar>('CuentaPorCobrar', {
-          ...cuenta,
-          saldoPendiente: 0,
-          estado: 'Cancelada',
-        }),
-      );
-    }
-  }
+  // Mandato 90.6: se eliminó cancelarPorVenta() — código muerto (sin usos)
+  // que escribía un estado que la base rechazaba; la cancelación la hace
+  // ventas.fn_venta_cancelar en el servidor.
 }

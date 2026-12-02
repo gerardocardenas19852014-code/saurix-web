@@ -1,4 +1,6 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { PresupuestoAgregadosService, fechaIsoLocal } from '../shared/presupuesto-agregados.service';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
@@ -134,9 +136,58 @@ export class PresupuestoLandingComponent implements OnInit, OnDestroy {
     return f.getFullYear() === this.anioSeleccionadoNumero() && f.getMonth() === this.filtroMes();
   }
 
-  protected readonly saldoTotal = computed(() =>
-    this.movimientosReales().reduce((s, m) => s + (m.tipo === 'Ingreso' ? m.monto : -m.monto), 0),
-  );
+  // ── Mandato 90.6 (SQL B6, FUNCIONES_SERVIDOR.presupuestoAgregados) ─────
+  // Con la bandera, el Inicio ya no descarga el historial: saldos por cuenta
+  // de fn_saldos_cuentas, el período elegido (y los 3 meses previos que usa
+  // "gastos inusuales") agrupado por mes en fn_movimientos_agrupados, y los
+  // 6 movimientos recientes del período con una página del servidor. Los
+  // cálculos de abajo son los mismos: solo cambia de dónde salen las filas.
+  private readonly agregados = inject(PresupuestoAgregadosService);
+  private readonly saldosServidor = signal<Map<number, number> | null>(null);
+  private readonly recientesServidor = signal<MovimientoPresupuesto[] | null>(null);
+  private secuenciaPeriodo = 0;
+  private readonly _cargarPeriodoServidor = effect(() => {
+    const anio = this.anioSeleccionadoNumero();
+    const mes = this.filtroMes();
+    if (!this.agregados.conServidor) return;
+    untracked(() => void this.cargarPeriodoServidor(anio, mes));
+  });
+
+  private async cargarPeriodoServidor(anio: number, mes: number): Promise<void> {
+    const n = ++this.secuenciaPeriodo;
+    const inicioPeriodo = fechaIsoLocal(new Date(anio, mes, 1));
+    const finPeriodo = fechaIsoLocal(new Date(anio, mes + 1, 0));
+    const inicioVentana = fechaIsoLocal(new Date(anio, mes - 3, 1));
+    try {
+      const [agrupados, recientes] = await Promise.all([
+        this.agregados.movimientosAgrupados(inicioVentana, finPeriodo, 'mes'),
+        firstValueFrom(
+          this.data.listarPagina<MovimientoPresupuesto>(
+            'MovimientoPresupuesto',
+            { fecha: { gte: inicioPeriodo, lte: finPeriodo } },
+            0,
+            6,
+            { columna: 'fecha', direccion: 'desc' },
+            {
+              columnas: ['id', 'fecha', 'tipo', 'cuentaPresupuestoId', 'categoriaPresupuestoId', 'monto', 'descripcion', 'transferenciaId', 'proyectado'],
+              conteo: 'ninguno',
+            },
+          ),
+        ),
+      ]);
+      if (n !== this.secuenciaPeriodo) return; // respuesta obsoleta
+      this.movimientos.set(agrupados);
+      this.recientesServidor.set(recientes.filas);
+    } catch {
+      /* el toast ya lo mostró el servicio de datos */
+    }
+  }
+
+  protected readonly saldoTotal = computed(() => {
+    const saldos = this.saldosServidor();
+    if (saldos) return [...saldos.values()].reduce((s, v) => s + v, 0);
+    return this.movimientosReales().reduce((s, m) => s + (m.tipo === 'Ingreso' ? m.monto : -m.monto), 0);
+  });
 
   protected readonly ingresosRealesDelMes = computed(() =>
     this.movimientosReales()
@@ -178,6 +229,8 @@ export class PresupuestoLandingComponent implements OnInit, OnDestroy {
   );
 
   private saldoDeCuenta(cuentaId: number): number {
+    const saldos = this.saldosServidor();
+    if (saldos) return saldos.get(Number(cuentaId)) ?? 0;
     return this.movimientosReales()
       .filter((m) => Number(m.cuentaPresupuestoId) === Number(cuentaId))
       .reduce((s, m) => s + (m.tipo === 'Ingreso' ? m.monto : -m.monto), 0);
@@ -263,7 +316,7 @@ export class PresupuestoLandingComponent implements OnInit, OnDestroy {
    *  etiqueta de cuál es cuál (ver plantilla), para poder ver ambos juntos
    *  en vez de solo lo real. */
   protected readonly movimientosRecientes = computed<MovimientoReciente[]>(() =>
-    [...this.movimientos()]
+    [...(this.recientesServidor() ?? this.movimientos())]
       .filter((m) => this.enElPeriodoSeleccionado(m.fecha))
       .sort((a, b) => (a.fecha < b.fecha ? 1 : -1))
       .slice(0, 6)
@@ -290,8 +343,11 @@ export class PresupuestoLandingComponent implements OnInit, OnDestroy {
     this.data.list<CuentaPresupuesto>('CuentaPresupuesto').subscribe((c) => this.cuentas.set(c));
     this.data.list<CategoriaPresupuesto>('CategoriaPresupuesto').subscribe((c) => this.categorias.set(c));
     this.data.list<PresupuestoAnual>('PresupuestoAnual').subscribe((p) => this.presupuestosAnuales.set(p));
-    this.data
-      .list<MovimientoPresupuesto>('MovimientoPresupuesto')
+    if (this.agregados.conServidor) {
+      // Período y recientes: ver cargarPeriodoServidor() (efecto por año/mes).
+      this.agregados.saldosPorCuenta().then((m) => this.saldosServidor.set(m)).catch(() => undefined);
+    } else this.data
+      .listarColumnas<MovimientoPresupuesto>('MovimientoPresupuesto', undefined, ['id', 'fecha', 'tipo', 'cuentaPresupuestoId', 'categoriaPresupuestoId', 'monto', 'transferenciaId', 'origenRecurrenteId', 'proyectado', 'fechaCreacion', 'descripcion'])
       .subscribe((m) => this.movimientos.set(m));
     this.data
       .list<DeudaPresupuesto>('DeudaPresupuesto')

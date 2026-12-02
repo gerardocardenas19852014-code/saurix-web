@@ -275,11 +275,11 @@ export class OrdenesCompraComponent implements OnInit, OnDestroy {
   }
 
   protected readonly columnas: ColumnaTabla<FilaOrdenCompra>[] = [
-    { campo: 'folio', etiqueta: 'Folio' },
-    { campo: 'proveedorNombre', etiqueta: 'Proveedor' },
-    { campo: 'bodegaNombre', etiqueta: 'Bodega destino' },
-    { campo: 'fecha', etiqueta: 'Fecha', formatear: (f) => new Date(f.fecha).toLocaleDateString('es-MX') },
-    { campo: 'total', etiqueta: 'Total', formatear: (f) => formatMoneda(f.total) },
+    { campo: 'folio', ordenable: false, etiqueta: 'Folio' },
+    { campo: 'proveedorNombre', ordenable: false, etiqueta: 'Proveedor' },
+    { campo: 'bodegaNombre', ordenable: false, etiqueta: 'Bodega destino' },
+    { campo: 'fecha', ordenable: false, etiqueta: 'Fecha', formatear: (f) => new Date(f.fecha).toLocaleDateString('es-MX') },
+    { campo: 'total', ordenable: false, etiqueta: 'Total', formatear: (f) => formatMoneda(f.total) },
     {
       campo: 'estado',
       etiqueta: 'Estado',
@@ -338,7 +338,8 @@ export class OrdenesCompraComponent implements OnInit, OnDestroy {
   async ngOnInit(): Promise<void> {
     document.documentElement.setAttribute('data-wide', 'grid'); // ancho completo
     await this.cargarCatalogos();
-    await this.cargarListado();
+    // Mandato 90.5: el listado ya no se consulta al entrar (SAURIX-CAT-001
+    // v1.1) — grid vacío hasta "Buscar"/Enter.
     await this.aplicarBorradorDesdeReposicion();
   }
 
@@ -411,7 +412,32 @@ export class OrdenesCompraComponent implements OnInit, OnDestroy {
    *  eliminar una orden (para que la lista refleje el cambio). Protegida
    *  contra respuestas fuera de orden con secuenciaListado, igual que
    *  MovimientosBodegaComponent.cargarHistorial(). */
+  // ── Mandato 90.5 (Bloque L): filtros en edición (los signals filtro*) vs
+  // APLICADOS (congelados en cambiarFiltro()) — paginación y refrescos ya
+  // no toman lo que esté escrito sin buscar.
+  protected readonly haBuscado = signal(false);
+  private aplicados = { busqueda: '', proveedorId: 0, bodegaId: 0, estado: '', desde: '', hasta: '' };
+  private huellaEnCurso: string | null = null;
+
+  protected onPaginaCambio(pagina: number): void {
+    this.paginaActual.set(pagina);
+    this.cargarListado();
+  }
+
+  protected limpiarFiltros(): void {
+    this.filtroBusqueda.set('');
+    this.filtroProveedorId.set(0);
+    this.filtroBodegaId.set(0);
+    this.filtroEstado.set('');
+    this.filtroDesde.set('');
+    this.filtroHasta.set('');
+  }
+
   async cargarListado(): Promise<void> {
+    if (!this.haBuscado()) return;
+    const huella = JSON.stringify([this.aplicados, this.paginaActual(), this.preferenciasGrid.tamanoPagina()]);
+    if (this.cargando() && huella === this.huellaEnCurso) return; // idéntica ya en vuelo
+    this.huellaEnCurso = huella;
     this.cargando.set(true);
     const miSecuencia = ++this.secuenciaListado;
     const resultado = await this.cargarListadoSupabase();
@@ -425,11 +451,13 @@ export class OrdenesCompraComponent implements OnInit, OnDestroy {
     if (resultado.filas.length === 0 && this.paginaActual() > 1 && resultado.total > 0) {
       this.paginaActual.set(Math.max(1, Math.ceil(resultado.total / tamanio)));
       this.cargando.set(false);
+      this.huellaEnCurso = null;
       await this.cargarListado();
       return;
     }
     this.filasListado.set(resultado.filas);
     this.totalOrdenesFiltradas.set(resultado.total);
+    this.huellaEnCurso = null;
     this.cargando.set(false);
   }
 
@@ -444,12 +472,12 @@ export class OrdenesCompraComponent implements OnInit, OnDestroy {
     const tamanio = Math.max(1, this.preferenciasGrid.tamanoPagina());
     const desde = (this.paginaActual() - 1) * tamanio;
     const { data, error } = await this.sb.schema('inventario').rpc('fn_ordenes_compra_listar', {
-      p_busqueda: this.filtroBusqueda().trim() || null,
-      p_proveedor_id: this.filtroProveedorId() || null,
-      p_bodega_id: this.filtroBodegaId() || null,
-      p_estado: this.filtroEstado() || null,
-      p_desde_fecha: this.filtroDesde() || null,
-      p_hasta_fecha: this.filtroHasta() || null,
+      p_busqueda: this.aplicados.busqueda || null,
+      p_proveedor_id: this.aplicados.proveedorId || null,
+      p_bodega_id: this.aplicados.bodegaId || null,
+      p_estado: this.aplicados.estado || null,
+      p_desde_fecha: this.aplicados.desde || null,
+      p_hasta_fecha: this.aplicados.hasta || null,
       p_desde: desde,
       p_cantidad: tamanio,
     });
@@ -488,7 +516,17 @@ export class OrdenesCompraComponent implements OnInit, OnDestroy {
    *  botón "🔍 Buscar" o Enter en el campo de texto — ningún filtro
    *  dispara una consulta por sí solo (ver sección de signals de filtros). */
   protected cambiarFiltro(): void {
+    this.haBuscado.set(true);
+    this.aplicados = {
+      busqueda: this.filtroBusqueda().trim(),
+      proveedorId: this.filtroProveedorId(),
+      bodegaId: this.filtroBodegaId(),
+      estado: this.filtroEstado(),
+      desde: this.filtroDesde(),
+      hasta: this.filtroHasta(),
+    };
     this.paginaActual.set(1);
+    this.huellaEnCurso = null;
     this.cargarListado();
   }
 

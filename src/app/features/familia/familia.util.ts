@@ -167,30 +167,34 @@ export function proximoCumpleanosTexto(fechaNacimiento: string): string {
 // las claves exactas que exige la librería "curp" — si el catálogo
 // arrancara vacío, el usuario tendría que adivinar esas claves a mano y
 // cualquier error ahí rompería el cálculo en silencio.
-import { forkJoin, map, of, switchMap, type Observable } from 'rxjs';
+import { map, type Observable } from 'rxjs';
 import type { DataClientService } from '../../core/services/data-client.service';
 import type { ValorLista } from '../../shared/valor-lista/valor-lista.model';
 
 /**
- * Si el grupo ya tiene registros, los devuelve tal cual. Si está vacío (primera
- * vez que se usa en este navegador), da de alta `semilla` en orden y devuelve
- * los registros recién creados. Idempotente: una vez sembrado, las llamadas
- * siguientes solo leen.
+ * Mandato 90.5 (Bloque K) — SOLO LECTURA: si el grupo ya tiene registros, los
+ * devuelve tal cual; si está vacío, devuelve los valores de fábrica
+ * (`semilla`) como opciones VIRTUALES en memoria (id negativo), sin escribir
+ * nada en la base. Antes esta función ("obtenerOSembrarValorLista") daba de
+ * alta la semilla al abrir cualquier pantalla que la usaba (Miembros,
+ * Directorio y los catálogos), una escritura automática por cada visita a
+ * un grupo vacío. Los formularios que consumen estos grupos guardan la
+ * CLAVE (p.ej. sexo 'H'/'M'/'X'), no el id, así que las opciones virtuales
+ * funcionan igual. La siembra real se hace con el botón explícito del
+ * catálogo o en la inicialización de la empresa (SQL del Mandato 90.5).
  */
-export function obtenerOSembrarValorLista(
+export function obtenerValorListaOPredeterminados(
   data: DataClientService,
   grupo: string,
   semilla: { clave: string; etiqueta: string }[],
 ): Observable<ValorLista[]> {
   return data.list<ValorLista>('ValorLista', { grupo }).pipe(
-    switchMap((existentes) => {
+    map((existentes) => {
       const propios = existentes.filter((r) => r.grupo === grupo);
-      if (propios.length) return of(propios);
-      if (!semilla.length) return of(propios);
-      const altas = semilla.map((fila, i) =>
-        data.alta<ValorLista>('ValorLista', { ...fila, grupo, orden: i + 1, activo: true }),
+      if (propios.length || !semilla.length) return propios;
+      return semilla.map(
+        (fila, i) => ({ id: -(i + 1), grupo, clave: fila.clave, etiqueta: fila.etiqueta, orden: i + 1, activo: true }) as ValorLista,
       );
-      return forkJoin(altas);
     }),
   );
 }

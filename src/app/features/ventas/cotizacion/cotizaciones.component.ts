@@ -138,7 +138,7 @@ export class CotizacionesComponent implements OnInit, OnDestroy {
   protected readonly columnas: ColumnaTabla<Cotizacion>[] = [
     { campo: 'folio', etiqueta: 'Folio' },
     { campo: 'fecha', etiqueta: 'Fecha', formatear: (c) => new Date(c.fecha).toLocaleDateString('es-MX') },
-    { campo: 'clienteId', etiqueta: 'Cliente', formatear: (c) => this.nombreCliente(c.clienteId) },
+    { campo: 'clienteId', etiqueta: 'Cliente', ordenable: false, formatear: (c) => this.nombreCliente(c.clienteId) },
     { campo: 'total', etiqueta: 'Total', formatear: (c) => formatMoneda(c.total) },
     {
       campo: 'estado',
@@ -331,7 +331,9 @@ export class CotizacionesComponent implements OnInit, OnDestroy {
   async ngOnInit(): Promise<void> {
     document.documentElement.setAttribute('data-wide', 'grid'); // ancho completo
     await this.cargarCatalogos();
-    await this.cargarListado();
+    // Mandato 90.5: el listado ya no se consulta al entrar (SAURIX-CAT-001
+    // v1.1) — grid vacío hasta "Buscar"/Enter.
+    this.cargando.set(false);
   }
 
   /** Bodega: catálogo chico y acotado (no crece con el negocio, a
@@ -353,6 +355,55 @@ export class CotizacionesComponent implements OnInit, OnDestroy {
   );
   private secuenciaListado = 0;
 
+  // ── Mandato 90.5 (Bloque L) — filtros en edición vs aplicados, orden ────
+  protected readonly haBuscado = signal(false);
+  protected readonly folioEnEdicion = signal('');
+  protected readonly estadoEnEdicion = signal<'Todas' | 'Vigente' | 'Convertida' | 'Cancelada'>('Todas');
+  protected readonly desdeEnEdicion = signal('');
+  protected readonly hastaEnEdicion = signal('');
+  private filtroAplicado: Record<string, unknown> = {};
+  protected readonly columnaOrden = signal<keyof Cotizacion & string>('fecha');
+  protected readonly direccionOrden = signal<'asc' | 'desc'>('desc');
+  private huellaEnCurso: string | null = null;
+
+  protected buscar(): void {
+    const filtro: Record<string, unknown> = {};
+    if (this.folioEnEdicion().trim()) filtro['folio'] = this.folioEnEdicion().trim();
+    if (this.estadoEnEdicion() !== 'Todas') filtro['estado'] = this.estadoEnEdicion();
+    const desde = this.desdeEnEdicion();
+    const hasta = this.hastaEnEdicion();
+    if (desde || hasta) {
+      // Medianoche LOCAL convertida a instante UTC (fecha es timestamptz).
+      const inicio = desde ? new Date(`${desde}T00:00:00`).toISOString() : '';
+      const fin = hasta ? new Date(`${hasta}T23:59:59.999`).toISOString() : '';
+      filtro['fecha'] = { ...(inicio ? { gte: inicio } : {}), ...(fin ? { lte: fin } : {}) };
+    }
+    this.filtroAplicado = filtro;
+    this.haBuscado.set(true);
+    this.paginaActual.set(1);
+    void this.cargarListado();
+  }
+
+  protected limpiarFiltros(): void {
+    this.folioEnEdicion.set('');
+    this.estadoEnEdicion.set('Todas');
+    this.desdeEnEdicion.set('');
+    this.hastaEnEdicion.set('');
+  }
+
+  protected onPaginaCambio(pagina: number): void {
+    this.paginaActual.set(pagina);
+    void this.cargarListado();
+  }
+
+  protected onOrdenCambio(evento: { campo: keyof Cotizacion & string; direccion: 'asc' | 'desc' }): void {
+    if (evento.campo === 'clienteId') return;
+    this.columnaOrden.set(evento.campo);
+    this.direccionOrden.set(evento.direccion);
+    this.paginaActual.set(1);
+    void this.cargarListado();
+  }
+
   /** Trae SOLO la página actual de Cotizacion, ordenada por fecha
    *  descendente -- antes descargaba la tabla COMPLETA en cada carga y
    *  después de cada guardado/cancelación/conversión (Fase 4, 2026-11,
@@ -362,21 +413,35 @@ export class CotizacionesComponent implements OnInit, OnDestroy {
    *  nueva). Protegida contra respuestas fuera de orden con
    *  secuenciaListado, igual que ese mismo componente. */
   async cargarListado(): Promise<void> {
-    this.cargando.set(true);
-    const miSecuencia = ++this.secuenciaListado;
+    if (!this.haBuscado()) {
+      this.cargando.set(false);
+      return;
+    }
     const tamanio = Math.max(1, this.preferenciasGrid.tamanoPagina());
     const desde = (this.paginaActual() - 1) * tamanio;
-    const resultado = await firstValueFrom(
-      this.data.listarPagina<Cotizacion>('Cotizacion', undefined, desde, tamanio, { columna: 'fecha', direccion: 'desc' }),
-    );
-    if (miSecuencia !== this.secuenciaListado) return; // ya hay una carga más nueva en curso -- descartar esta
+    const orden = { columna: this.columnaOrden(), direccion: this.direccionOrden() };
+    const huella = JSON.stringify([this.filtroAplicado, desde, tamanio, orden]);
+    if (this.cargando() && huella === this.huellaEnCurso) return; // idéntica ya en vuelo
+    this.huellaEnCurso = huella;
+    this.cargando.set(true);
+    const miSecuencia = ++this.secuenciaListado;
+    try {
+      const resultado = await firstValueFrom(
+        this.data.listarPagina<Cotizacion>('Cotizacion', this.filtroAplicado, desde, tamanio, orden),
+      );
+      if (miSecuencia !== this.secuenciaListado) return; // ya hay una carga más nueva en curso -- descartar esta
 
-    await this.asegurarClientesConocidos(resultado.filas.map((c) => c.clienteId));
-    if (miSecuencia !== this.secuenciaListado) return;
+      await this.asegurarClientesConocidos(resultado.filas.map((c) => c.clienteId));
+      if (miSecuencia !== this.secuenciaListado) return;
 
-    this.cotizaciones.set(resultado.filas);
-    this.totalCotizacionesFiltradas.set(resultado.total);
-    this.cargando.set(false);
+      this.cotizaciones.set(resultado.filas);
+      this.totalCotizacionesFiltradas.set(resultado.total);
+    } finally {
+      if (miSecuencia === this.secuenciaListado) {
+        this.huellaEnCurso = null;
+        this.cargando.set(false);
+      }
+    }
   }
 
   protected irAPaginaAnterior(): void {

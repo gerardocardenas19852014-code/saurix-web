@@ -14,6 +14,19 @@
     Limpiar filtros
   </button>
 
+  <div class="toolbar-group">
+    <button
+      type="button"
+      class="btn-secondary small toolbar-icon-button"
+      title="Exportar CSV (filtros aplicados)"
+      aria-label="Exportar a CSV"
+      [disabled]="!haBuscado() || exportacion.activa()"
+      (click)="exportarCsvArchivo()"
+    >
+      ⇩
+    </button>
+  </div>
+
   <div class="grid-filter">
     <input
       type="search"
@@ -37,6 +50,8 @@
      el .ts) -- solo se muestra esta invitación hasta que el usuario presione
      "Buscar" o Enter por primera vez (mismo criterio ya usado en Bodegas/
      Proveedores/Categorías de producto). -->
+<app-progreso-exportacion [control]="exportacion" />
+
 @if (!haBuscado()) {
   <p class="empty" style="margin-top:20px;">Presiona "🔍 Buscar" para consultar los registros.</p>
 } @else {
@@ -51,6 +66,9 @@
   (editar)="editar($event)"
   (eliminar)="pedirEliminar($event)"
   (paginaCambio)="onPaginaCambio($event)"
+  (ordenCambio)="onOrdenCambio($event)"
+  [campoOrdenExterno]="columnaOrden()"
+  [direccionOrdenExterno]="direccionOrden()"
 />
 }
 

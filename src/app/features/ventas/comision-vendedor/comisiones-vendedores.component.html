@@ -16,6 +16,19 @@
     Limpiar filtros
   </button>
 
+  <div class="toolbar-group">
+    <button
+      type="button"
+      class="btn-secondary small toolbar-icon-button"
+      title="Exportar CSV (filtros aplicados)"
+      aria-label="Exportar comisiones a CSV"
+      [disabled]="!haBuscado() || exportacion.activa()"
+      (click)="exportarCsvArchivo()"
+    >
+      ⇩
+    </button>
+  </div>
+
   <div class="grid-filter">
     <input
       type="search"
@@ -38,6 +51,8 @@
 <!-- Mandato 85: no se consulta nada al abrir la pantalla (ver ngOnInit() en
      el .ts) -- solo se muestra esta invitación hasta que el usuario presione
      "Buscar" o Enter por primera vez. -->
+<app-progreso-exportacion [control]="exportacion" />
+
 @if (!haBuscado()) {
   <p class="empty" style="margin-top:20px;">Presiona "🔍 Buscar" para consultar los registros.</p>
 } @else {
@@ -54,6 +69,9 @@
   accionExtraTitulo="Configurar porcentaje o monto fijo de comisión"
   (accionExtra)="abrirEditar($event)"
   (paginaCambio)="onPaginaCambio($event)"
+  (ordenCambio)="onOrdenCambio($event)"
+  [campoOrdenExterno]="columnaOrden()"
+  [direccionOrdenExterno]="direccionOrden()"
 />
 }
 

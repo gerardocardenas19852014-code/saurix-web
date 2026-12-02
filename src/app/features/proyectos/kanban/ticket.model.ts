@@ -115,3 +115,18 @@ export interface TicketSeguidor {
   ticketId: number;
   usuarioId: number;
 }
+
+/**
+ * Mandato 90.5 (Bloque H) — columnas de Ticket que piden las vistas de
+ * proyecto (Backlog, Gantt, Balanceo, Dashboard, Reportes, Resumen): TODAS
+ * menos los dos campos de texto libre largo (`descripcion`, `solucion`),
+ * que son con mucho los más pesados y que esas vistas no muestran. El
+ * detalle completo de un ticket se sigue pidiendo por id al abrirlo.
+ */
+export const COLUMNAS_TICKET_VISTAS = [
+  'id', 'proyectoId', 'tableroColumnaId', 'ticketTipoId', 'ticketPrioridadId', 'ticketModuloId',
+  'asignadoUsuarioId', 'reportadoPorUsuarioId', 'numeroTicket', 'folioInterno', 'titulo', 'planeado',
+  'tiempoEstimadoMin', 'fechaFinAnalisis', 'fechaFinDesarrollo', 'fechaFinCliente', 'fechaInicio', 'fechaFin',
+  'slaAvisoNivel', 'ticketPadreId', 'sprintId', 'fechaCreacion', 'fechaModificacion', 'creadoPor', 'modificadoPor',
+  'activo',
+];

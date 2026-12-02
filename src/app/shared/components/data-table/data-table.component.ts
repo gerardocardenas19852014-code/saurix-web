@@ -128,6 +128,15 @@ export interface ColumnaTabla<T> {
    * un piso genérico de 60px.
    */
   anchoMinimo?: number;
+  /**
+   * Opcional (Mandato 90.5): `false` = el encabezado NO es ordenable (se
+   * pinta como texto, sin botón ni flechita). Pensado para columnas que en
+   * modo servidor no se pueden ordenar de verdad sobre el conjunto
+   * completo (p.ej. el nombre del cliente en Cuentas por cobrar, que se
+   * resuelve aparte por id) — ofrecer el clic ahí sería un ordenamiento
+   * falso. Sin este campo (o en `true`), todo queda igual que siempre.
+   */
+  ordenable?: boolean;
 }
 
 /**
@@ -329,6 +338,7 @@ export class DataTableComponent<T extends { id: number }> implements OnDestroy {
   readonly columnaSubfila = computed(() => this.columnas().find((c) => c.subfila) ?? null);
 
   ordenarPor(columna: ColumnaTabla<T>): void {
+    if (columna.ordenable === false) return;
     const mismaColumna = this.campoOrdenEfectivo() === columna.campo;
     const nuevaDireccion: 'asc' | 'desc' = mismaColumna && this.direccionOrdenEfectiva() === 'asc' ? 'desc' : 'asc';
     if (this.modoServidor()) {

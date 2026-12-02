@@ -11,6 +11,13 @@
 
 @if (cargando()) {
   <p class="empty">Cargando…</p>
+} @else if (sinEstados()) {
+  <div class="empty-state-block">
+    <p>Todavía no hay columnas para el tablero de trámites. Crea las columnas predeterminadas de Saurix (puedes ajustarlas después en "Configurar columnas").</p>
+    <button type="button" class="btn-primary small" [disabled]="creandoEstados()" (click)="crearEstadosPredeterminados()">
+      {{ creandoEstados() ? 'Creando…' : 'Crear columnas predeterminadas' }}
+    </button>
+  </div>
 } @else {
   <div class="tramites-tablero">
     @for (estado of estadosOrdenados(); track estado.id) {

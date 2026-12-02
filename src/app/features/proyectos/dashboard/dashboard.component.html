@@ -87,34 +87,37 @@
   }
 </p>
 
+@if (errorSrv()) {
+  <p class="form-error" role="alert">No se pudo cargar el tablero: {{ errorSrv() }}</p>
+}
 @if (cargando()) {
   <p class="empty">Cargando…</p>
 } @else {
   <div class="dashboard-stats">
-    @if (criticos().length > 0) {
+    @if (nCriticos() > 0) {
       <div class="dashboard-stat-card dashboard-stat-critica">
-        <div class="num">{{ criticos().length }}</div>
+        <div class="num">{{ nCriticos() }}</div>
         <div class="label">🚨 Críticos</div>
       </div>
     }
     <div class="dashboard-stat-card">
-      <div class="num">{{ ticketsDeUsuarioViendo().length }}</div>
+      <div class="num">{{ nAsignados() }}</div>
       <div class="label">Asignados</div>
     </div>
     <div class="dashboard-stat-card">
-      <div class="num">{{ pendientes().length }}</div>
+      <div class="num">{{ nPendientes() }}</div>
       <div class="label">Pendientes</div>
     </div>
     <div class="dashboard-stat-card dashboard-stat-warning">
-      <div class="num">{{ porVencer().length }}</div>
+      <div class="num">{{ nPorVencer() }}</div>
       <div class="label">Por vencer</div>
     </div>
     <div class="dashboard-stat-card dashboard-stat-danger">
-      <div class="num">{{ vencidos().length }}</div>
+      <div class="num">{{ nVencidos() }}</div>
       <div class="label">Vencidos</div>
     </div>
     <div class="dashboard-stat-card">
-      <div class="num">{{ resueltos().length }}</div>
+      <div class="num">{{ nResueltos() }}</div>
       <div class="label">Resueltos</div>
     </div>
   </div>
@@ -192,6 +195,15 @@
         </tbody>
       </table>
     </div>
+    @if (modoServidor && totalPendientesSrv() > pendientesOrdenados().length) {
+      <div class="grid-footer-note" style="display:flex; gap:12px; align-items:center; margin-top:8px;">
+        <span class="hint" style="margin:0;">
+          Mostrando {{ pendientesOrdenados().length }} de {{ totalPendientesSrv() }} pendientes (los más urgentes primero;
+          el orden por columna y el CSV aplican a los cargados).
+        </span>
+        <button type="button" class="btn-secondary small" (click)="cargarMasPendientes()">Cargar {{ LIMITE_LISTA }} más</button>
+      </div>
+    }
   }
 
   @if (resueltosMostrados().length > 0) {
@@ -280,6 +292,9 @@
       </div>
     }
   </div>
+  @if (modoServidor && totalSeguidosSrv() > ticketsQueSigo().length) {
+    <p class="hint">Mostrando {{ ticketsQueSigo().length }} de {{ totalSeguidosSrv() }} tickets que sigues (los más urgentes primero).</p>
+  }
   @if (ticketsQueSigo().length === 0) {
     <div class="empty-state-block"><p>No sigues ningún ticket todavía. Actívalo desde la pestaña &quot;Seguidores&quot; en el detalle de un ticket.</p></div>
   } @else {

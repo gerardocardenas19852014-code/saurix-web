@@ -5,7 +5,6 @@ import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialo
 import { DataTableComponent } from '../../../shared/components/data-table/data-table.component';
 import { OPCIONES_ENTIDAD } from '../../panel-control/rfc-curp/rfc-curp.util';
 import { ValorListaGrupoBase } from '../../../shared/valor-lista/valor-lista-grupo-base';
-import { obtenerOSembrarValorLista } from '../familia.util';
 import { GRUPO_ENTIDAD_NACIMIENTO } from '../miembro-familia.model';
 
 /** Pantalla propia (sin combo) para el grupo ValorLista "FamiliaEntidadNacimiento" — ver
@@ -33,17 +32,9 @@ export class EntidadNacimientoComponent extends ValorListaGrupoBase implements O
     super.ngOnInit();
   }
 
-  override cargar(): void {
-    this.cargando.set(true);
-    const semilla = OPCIONES_ENTIDAD.map((o) => ({ clave: o.valor, etiqueta: o.etiqueta }));
-    obtenerOSembrarValorLista(this.data, this.grupo, semilla).subscribe({
-      next: (registros) => {
-        this.registros.set([...registros].sort((a, b) => a.orden - b.orden));
-        this.cargando.set(false);
-      },
-      error: () => this.cargando.set(false),
-    });
-  }
+  /** Mandato 90.5: valores de fábrica que se OFRECEN cargar (botón
+   *  explícito) si el grupo está vacío — ya no se escriben al abrir. */
+  protected override readonly semilla = OPCIONES_ENTIDAD.map((o) => ({ clave: o.valor, etiqueta: o.etiqueta }));
 
   ngOnDestroy(): void {
     document.documentElement.removeAttribute('data-wide');

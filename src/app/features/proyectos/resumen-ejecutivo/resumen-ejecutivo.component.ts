@@ -1,12 +1,13 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { DataClientService } from '../../../core/services/data-client.service';
 import { exportarCsv } from '../../../shared/utils/csv.util';
 import { colorAvatar } from '../kanban/avatar.util';
 import { Usuario, nombreCompletoUsuario } from '../../seguridad/usuarios/usuario.model';
-import { Ticket, TicketActividad, TicketHistorialEstado, UsuarioOpcion } from '../kanban/ticket.model';
+import { Ticket, TicketActividad, TicketHistorialEstado, UsuarioOpcion, COLUMNAS_TICKET_VISTAS } from '../kanban/ticket.model';
 import { TicketPrioridad } from '../ticket-prioridades/ticket-prioridad.model';
 import { ProyectoOpcion, TableroColumna } from '../tableros/tablero-columna.model';
+import { DistribucionTickets, ProyectosServidorService } from '../shared/proyectos-servidor.service';
 
 type EstadoSalud = 'ok' | 'atencion' | 'critico' | 'sin-datos';
 
@@ -82,6 +83,18 @@ export class ResumenEjecutivoComponent implements OnInit {
 
   protected readonly cargando = signal(false);
 
+  /** Mandato 90.6 (SQL B7, bandera proyectosAgregados): salud por proyecto,
+   *  carga por persona y tiempo por columna calculados en el servidor
+   *  (fn_tickets_distribucion / fn_tiempo_por_columna). No se descargan
+   *  tickets, actividades ni historial. */
+  private readonly srv = inject(ProyectosServidorService);
+  protected readonly modoServidor = this.srv.activo;
+  private readonly distProyectoSrv = signal<Map<number, DistribucionTickets>>(new Map());
+  private readonly distResponsableSrv = signal<DistribucionTickets[]>([]);
+  private readonly tiempoColumnaSrv = signal<{ columnaId: number; promedioDias: number; muestras: number }[]>([]);
+  protected readonly errorSrv = signal<string | null>(null);
+  private consultaTiempoVigente = 0;
+
   protected readonly proyectos = signal<ProyectoOpcion[]>([]);
   protected readonly columnas = signal<TableroColumna[]>([]);
   protected readonly tickets = signal<Ticket[]>([]);
@@ -113,8 +126,12 @@ export class ResumenEjecutivoComponent implements OnInit {
     this.data.list<ProyectoOpcion>('Proyecto').subscribe((proyectos) => {
       this.proyectos.set(proyectos);
       if (proyectos.length && !this.proyectoDetalleId()) this.proyectoDetalleId.set(proyectos[0].id);
+      if (this.modoServidor) {
+        void this.cargarServidor();
+        return;
+      }
       const idsProyectosReales = proyectos.filter((x) => !x.esPrueba).map((x) => x.id);
-      this.data.list<Ticket>('Ticket', { proyectoId: idsProyectosReales }).subscribe({
+      this.data.listarColumnas<Ticket>('Ticket', { proyectoId: idsProyectosReales }, COLUMNAS_TICKET_VISTAS).subscribe({
       next: (tickets) => {
         this.tickets.set(tickets);
         this.cargando.set(false);
@@ -130,16 +147,53 @@ export class ResumenEjecutivoComponent implements OnInit {
           return;
         }
         this.data
-          .list<TicketActividad>('TicketActividad', { ticketId: idsTickets })
+          .listarPorIds<TicketActividad>('TicketActividad', 'ticketId', idsTickets, ['id', 'ticketId', 'tiempoMin', 'creadoPor', 'fechaCreacion', 'activo'])
           .subscribe((a) => this.actividades.set(a));
         this.data
-          .list<TicketHistorialEstado>('TicketHistorialEstado', { ticketId: idsTickets })
+          .listarPorIds<TicketHistorialEstado>('TicketHistorialEstado', 'ticketId', idsTickets)
           .subscribe((h) => this.historial.set(h));
       },
       error: () => this.cargando.set(false),
       });
     });
   }
+
+  private async cargarServidor(): Promise<void> {
+    this.errorSrv.set(null);
+    try {
+      const base = { excluir_prueba: true, solo_activos: true };
+      const [porProyecto, porResponsable] = await Promise.all([
+        this.srv.distribucion(base, 'proyecto'),
+        this.srv.distribucion({ ...base, resuelto: false }, 'responsable'),
+      ]);
+      this.distProyectoSrv.set(new Map(porProyecto.map((d) => [Number(d.clave), d])));
+      this.distResponsableSrv.set(porResponsable);
+    } catch (e) {
+      this.errorSrv.set((e as Error).message);
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+
+  /** Tiempo por columna del proyecto elegido (modo servidor). Los proyectos
+   *  de prueba no se analizan (igual que la ruta sin bandera, que no carga
+   *  sus tickets). */
+  private readonly _efectoTiempoColumna = effect(() => {
+    if (!this.modoServidor) return;
+    const proyectoId = this.proyectoDetalleId();
+    const proyecto = this.proyectos().find((p) => Number(p.id) === proyectoId);
+    const vigente = ++this.consultaTiempoVigente;
+    if (!proyectoId || !proyecto || proyecto.esPrueba) {
+      this.tiempoColumnaSrv.set([]);
+      return;
+    }
+    this.srv
+      .tiempoPorColumna(proyectoId)
+      .then((filas) => {
+        if (vigente === this.consultaTiempoVigente) this.tiempoColumnaSrv.set(filas);
+      })
+      .catch((e: Error) => this.errorSrv.set(e.message));
+  });
 
   cambiarProyectoDetalle(id: string | number): void {
     this.proyectoDetalleId.set(Number(id));
@@ -209,6 +263,33 @@ export class ResumenEjecutivoComponent implements OnInit {
   }
 
   protected readonly resumenPorProyecto = computed<ResumenProyecto[]>(() => {
+    if (this.modoServidor) {
+      const dist = this.distProyectoSrv();
+      return this.proyectos().map((proyecto) => {
+        const d = dist.get(Number(proyecto.id));
+        const horasEstimadas = (d?.minutosEstimados ?? 0) / 60;
+        const horasReales = (d?.minutosReales ?? 0) / 60;
+        let estadoSalud: EstadoSalud;
+        if (!d || d.tickets === 0) estadoSalud = 'sin-datos';
+        else if (d.vencidos > 0 || d.criticos > 0) estadoSalud = 'critico';
+        else if (d.porVencer > 0) estadoSalud = 'atencion';
+        else estadoSalud = 'ok';
+        return {
+          proyecto,
+          pendientes: d?.pendientes ?? 0,
+          resueltos: d?.resueltos ?? 0,
+          vencidos: d?.vencidos ?? 0,
+          porVencer: d?.porVencer ?? 0,
+          criticos: d?.criticos ?? 0,
+          estadoSalud,
+          horasEstimadas: Math.round(horasEstimadas * 10) / 10,
+          horasReales: Math.round(horasReales * 10) / 10,
+          desviacionPct: horasEstimadas > 0 ? Math.round(((horasReales - horasEstimadas) / horasEstimadas) * 100) : null,
+          fechaCierreEstimada:
+            d && d.pendientes > 0 && d.finEstimadoMax ? new Date(d.finEstimadoMax).toLocaleDateString('es-MX') : null,
+        };
+      });
+    }
     const tickets = this.tickets();
     return this.proyectos().map((proyecto) => {
       const deEsteProyecto = tickets.filter(
@@ -305,6 +386,15 @@ export class ResumenEjecutivoComponent implements OnInit {
 
   // ---- Carga de trabajo por persona (global: tickets pendientes en TODOS los proyectos) ----
   protected readonly cargaPorUsuario = computed<CargaUsuario[]>(() => {
+    if (this.modoServidor) {
+      return this.distResponsableSrv()
+        .map((d) => {
+          const id = Number(d.clave) || 0;
+          const nombre = this.nombreUsuario(id || null);
+          return { id, nombre, color: colorAvatar(nombre), pendientes: d.pendientes, vencidos: d.vencidos };
+        })
+        .sort((a, b) => b.pendientes - a.pendientes);
+    }
     const pendientesTodos = this.tickets().filter((t) => t.activo !== false && !this.estaResuelto(t));
     const porUsuario = new Map<number, { pendientes: number; vencidos: number }>();
     for (const t of pendientesTodos) {
@@ -330,6 +420,22 @@ export class ResumenEjecutivoComponent implements OnInit {
   protected readonly tiempoPorColumna = computed<TiempoColumna[]>(() => {
     const proyectoId = this.proyectoDetalleId();
     if (!proyectoId) return [];
+    if (this.modoServidor) {
+      const porColumna = new Map(this.tiempoColumnaSrv().map((f) => [f.columnaId, f]));
+      return this.columnas()
+        .filter((c) => Number(c.proyectoId) === proyectoId)
+        .map((c) => {
+          const f = porColumna.get(Number(c.id));
+          return {
+            id: Number(c.id),
+            nombre: c.nombre,
+            promedioDias: f ? Math.round(f.promedioDias * 10) / 10 : 0,
+            muestras: f?.muestras ?? 0,
+          };
+        })
+        .filter((c) => c.muestras > 0)
+        .sort((a, b) => b.promedioDias - a.promedioDias);
+    }
     const columnasProyecto = this.columnas()
       .filter((c) => Number(c.proyectoId) === proyectoId)
       .sort((a, b) => a.orden - b.orden);

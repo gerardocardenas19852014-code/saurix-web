@@ -1,3 +1,4 @@
+import { forkJoin } from 'rxjs';
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService } from '../../../core/services/auth.service';
@@ -48,9 +49,30 @@ export class CategoriaPresupuestoListComponent implements OnInit, OnDestroy {
 
   protected readonly mostrarInactivos = signal(false);
 
+  // ── Mandato 90.5 (Bloque L) — SAURIX-CAT-001 v1.1 ────────────────────
+  // Catálogo chico y acotado: al presionar Buscar se lee completo (lo
+  // necesitan la validación de duplicados y la jerarquía), pero ya NO se
+  // consulta al entrar ni se filtra en vivo al escribir: `busqueda` y
+  // `mostrarInactivos` son filtros EN EDICIÓN y estos son los APLICADOS.
+  protected readonly haBuscado = signal(false);
+  protected readonly busquedaAplicada = signal('');
+  protected readonly mostrarInactivosAplicado = signal(false);
+
+  protected buscar(): void {
+    this.haBuscado.set(true);
+    this.busquedaAplicada.set(this.busqueda());
+    this.mostrarInactivosAplicado.set(this.mostrarInactivos());
+    this.cargar();
+  }
+
+  protected limpiarFiltros(): void {
+    this.busqueda.set('');
+    this.mostrarInactivos.set(false);
+  }
+
   protected readonly registros = computed(() => {
-    const texto = this.busqueda().trim().toLowerCase();
-    const base = this.registrosTodos().filter((r) => this.mostrarInactivos() || r.activo !== false);
+    const texto = this.busquedaAplicada().trim().toLowerCase();
+    const base = this.registrosTodos().filter((r) => this.mostrarInactivosAplicado() || r.activo !== false);
     if (!texto) return base;
     return base.filter((r) => r.nombre.toLowerCase().includes(texto));
   });
@@ -101,7 +123,7 @@ export class CategoriaPresupuestoListComponent implements OnInit, OnDestroy {
         valores.filter((v) => v.grupo === 'MovimientoPresupuestoTipo').sort((a, b) => a.orden - b.orden),
       ),
     );
-    this.cargar();
+    // Mandato 90.5: sin consulta al entrar (antes: this.cargar()).
   }
 
   nombrePadre(id: number | null): string {
@@ -146,6 +168,9 @@ export class CategoriaPresupuestoListComponent implements OnInit, OnDestroy {
   }
 
   nuevo(): void {
+    // La validación de duplicados/jerarquía necesita el catálogo: si aún no
+    // se buscó, se lee una vez (acción explícita del usuario).
+    if (!this.haBuscado() && this.registrosTodos().length === 0) this.cargar();
     this.registroEnEdicion.set(null);
     this.tipoHeredado.set(false);
     this.form.reset({ id: 0, nombre: '', tipo: 'Gasto', categoriaPresupuestoPadreId: 0, activo: true });
@@ -220,13 +245,14 @@ export class CategoriaPresupuestoListComponent implements OnInit, OnDestroy {
           .subscribe();
         this.toast.exito(esEdicion ? 'Categoría actualizada.' : 'Categoría creada.');
         this.modalAbierto.set(false);
-        this.cargar();
+        if (this.haBuscado()) this.cargar();
       },
       error: () => this.toast.error('No se pudo guardar la categoría. Intenta de nuevo.'),
     });
   }
 
   exportarCsvArchivo(): void {
+    if (!this.haBuscado()) return;
     const filas = this.registros();
     exportarCsv(
       'categorias-presupuesto.csv',
@@ -240,6 +266,9 @@ export class CategoriaPresupuestoListComponent implements OnInit, OnDestroy {
   }
 
   /** No deja eliminar una categoría con subcategorías o con movimientos/recurrentes/límites que la usen. */
+  /** Mandato 90.5: evita repetir la verificación por doble clic. */
+  private verificandoEliminar = false;
+
   pedirEliminar(registro: CategoriaPresupuesto): void {
     const subcategorias = this.registrosTodos().filter((c) => c.categoriaPresupuestoPadreId === registro.id).length;
     if (subcategorias > 0) {
@@ -247,17 +276,26 @@ export class CategoriaPresupuestoListComponent implements OnInit, OnDestroy {
       return;
     }
 
-    this.data.list<{ id: number }>('MovimientoPresupuesto', { categoriaPresupuestoId: registro.id }).subscribe((movimientos) => {
-      this.data.list<{ id: number }>('MovimientoRecurrentePresupuesto', { categoriaPresupuestoId: registro.id }).subscribe((recurrentes) => {
-        this.data.list<{ id: number }>('LimitePresupuesto', { categoriaPresupuestoId: registro.id }).subscribe((limites) => {
-          const total = movimientos.length + recurrentes.length + limites.length;
-          if (total > 0) {
-            this.toast.advertencia(`No se puede eliminar: ${total} registro${total === 1 ? '' : 's'} de Presupuesto usa${total === 1 ? '' : 'n'} esta categoría.`);
-            return;
-          }
-          this.registroAEliminar.set(registro);
-        });
-      });
+    // Mandato 90.5 (Bloque G): 3 conteos exactos en paralelo en el servidor
+    // (1 fila de id + count cada uno) en vez de descargar todos los
+    // movimientos/recurrentes/límites de la categoría. Mismo mensaje y regla.
+    if (this.verificandoEliminar) return;
+    this.verificandoEliminar = true;
+    forkJoin([
+      this.data.contar('MovimientoPresupuesto', { categoriaPresupuestoId: registro.id }),
+      this.data.contar('MovimientoRecurrentePresupuesto', { categoriaPresupuestoId: registro.id }),
+      this.data.contar('LimitePresupuesto', { categoriaPresupuestoId: registro.id }),
+    ]).subscribe({
+      error: () => (this.verificandoEliminar = false),
+      next: ([movimientos, recurrentes, limites]) => {
+        this.verificandoEliminar = false;
+        const total = movimientos + recurrentes + limites;
+        if (total > 0) {
+          this.toast.advertencia(`No se puede eliminar: ${total} registro${total === 1 ? '' : 's'} de Presupuesto usa${total === 1 ? '' : 'n'} esta categoría.`);
+          return;
+        }
+        this.registroAEliminar.set(registro);
+      },
     });
   }
 
@@ -280,7 +318,7 @@ export class CategoriaPresupuestoListComponent implements OnInit, OnDestroy {
           .subscribe();
         this.toast.exito('Categoría eliminada.');
         this.registroAEliminar.set(null);
-        this.cargar();
+        if (this.haBuscado()) this.cargar();
       },
       error: () => this.toast.error('No se pudo eliminar la categoría. Intenta de nuevo.'),
     });

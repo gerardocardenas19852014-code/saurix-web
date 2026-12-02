@@ -1,11 +1,13 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
 import { DataClientService, FiltroRango } from '../../../core/services/data-client.service';
 import { exportarCsv } from '../../../shared/utils/csv.util';
 import { Usuario, nombreCompletoUsuario } from '../../seguridad/usuarios/usuario.model';
 import { colorAvatar } from '../kanban/avatar.util';
-import { Ticket, TicketActividad } from '../kanban/ticket.model';
+import { Ticket, TicketActividad, COLUMNAS_TICKET_VISTAS } from '../kanban/ticket.model';
 import { ProyectoOpcion } from '../tableros/tablero-columna.model';
 import { TicketModulo } from '../ticket-modulos/ticket-modulo.model';
+import { HorasResumenFila, ProyectosServidorService } from '../shared/proyectos-servidor.service';
 
 type PeriodoId = 'todo' | 'mes-actual' | 'mes-anterior' | 'anio-actual' | 'anio-anterior';
 
@@ -55,6 +57,73 @@ export class ReportesHorasComponent implements OnInit {
   protected readonly colorAvatar = colorAvatar;
 
   protected readonly cargando = signal(false);
+
+  /** Mandato 90.6 (SQL B7, bandera proyectosAgregados): totales y
+   *  agrupaciones de horas calculados en el servidor (fn_horas_resumen); no
+   *  se descargan tickets ni actividades. El CSV de detalle sigue pidiendo
+   *  las actividades del periodo, solo al exportar. */
+  private readonly srv = inject(ProyectosServidorService);
+  protected readonly modoServidor = this.srv.activo;
+  private readonly filasSrv = signal<HorasResumenFila[]>([]);
+  protected readonly errorSrv = signal<string | null>(null);
+  protected readonly exportando = signal(false);
+  private consultaSrvVigente = 0;
+
+  private readonly _efectoServidor = effect(() => {
+    if (!this.modoServidor) return;
+    const rango = this.rangoActivo();
+    const proyectoId = this.filtroProyectoId() || null;
+    const moduloId = this.filtroModuloId() || null;
+    const vigente = ++this.consultaSrvVigente;
+    this.cargando.set(true);
+    this.errorSrv.set(null);
+    this.srv
+      .horasResumen(this.isoAcotado(rango?.inicio), this.isoAcotado(rango?.fin), proyectoId, moduloId)
+      .then((filas) => {
+        if (vigente === this.consultaSrvVigente) this.filasSrv.set(filas);
+      })
+      .catch((e: Error) => {
+        if (vigente === this.consultaSrvVigente) this.errorSrv.set(e.message);
+      })
+      .finally(() => {
+        if (vigente === this.consultaSrvVigente) this.cargando.set(false);
+      });
+  });
+
+  /** Límite abierto (sin fecha o fuera del rango que entiende PostgreSQL,
+   *  p. ej. el "hasta" infinito del rango manual) → null = sin límite. */
+  private isoAcotado(fecha: Date | undefined): string | null {
+    if (!fecha || Number.isNaN(fecha.getTime())) return null;
+    const anio = fecha.getUTCFullYear();
+    return anio < 1 || anio > 9999 ? null : fecha.toISOString();
+  }
+
+  /** Filas del servidor de una dimensión, con el mismo formato que agrupar(). */
+  private agruparSrv(
+    dimension: HorasResumenFila['dimension'],
+    resolver: (f: HorasResumenFila) => { nombre: string; subtitulo?: string },
+  ): HorasAgrupadas[] {
+    const totalMin = this.totalMinutos();
+    return this.filasSrv()
+      .filter((f) => f.dimension === dimension)
+      .map((f) => {
+        const info = resolver(f);
+        return {
+          id: Number(f.clave ?? 0),
+          nombre: info.nombre,
+          subtitulo: info.subtitulo,
+          minutos: f.minutos,
+          horas: Math.round((f.minutos / 60) * 10) / 10,
+          pct: totalMin > 0 ? (f.minutos / totalMin) * 100 : 0,
+          color: colorAvatar(info.nombre),
+        };
+      })
+      .sort((a, b) => b.minutos - a.minutos);
+  }
+
+  protected readonly hayActividades = computed(() =>
+    this.modoServidor ? this.filasSrv().some((f) => f.dimension === 'ticket') : this.actividadesFiltradas().length > 0,
+  );
   protected readonly proyectos = signal<ProyectoOpcion[]>([]);
   protected readonly tickets = signal<Ticket[]>([]);
   protected readonly actividades = signal<TicketActividad[]>([]);
@@ -83,8 +152,9 @@ export class ReportesHorasComponent implements OnInit {
     // tickets sin filtrar.
     this.data.list<ProyectoOpcion>('Proyecto').subscribe((p) => {
       this.proyectos.set(p);
+      if (this.modoServidor) return;
       const idsProyectosReales = p.filter((x) => !x.esPrueba).map((x) => x.id);
-      this.data.list<Ticket>('Ticket', { proyectoId: idsProyectosReales }).subscribe((t) => this.tickets.set(t));
+      this.data.listarColumnas<Ticket>('Ticket', { proyectoId: idsProyectosReales }, [...COLUMNAS_TICKET_VISTAS, 'descripcion']).subscribe((t) => this.tickets.set(t));
     });
     this.cargarActividades();
   }
@@ -94,6 +164,7 @@ export class ReportesHorasComponent implements OnInit {
    *  Periodo). "todo el historial" es la única opción que de verdad trae
    *  la tabla completa — a propósito, porque el usuario la eligió. */
   private cargarActividades(): void {
+    if (this.modoServidor) return; // lo resuelve _efectoServidor
     this.cargando.set(true);
     const rango = this.rangoActivo();
     const filtro: Record<string, unknown> = {};
@@ -209,7 +280,11 @@ export class ReportesHorasComponent implements OnInit {
     });
   });
 
-  protected readonly totalMinutos = computed(() => this.actividadesFiltradas().reduce((s, a) => s + a.tiempoMin, 0));
+  protected readonly totalMinutos = computed(() =>
+    this.modoServidor
+      ? (this.filasSrv().find((f) => f.dimension === 'total')?.minutos ?? 0)
+      : this.actividadesFiltradas().reduce((s, a) => s + a.tiempoMin, 0),
+  );
   protected readonly totalHoras = computed(() => Math.round((this.totalMinutos() / 60) * 10) / 10);
 
   private agrupar(claves: (a: TicketActividad) => number | null, resolver: (id: number) => { nombre: string; subtitulo?: string }): HorasAgrupadas[] {
@@ -236,7 +311,9 @@ export class ReportesHorasComponent implements OnInit {
   }
 
   protected readonly horasPorUsuario = computed(() =>
-    this.agrupar(
+    this.modoServidor
+      ? this.agruparSrv('usuario', (f) => ({ nombre: this.nombreUsuarioDe(f.clave) }))
+      : this.agrupar(
       (a) => (a.creadoPor ? Number(a.creadoPor) : null),
       (id) => {
         const usuario = this.usuarios().find((u) => Number(u.id) === id);
@@ -246,7 +323,12 @@ export class ReportesHorasComponent implements OnInit {
   );
 
   protected readonly horasPorProyecto = computed(() =>
-    this.agrupar(
+    this.modoServidor
+      ? this.agruparSrv('proyecto', (f) => {
+          const proyecto = this.proyectos().find((p) => Number(p.id) === Number(f.clave));
+          return { nombre: proyecto ? `${proyecto.clave} — ${proyecto.nombre}` : '—' };
+        })
+      : this.agrupar(
       (a) => {
         const ticket = this.ticketDe(a.ticketId);
         return ticket ? Number(ticket.proyectoId) : null;
@@ -259,7 +341,13 @@ export class ReportesHorasComponent implements OnInit {
   );
 
   protected readonly horasPorModulo = computed(() =>
-    this.agrupar(
+    this.modoServidor
+      ? this.agruparSrv('modulo', (f) => {
+          if (!f.clave) return { nombre: 'Sin módulo' };
+          const modulo = this.modulos().find((m) => Number(m.id) === Number(f.clave));
+          return { nombre: modulo ? `${modulo.icono} ${modulo.nombre}`.trim() : '—' };
+        })
+      : this.agrupar(
       (a) => {
         const ticket = this.ticketDe(a.ticketId);
         if (!ticket) return null;
@@ -275,7 +363,11 @@ export class ReportesHorasComponent implements OnInit {
 
   /** Top 10 tickets con más horas registradas en el periodo/proyecto filtrado. */
   protected readonly horasPorTicket = computed(() =>
-    this.agrupar(
+    this.modoServidor
+      ? this.agruparSrv('ticket', (f) => ({
+          nombre: f.numeroTicket ? `#${f.numeroTicket} — ${f.titulo ?? ''}` : 'Ticket eliminado',
+        })).slice(0, 10)
+      : this.agrupar(
       (a) => Number(a.ticketId),
       (id) => {
         const ticket = this.ticketDe(id);
@@ -298,8 +390,53 @@ export class ReportesHorasComponent implements OnInit {
   /** Exporta el detalle (no solo los agrupados) de las actividades del periodo/proyecto
    *  filtrado — mismo patrón que el CSV de Kanban/Dashboard, vía shared/utils/csv.util. */
   exportarActividadesCsv(): void {
-    const filas = this.actividadesFiltradas().map((a) => {
-      const ticket = this.ticketDe(a.ticketId);
+    if (this.modoServidor) {
+      void this.exportarActividadesServidor();
+      return;
+    }
+    this.generarCsvActividades(this.actividadesFiltradas(), (id) => this.ticketDe(id));
+  }
+
+  /** Modo servidor: el detalle se pide SOLO al exportar — actividades del
+   *  periodo y únicamente los tickets que esas actividades mencionan (con los
+   *  mismos criterios de proyecto/módulo y sin proyectos de prueba). */
+  private async exportarActividadesServidor(): Promise<void> {
+    this.exportando.set(true);
+    try {
+      const rango = this.rangoActivo();
+      const filtro: Record<string, unknown> = {};
+      if (rango) filtro['fechaCreacion'] = { gte: rango.inicio.toISOString(), lte: rango.fin.toISOString() } as FiltroRango;
+      const actividades = await firstValueFrom(this.data.list<TicketActividad>('TicketActividad', filtro));
+      const ids = [...new Set(actividades.map((a) => Number(a.ticketId)))];
+      const reales = new Set(this.proyectos().filter((p) => !p.esPrueba).map((p) => Number(p.id)));
+      const tickets = ids.length
+        ? await firstValueFrom(
+            this.data.listarPorIds<Ticket>('Ticket', 'id', ids, ['id', 'proyectoId', 'ticketModuloId', 'numeroTicket', 'titulo']),
+          )
+        : [];
+      const mapa = new Map(tickets.filter((t) => reales.has(Number(t.proyectoId))).map((t) => [Number(t.id), t]));
+      const proyectoId = this.filtroProyectoId();
+      const moduloId = this.filtroModuloId();
+      const filtradas = actividades.filter((a) => {
+        const ticket = mapa.get(Number(a.ticketId));
+        if (proyectoId && (!ticket || Number(ticket.proyectoId) !== proyectoId)) return false;
+        if (moduloId) {
+          if (!ticket) return false;
+          if (moduloId === -1 ? !!ticket.ticketModuloId : Number(ticket.ticketModuloId) !== moduloId) return false;
+        }
+        return true;
+      });
+      this.generarCsvActividades(filtradas, (id) => mapa.get(Number(id)));
+    } catch (e) {
+      this.errorSrv.set('No se pudo exportar: ' + (e as Error).message + ' No se generó ningún archivo.');
+    } finally {
+      this.exportando.set(false);
+    }
+  }
+
+  private generarCsvActividades(actividades: TicketActividad[], ticketDe: (id: number) => Ticket | undefined): void {
+    const filas = actividades.map((a) => {
+      const ticket = ticketDe(a.ticketId);
       return {
         fecha: a.fechaCreacion ? new Date(a.fechaCreacion).toLocaleString('es-MX') : '',
         folio: ticket ? `#${ticket.numeroTicket}` : '—',

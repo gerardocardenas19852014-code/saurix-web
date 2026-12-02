@@ -20,6 +20,9 @@
   tablero por tablero.
 </p>
 
+@if (errorSrv()) {
+  <p class="form-error" role="alert">No se pudo cargar el resumen: {{ errorSrv() }}</p>
+}
 @if (cargando()) {
   <p class="empty">Cargando…</p>
 } @else {

@@ -10,14 +10,15 @@
 </p>
 
 <div class="grid-toolbar">
-  <div class="grid-filter">
-    <input
-      type="search"
-      placeholder="Buscar por nombre o código…"
-      [value]="busqueda()"
-      (input)="busqueda.set($any($event.target).value)"
-    />
-  </div>
+  <button type="button" class="btn-primary small" title="Buscar (Alt+B)" (click)="buscar()">🔍 Buscar</button>
+  <button type="button" class="btn-secondary small" title="Limpiar filtros (Alt+L)" (click)="limpiarFiltros()">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px; margin-right:4px;">
+      <path d="M12.531 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14v6a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341l.427-.473" />
+      <path d="m16.5 3.5 5 5" />
+      <path d="m21.5 3.5-5 5" />
+    </svg>
+    Limpiar filtros
+  </button>
 
   @if (filasModificadas().length > 0) {
     <span class="hint" style="margin:0 10px;">
@@ -28,26 +29,46 @@
       {{ guardando() ? progresoGuardado() || 'Guardando…' : 'Guardar cambios' }}
     </button>
   }
+
+  <div class="grid-filter">
+    <input
+      type="search"
+      placeholder="Buscar por nombre o código…"
+      aria-label="Buscar productos"
+      [value]="busquedaEnEdicion()"
+      (input)="busquedaEnEdicion.set($any($event.target).value)"
+      (keyup.enter)="buscar()"
+    />
+    <select
+      class="toolbar-select"
+      aria-label="Categoría"
+      [value]="categoriaEnEdicion()"
+      (change)="categoriaEnEdicion.set(+$any($event.target).value)"
+    >
+      <option [value]="0">Todas las categorías</option>
+      @for (c of categorias(); track c.id) {
+        <option [value]="c.id">{{ c.nombre }}</option>
+      }
+    </select>
+  </div>
 </div>
 
-<div class="grid-table-scroll">
-  <table class="grid-table">
-    <thead>
-      <tr>
-        <th>Código</th>
-        <th>Nombre</th>
-        <th>Categoría</th>
-        <th>Precio base</th>
-        <th>Precio en esta lista</th>
-      </tr>
-    </thead>
-    <tbody>
-      @if (cargando()) {
+@if (!haBuscado()) {
+  <p class="empty" style="margin-top:20px;">Presiona "🔍 Buscar" para consultar los registros.</p>
+} @else {
+  <div class="grid-table-scroll">
+    <table class="grid-table" [attr.data-cargando]="cargando()">
+      <thead>
         <tr>
-          <td colspan="5"><p class="empty">Cargando…</p></td>
+          <th><button type="button" class="grid-sort-button" (click)="ordenarPor('codigo')">Código <span aria-hidden="true">{{ indicadorOrden('codigo') }}</span></button></th>
+          <th><button type="button" class="grid-sort-button" (click)="ordenarPor('nombre')">Nombre <span aria-hidden="true">{{ indicadorOrden('nombre') }}</span></button></th>
+          <th>Categoría</th>
+          <th><button type="button" class="grid-sort-button" (click)="ordenarPor('precioUnitario')">Precio base <span aria-hidden="true">{{ indicadorOrden('precioUnitario') }}</span></button></th>
+          <th>Precio en esta lista</th>
         </tr>
-      } @else {
-        @for (fila of filasFiltradas(); track fila.productoId) {
+      </thead>
+      <tbody>
+        @for (fila of filas(); track fila.productoId) {
           <tr>
             <td data-label="Código">{{ fila.codigo || '—' }}</td>
             <td data-label="Nombre">{{ fila.nombre }}</td>
@@ -70,12 +91,25 @@
           <tr>
             <td colspan="5">
               <div class="empty-state-block">
-                <p>No hay productos activos para asignarles precio. Da de alta productos en Inventario → Productos y servicios.</p>
+                <p>{{ cargando() ? 'Cargando…' : 'Sin registros para mostrar.' }}</p>
               </div>
             </td>
           </tr>
         }
+      </tbody>
+    </table>
+  </div>
+
+  @if (totalFiltrado() > 0) {
+    <div class="grid-footer">
+      <span class="hint" style="margin:0;">{{ totalFiltrado() }} resultado{{ totalFiltrado() === 1 ? '' : 's' }}</span>
+      @if (totalPaginas() > 1) {
+        <div class="grid-pagination">
+          <button type="button" [disabled]="paginaActual() === 1 || cargando()" (click)="irAPagina(paginaActual() - 1)">‹ Anterior</button>
+          <span>Página {{ paginaActual() }} de {{ totalPaginas() }}</span>
+          <button type="button" [disabled]="paginaActual() === totalPaginas() || cargando()" (click)="irAPagina(paginaActual() + 1)">Siguiente ›</button>
+        </div>
       }
-    </tbody>
-  </table>
-</div>
+    </div>
+  }
+}

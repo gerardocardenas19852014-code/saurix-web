@@ -1348,6 +1348,9 @@ button:disabled.btn-primary, button:disabled.btn-secondary, button:disabled.btn-
 .grid-sort-button { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; }
 .grid-sort-button:hover, .grid-sort-button:focus-visible { color: var(--accent); }
 .grid-sort-button span { font-size: 12px; line-height: 1; opacity: .7; }
+/* Mandato 90.5: encabezado no ordenable (ColumnaTabla.ordenable === false). */
+.grid-sort-button-fijo { cursor: default; }
+.grid-sort-button-fijo:hover { color: inherit; }
 .grid-table td { padding: 11px 16px; border-bottom: 1px solid var(--line); vertical-align: middle; color: var(--text-strong); }
 .grid-table tbody tr:last-child td { border-bottom: none; }
 /* Variante compacta (ColumnaTabla/DataTableComponent.compacto) -- menos

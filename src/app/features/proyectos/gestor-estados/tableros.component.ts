@@ -1,3 +1,4 @@
+import { forkJoin } from 'rxjs';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -58,13 +59,11 @@ export class TablerosComponent implements OnInit {
   protected readonly tickets = signal<TicketOpcion[]>([]);
   protected readonly cargando = signal(false);
 
-  protected readonly conteoPorColumna = computed(() => {
-    const mapa = new Map<number, number>();
-    for (const ticket of this.tickets()) {
-      mapa.set(ticket.tableroColumnaId, (mapa.get(ticket.tableroColumnaId) ?? 0) + 1);
-    }
-    return mapa;
-  });
+  /** Mandato 90.5 (Bloque H): tickets por columna = un conteo exacto en el
+   *  servidor por cada columna del tablero (pocas, en paralelo), en vez de
+   *  descargar todos los tickets del proyecto para contarlos aquí. */
+  private readonly conteos = signal<Map<number, number>>(new Map());
+  protected readonly conteoPorColumna = computed(() => this.conteos());
 
   protected readonly modalAbierto = signal(false);
   protected readonly columnaEnEdicion = signal<TableroColumna | null>(null);
@@ -130,10 +129,19 @@ export class TablerosComponent implements OnInit {
         this.columnasTablero.set(columnas.sort((a, b) => a.orden - b.orden));
         this.sincronizarPosiciones();
         this.cargando.set(false);
+        this.conteos.set(new Map());
+        if (columnas.length) {
+          forkJoin(columnas.map((c) => this.data.contar('Ticket', { proyectoId, tableroColumnaId: c.id }))).subscribe({
+            next: (totales) => {
+              if (this.proyectoSeleccionadoId() !== proyectoId) return; // cambió de proyecto mientras tanto
+              this.conteos.set(new Map(columnas.map((c, i) => [c.id, totales[i]])));
+            },
+            error: () => undefined,
+          });
+        }
       },
       error: () => this.cargando.set(false),
     });
-    this.data.list<TicketOpcion>('Ticket', { proyectoId }).subscribe((tickets) => this.tickets.set(tickets));
   }
 
   nueva(): void {
