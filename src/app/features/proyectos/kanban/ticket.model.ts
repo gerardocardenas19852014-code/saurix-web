@@ -127,6 +127,6 @@ export const COLUMNAS_TICKET_VISTAS = [
   'id', 'proyectoId', 'tableroColumnaId', 'ticketTipoId', 'ticketPrioridadId', 'ticketModuloId',
   'asignadoUsuarioId', 'reportadoPorUsuarioId', 'numeroTicket', 'folioInterno', 'titulo', 'planeado',
   'tiempoEstimadoMin', 'fechaFinAnalisis', 'fechaFinDesarrollo', 'fechaFinCliente', 'fechaInicio', 'fechaFin',
-  'slaAvisoNivel', 'ticketPadreId', 'sprintId', 'fechaCreacion', 'fechaModificacion', 'creadoPor', 'modificadoPor',
+  'ticketPadreId', 'sprintId', 'fechaCreacion', 'fechaModificacion', 'creadoPor', 'modificadoPor',
   'activo',
 ];
