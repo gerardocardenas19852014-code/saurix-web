@@ -92,8 +92,8 @@ function mensajeError(error: unknown): string {
  * Implementación de DataClientService sobre Supabase (Postgres + Storage).
  * Ninguna pantalla depende de esta clase directamente (todas dependen solo
  * del contrato DataClientService):
- *  - la entidad ('MovimientoPresupuesto') se traduce a esquema.tabla
- *    (presupuesto.movimiento_presupuesto) con el mapa de supabase-esquema.ts;
+ *  - la entidad ('Producto') se traduce a esquema.tabla
+ *    (inventario.producto) con el mapa de supabase-esquema.ts;
  *  - los campos viajan camelCase ↔ snake_case;
  *  - el filtro de list() se comporta así: texto = contiene (sin
  *    mayúsculas), resto = igualdad exacta;

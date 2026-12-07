@@ -32,13 +32,6 @@ export const FUNCIONES_SERVIDOR = {
   productosBuscar: false,
   /** B5 · inventario.fn_proveedores_buscar — Proveedores. */
   proveedoresBuscar: false,
-  /** B6 · presupuesto.fn_saldos_cuentas / fn_movimientos_agrupados /
-   *  fn_movimientos_resumen_mensual — Inicio, Reportes, Calendario,
-   *  Proyección y Movimientos (saldos y gráfica) sin descargar movimientos. */
-  presupuestoAgregados: false,
-  /** B6 · presupuesto.fn_transferencia_guardar / fn_transferencia_eliminar —
-   *  transferencias con sus dos piernas en una sola transacción. */
-  presupuestoTransferencias: false,
   /** B7 · proyectos.fn_tickets_conteos / fn_tickets_consulta /
    *  fn_tickets_distribucion / fn_tiempo_por_columna / fn_horas_resumen /
    *  fn_reportes_ejecutivos — vistas de Proyectos sin descargar tickets. */

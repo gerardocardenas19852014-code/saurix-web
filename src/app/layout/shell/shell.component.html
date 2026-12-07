@@ -86,53 +86,6 @@
       </nav>
     }
 
-    @if (moduloActivo() === 'presupuesto') {
-      <span class="sidebar-label">Presupuesto Personal</span>
-      <nav class="sidebar-nav" aria-label="Menú de presupuesto personal">
-        <a routerLink="/presupuesto" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">⌂ Inicio</a>
-
-        <button type="button" class="sidebar-group-toggle" (click)="toggleGrupo('presupuesto', 'Movimientos')">
-          <span>{{ grupoAbierto('presupuesto', 'Movimientos') ? '▾' : '▸' }} Movimientos</span>
-        </button>
-        @if (grupoAbierto('presupuesto', 'Movimientos')) {
-          <a routerLink="/presupuesto/movimientos" routerLinkActive="active">💸 Movimientos</a>
-          <a routerLink="/presupuesto/recurrentes" routerLinkActive="active">🔁 Fijos y Proyección</a>
-          <a routerLink="/presupuesto/deudas" routerLinkActive="active">🏦 Deudas</a>
-          <a routerLink="/presupuesto/presupuesto-anual" routerLinkActive="active">🗓️ Presupuesto por año</a>
-        }
-
-        <button type="button" class="sidebar-group-toggle" (click)="toggleGrupo('presupuesto', 'Metas y límites')">
-          <span>{{ grupoAbierto('presupuesto', 'Metas y límites') ? '▾' : '▸' }} Metas y límites</span>
-        </button>
-        @if (grupoAbierto('presupuesto', 'Metas y límites')) {
-          <a routerLink="/presupuesto/metas" routerLinkActive="active">🏆 Metas de ahorro</a>
-          <a routerLink="/presupuesto/limites" routerLinkActive="active">🎯 Límites de gasto</a>
-        }
-
-        <button type="button" class="sidebar-group-toggle" (click)="toggleGrupo('presupuesto', 'Reportes')">
-          <span>{{ grupoAbierto('presupuesto', 'Reportes') ? '▾' : '▸' }} Reportes</span>
-        </button>
-        @if (grupoAbierto('presupuesto', 'Reportes')) {
-          <a routerLink="/presupuesto/dashboard" routerLinkActive="active">📊 Dashboard</a>
-          <a routerLink="/presupuesto/proyeccion" routerLinkActive="active">📈 Proyección</a>
-          <a routerLink="/presupuesto/reportes" routerLinkActive="active">📊 Reportes</a>
-          <a routerLink="/presupuesto/calendario" routerLinkActive="active">📅 Calendario de pagos</a>
-        }
-
-        <button type="button" class="sidebar-group-toggle" (click)="toggleGrupo('presupuesto', 'Catálogos')">
-          <span>{{ grupoAbierto('presupuesto', 'Catálogos') ? '▾' : '▸' }} Catálogos</span>
-        </button>
-        @if (grupoAbierto('presupuesto', 'Catálogos')) {
-          <a routerLink="/presupuesto/categorias-presupuesto" routerLinkActive="active">🏷️ Categorías de presupuesto</a>
-          <a routerLink="/presupuesto/cuentas-presupuesto" routerLinkActive="active">🏦 Cuentas de presupuesto</a>
-          <a routerLink="/presupuesto/tipo-cuenta-presupuesto" routerLinkActive="active">💳 Tipo de cuenta</a>
-          <a routerLink="/presupuesto/tipo-movimiento-presupuesto" routerLinkActive="active">↔️ Tipo de movimiento</a>
-          <a routerLink="/presupuesto/frecuencia-fijos-presupuesto" routerLinkActive="active">🔁 Frecuencia de fijos</a>
-          <a routerLink="/presupuesto/estatus-presupuesto-anual" routerLinkActive="active">🚦 Estatus de presupuesto anual</a>
-        }
-      </nav>
-    }
-
     @if (moduloActivo() === 'proyectos') {
       <span class="sidebar-label">Gestión de Proyectos</span>
       <nav class="sidebar-nav" aria-label="Menú de gestión de proyectos">
@@ -176,45 +129,6 @@
       <nav class="sidebar-nav" aria-label="Menú de panel de control">
         <a routerLink="/panel-control" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">⌂ Inicio</a>
         <a routerLink="/panel-control/apariencia" routerLinkActive="active">🎨 Apariencia</a>
-      </nav>
-    }
-
-    @if (moduloActivo() === 'familia') {
-      <span class="sidebar-label">Familia</span>
-      <nav class="sidebar-nav" aria-label="Menú de familia">
-        <a routerLink="/familia" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">⌂ Inicio</a>
-
-        <button type="button" class="sidebar-group-toggle" (click)="toggleGrupo('familia', 'Miembros')">
-          <span>{{ grupoAbierto('familia', 'Miembros') ? '▾' : '▸' }} Miembros</span>
-        </button>
-        @if (grupoAbierto('familia', 'Miembros')) {
-          <a routerLink="/familia/miembros" routerLinkActive="active">👪 Miembros de familia</a>
-          <a routerLink="/familia/arbol" routerLinkActive="active">🌳 Árbol genealógico</a>
-          <a routerLink="/familia/calendario" routerLinkActive="active">📅 Calendario familiar</a>
-          <a routerLink="/familia/resumen" routerLinkActive="active">🔔 Resumen</a>
-        }
-
-        <button type="button" class="sidebar-group-toggle" (click)="toggleGrupo('familia', 'Hogar')">
-          <span>{{ grupoAbierto('familia', 'Hogar') ? '▾' : '▸' }} Hogar</span>
-        </button>
-        @if (grupoAbierto('familia', 'Hogar')) {
-          <a routerLink="/familia/tramites" routerLinkActive="active">🗒️ Trámites familiares</a>
-          <a routerLink="/familia/tareas" routerLinkActive="active">🧹 Tareas del hogar</a>
-          <a routerLink="/familia/directorio" routerLinkActive="active">📇 Directorio familiar</a>
-        }
-
-        <button type="button" class="sidebar-group-toggle" (click)="toggleGrupo('familia', 'Catálogos')">
-          <span>{{ grupoAbierto('familia', 'Catálogos') ? '▾' : '▸' }} Catálogos</span>
-        </button>
-        @if (grupoAbierto('familia', 'Catálogos')) {
-          <a routerLink="/familia/parentesco" routerLinkActive="active">👤 Parentesco</a>
-          <a routerLink="/familia/tipo-documento" routerLinkActive="active">🗂️ Tipo de documento</a>
-          <a routerLink="/familia/sexo" routerLinkActive="active">🚻 Sexo</a>
-          <a routerLink="/familia/entidad-nacimiento" routerLinkActive="active">🗺️ Entidad de nacimiento</a>
-          <a routerLink="/familia/tipo-sangre" routerLinkActive="active">🩸 Tipo de sangre</a>
-          <a routerLink="/familia/proveedor-salud" routerLinkActive="active">🏥 Proveedores de salud</a>
-          <a routerLink="/familia/categoria-contacto" routerLinkActive="active">📇 Categoría de contacto</a>
-        }
       </nav>
     }
 
@@ -376,7 +290,7 @@
     <div class="ai-panel-header">
       <div>
         <strong>Asistente Saurix</strong>
-        <span class="ai-panel-sub">Busca en WikiDocs, Proyectos, Presupuesto y Familia</span>
+        <span class="ai-panel-sub">Busca en WikiDocs, Proyectos y Usuarios</span>
       </div>
       <button type="button" class="ai-panel-close" (click)="toggleAiChat()" aria-label="Cerrar asistente">✕</button>
     </div>
@@ -407,7 +321,7 @@
           </div>
         }
       } @empty {
-        <div class="ai-msg-pending">Pregúntame algo sobre WikiDocs, tickets, movimientos o la familia — o cuánto llevas gastado, cuántos tickets tienes abiertos, etc.</div>
+        <div class="ai-msg-pending">Pregúntame algo sobre WikiDocs, tickets o usuarios — por ejemplo, cuántos tickets tienes abiertos.</div>
       }
     </div>
     <form class="ai-panel-inputrow" (submit)="enviarPreguntaAi(); $event.preventDefault()">

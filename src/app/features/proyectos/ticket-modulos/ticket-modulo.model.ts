@@ -4,7 +4,7 @@
  * TicketTipo (ver ticket-tipo.model.ts), pero independiente del "Tipo de
  * ticket": un ticket puede ser un Bug (Tipo) del módulo Backend (Módulo).
  * Se llama "TicketModulo" (no solo "Modulo") para no confundirse con el
- * selector de módulos del sistema (WikiDocs/Seguridad/Presupuesto/etc.) que
+ * selector de módulos del sistema (WikiDocs/Seguridad/Inventario/etc.) que
  * se ve al iniciar sesión — en la UI siempre se muestra simplemente como
  * "Módulo".
  */

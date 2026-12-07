@@ -56,7 +56,7 @@ interface ValorBodega {
   color: string;
 }
 
-/** Misma paleta que PALETA_CATEGORIAS de Presupuesto Personal (wallet.util.ts). */
+/** Paleta de colores por categoría. */
 const PALETA_CATEGORIAS = ['var(--client)', 'var(--danger)', 'var(--amber)', 'var(--indigo)', 'var(--teal)', 'var(--technical)'];
 
 function colorPaleta(indice: number): string {

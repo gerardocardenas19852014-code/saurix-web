@@ -1,7 +1,7 @@
 {
   "name": "Saurix",
   "short_name": "Saurix",
-  "description": "Saurix — administración de Proyectos, Presupuesto, Comercio/CRM, WikiDocs y Familia.",
+  "description": "Saurix — administración de Proyectos, Inventario, Ventas y WikiDocs.",
   "theme_color": "#0b1b2b",
   "background_color": "#ffffff",
   "display": "standalone",

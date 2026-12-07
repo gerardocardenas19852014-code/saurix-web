@@ -22,8 +22,7 @@ export class AparienciaComponent implements OnInit, OnDestroy {
   // Pantallas de Panel de Control (menos "Inicio", que es la cuadrícula de
   // iconos): por defecto .content tiene max-width: 980px y queda centrada,
   // dejando franjas vacías grandes a los lados en pantallas anchas. Se pide
-  // aquí el mismo ancho ampliado que ya usan Movimientos/Deudas/Proyección/
-  // Familia (ver html[data-wide='grid'] en styles.scss) para que el
+  // aquí el mismo ancho ampliado que ya usan otras pantallas (ver html[data-wide='grid'] en styles.scss) para que el
   // contenido aproveche ese espacio.
   ngOnInit(): void {
     document.documentElement.setAttribute('data-wide', 'grid');

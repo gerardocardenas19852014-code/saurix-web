@@ -1,7 +1,6 @@
 /**
- * Forma genérica de un "adjunto" (comprobante) — usada tanto por
- * MovimientoPresupuestoAdjunto como por MovimientoRecurrentePresupuestoAdjunto.
- * El campo FK hacia el padre (p.ej. `movimientoPresupuestoId`) es dinámico,
+ * Forma genérica de un "adjunto" — usada por TicketAdjunto (Proyectos).
+ * El campo FK hacia el padre (p.ej. `ticketId`) es dinámico,
  * por eso no aparece explícito aquí — ver AdjuntosPanelComponent.
  */
 export interface AdjuntoGenerico {

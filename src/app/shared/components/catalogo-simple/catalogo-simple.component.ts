@@ -62,7 +62,7 @@ export class CatalogoSimpleComponent implements OnInit, OnDestroy {
     // Catálogo atrapado en el ancho de lectura de 980px — usa el ancho
     // "wide" del layout para aprovechar mejor el espacio (ver
     // html[data-wide='grid'] en styles.scss, mismo patrón que los demás
-    // catálogos de la app, p. ej. Categorías de presupuesto).
+    // catálogos de la app).
     document.documentElement.setAttribute('data-wide', 'grid');
     this.cargar();
   }

@@ -111,8 +111,7 @@ const CLASE_ESTADO: Record<EstadoOrdenCompra, string> = {
 
 /**
  * Órdenes de compra — encabezado (orden-compra.model.ts) + líneas
- * (orden-compra-item.model.ts). Mismo patrón lista/ficha que
- * MiembrosFamiliaComponent: la lista usa app-data-table, la ficha es la
+ * (orden-compra-item.model.ts). Patrón lista/ficha: la lista usa app-data-table, la ficha es la
  * pantalla completa de alta/edición +, cuando la orden ya existe y no está
  * cerrada, el panel de recepción (ver recibir(), que delega en
  * OrdenCompraService.recibir() — ahí vive el costeo promedio ponderado y

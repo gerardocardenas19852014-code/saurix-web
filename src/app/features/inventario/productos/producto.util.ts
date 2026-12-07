@@ -2,9 +2,8 @@ import { Producto } from './producto.model';
 import { ExistenciaBodega } from '../movimientos-bodega/existencia-bodega.model';
 import { NivelMinimoBodega } from './nivel-minimo-bodega.model';
 
-/** Mismo formato que wallet.util.ts (Presupuesto Personal) — se repite aquí
- *  en vez de importar entre módulos para no acoplar Inventario a Presupuesto
- *  por un helper de 3 líneas. */
+/** Formato de moneda MXN propio de Inventario (helper de 3 líneas, sin
+ *  acoplar el módulo a otros). */
 export function formatMoneda(valor: number): string {
   const signo = valor < 0 ? '-$' : '$';
   return signo + Math.abs(valor).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

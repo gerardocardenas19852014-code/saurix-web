@@ -5,9 +5,8 @@ import { ConfirmDialogComponent } from '../confirm-dialog/confirm-dialog.compone
 import { AdjuntoGenerico } from './adjunto.model';
 
 /**
- * Panel genérico de adjuntos (comprobantes) — reutilizado por Movimientos y
- * por Fijos y Proyección (MovimientoPresupuestoAdjunto /
- * MovimientoRecurrentePresupuestoAdjunto en el esquema). Cada archivo se
+ * Panel genérico de adjuntos — usado por el detalle de ticket (TicketAdjunto).
+ * Cada archivo se
  * guarda completo como data URL (base64) en su propia entidad de
  * IndexedDB; pensado para comprobantes chicos (tickets, capturas), no para
  * archivos grandes.
@@ -24,17 +23,17 @@ export class AdjuntosPanelComponent {
   private readonly data = inject(DataClientService);
   private readonly toast = inject(ToastService);
 
-  /** Nombre de la entidad de adjuntos, p.ej. 'MovimientoPresupuestoAdjunto'. */
+  /** Nombre de la entidad de adjuntos, p.ej. 'TicketAdjunto'. */
   readonly entidad = input.required<string>();
-  /** Nombre del campo FK hacia el padre, p.ej. 'movimientoPresupuestoId'. */
+  /** Nombre del campo FK hacia el padre, p.ej. 'ticketId'. */
   readonly campoPadre = input.required<string>();
-  /** Id del registro padre (movimiento o recurrente) al que pertenecen los adjuntos. */
+  /** Id del registro padre al que pertenecen los adjuntos. */
   readonly padreId = input.required<number>();
   /** true = pide/muestra un comentario opcional por adjunto (p.ej. TicketAdjunto.Comentario).
    *  Por defecto false, para no cambiar el comportamiento de los usos existentes. */
   readonly soportaComentario = input<boolean>(false);
-  /** Texto del encabezado del panel — por defecto 'Comprobantes' (Presupuesto);
-   *  otros usos (p.ej. WikiDocs) pasan 'Adjuntos'. */
+  /** Texto del encabezado del panel — por defecto 'Comprobantes';
+   *  otros usos pueden pasar 'Adjuntos'. */
   readonly etiqueta = input<string>('Comprobantes');
   /** Emite el total de adjuntos cada vez que se (re)carga la lista —
    *  Mandato 89 (nov-2026): permite a quien use este panel (p.ej. el

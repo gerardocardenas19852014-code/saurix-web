@@ -17,9 +17,7 @@ const MODULOS: ModuloTile[] = [
   { ruta: '/wikidocs', icono: '📚', etiqueta: 'WikiDocs', clase: 'module-tile-green', clave: 'wikidocs' },
   { ruta: '/seguridad', icono: '🔒', etiqueta: 'Seguridad', clase: 'module-tile-slate' },
   { ruta: '/panel-control', icono: '⚙️', etiqueta: 'Panel de control', clase: 'module-tile-navy' },
-  { ruta: '/presupuesto', icono: '💰', etiqueta: 'Presupuesto Personal', clase: 'module-tile-teal', clave: 'presupuesto' },
   { ruta: '/proyectos', icono: '📋', etiqueta: 'Gestión de Proyectos', clase: 'module-tile-indigo', clave: 'proyectos' },
-  { ruta: '/familia', icono: '👪', etiqueta: 'Familia', clase: 'module-tile-amber', clave: 'familia' },
   { ruta: '/inventario', icono: '📦', etiqueta: 'Inventario', clase: 'module-tile-accent', clave: 'inventario' },
   { ruta: '/ventas', icono: '🧾', etiqueta: 'Ventas', clase: 'module-tile-danger', clave: 'ventas' },
 ];

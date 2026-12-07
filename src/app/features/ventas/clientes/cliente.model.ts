@@ -7,10 +7,7 @@
  *
  * `esGenerico` marca ESE contacto especial — ver ClienteService.obtenerOCrearGenerico().
  * Se protege en la pantalla de catálogo (Clientes) para que no se pueda
- * editar su RFC ni darlo de baja por accidente, mismo criterio de
- * protección que `clavesProtegidas` usa en los catálogos de Familia, pero
- * implementado aquí con esta bandera propia porque Cliente es una entidad
- * completa (no un simple ValorList de clave/etiqueta).
+ * editar su RFC ni darlo de baja por accidente.
  */
 export interface Cliente {
   id: number;

@@ -22,9 +22,9 @@ const MODULOS = [
   { icono: '📚', nombre: 'WikiDocs' },
   { icono: '🔒', nombre: 'Seguridad' },
   { icono: '⚙️', nombre: 'Panel de control' },
-  { icono: '💰', nombre: 'Presupuesto' },
   { icono: '📋', nombre: 'Proyectos' },
-  { icono: '👨‍👩‍👧', nombre: 'Familia' },
+  { icono: '📦', nombre: 'Inventario' },
+  { icono: '🧾', nombre: 'Ventas' },
 ];
 
 @Component({

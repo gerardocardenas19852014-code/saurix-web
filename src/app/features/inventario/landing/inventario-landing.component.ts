@@ -32,7 +32,7 @@ interface GrupoModulo {
 // vivía aquí arriba de esta cuadrícula se movió a su propia pantalla, ver
 // dashboard/dashboard.component.ts — Inicio se quedó solo como índice de
 // pantallas. Reportes es su propio grupo (mismo criterio que
-// Presupuesto/Proyectos), con Dashboard como primera pantalla dentro.
+// Proyectos), con Dashboard como primera pantalla dentro.
 const GRUPOS: GrupoModulo[] = [
   {
     titulo: 'Operación',

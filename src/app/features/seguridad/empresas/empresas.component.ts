@@ -29,14 +29,12 @@ function horarioPorDefecto(): HorarioDiaEmpresa[] {
   return DIAS_SEMANA.map((_, dia) => ({ dia, abre: '09:00', cierra: '18:00', cerrado: dia === 0 }));
 }
 
-/** Los 5 módulos que se venden por separado (ver licencia-modulos.service.ts
+/** Los 4 módulos que se venden por separado (ver licencia-modulos.service.ts
  *  en el frontend y supabase/migrations/15_licencias_modulos.sql en la base).
  *  Seguridad y Panel de control no aparecen aquí: son base del sistema. */
 const MODULOS_VENDIBLES: { clave: string; nombre: string }[] = [
   { clave: 'wikidocs', nombre: 'WikiDocs' },
-  { clave: 'presupuesto', nombre: 'Presupuesto Personal' },
   { clave: 'proyectos', nombre: 'Gestión de Proyectos' },
-  { clave: 'familia', nombre: 'Familia' },
   { clave: 'inventario', nombre: 'Inventario' },
   { clave: 'ventas', nombre: 'Ventas' },
 ];
@@ -637,7 +635,7 @@ export class EmpresasComponent implements OnInit, OnDestroy {
   }
 
   /** Borra la empresa Y TODO LO SUYO (inventario, ventas, proyectos,
-   *  wikidocs, presupuesto, familia, usuarios — cualquier tabla con
+   *  wikidocs, usuarios — cualquier tabla con
    *  empresa_id) — ver seguridad.eliminar_empresa(), migración 31.
    *  Irreversible; por eso eliminarHabilitado() exige teclear la clave
    *  exacta antes de poder llamar esto (el botón ya viene deshabilitado

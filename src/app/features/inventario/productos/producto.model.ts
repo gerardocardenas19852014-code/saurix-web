@@ -65,8 +65,7 @@ export interface Producto {
    *  producto.util.ts, que es donde de verdad se usa este factor. */
   factorConversionCompra: number | null;
   /** Foto del producto en base64 (data URL), ya redimensionada/comprimida en
-   *  el navegador antes de guardarse — mismo patrón que Miembro.foto (ver
-   *  miembro-familia.model.ts). Opcional: sin foto se muestra un placeholder
+   *  el navegador antes de guardarse. Opcional: sin foto se muestra un placeholder
    *  en el formulario. */
   foto?: string;
   /** Lo marca la empresa para resaltarlo en la sección "⭐ Destacados" del

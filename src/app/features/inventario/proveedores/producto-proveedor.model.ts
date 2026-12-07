@@ -11,8 +11,7 @@
  * (ver orden-compra.model.ts) — solo puede haber uno preferido por producto
  * a la vez; eso lo aplica la pantalla (ver proveedor-productos.component.ts
  * → marcarPreferido()), no hay constraint de base de datos para ello
- * (mismo criterio que el límite de 2 niveles de CategoriaPresupuesto,
- * documentado en esquema-tablas-saurix.md).
+ * (regla aplicada en Angular).
  */
 export interface ProductoProveedor {
   id: number;

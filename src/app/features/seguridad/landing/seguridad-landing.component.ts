@@ -2,8 +2,7 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { AuthService } from '../../../core/services/auth.service';
 import { RouterLink } from '@angular/router';
 
-/** Mismo criterio de color que Presupuesto/Proyectos/Familia (ver
- *  presupuesto-inicio.component.ts): una de las clases .module-tile-*
+/** Mismo criterio de color que los demás Inicios de módulo: una de las clases .module-tile-*
  *  definidas en styles.scss, una por grupo. */
 type ColorIcono = 'indigo';
 
@@ -22,11 +21,9 @@ interface GrupoModulo {
 
 /**
  * Landing de Seguridad con el mismo esquema visual de tiles agrupados que
- * Presupuesto/Proyectos/Familia (tiles-grid + module-tile-*), en vez de la
+ * Proyectos e Inventario (tiles-grid + module-tile-*), en vez de la
  * lista compacta anterior (.catalog-list), a pedido del usuario. Por ahora
- * solo hay un grupo con una sola pantalla (Usuarios) — mismo caso que el
- * grupo "Miembros" de familia-inicio.component.ts, que también arranca con
- * una sola tile.
+ * solo hay un grupo con una sola pantalla (Usuarios).
  */
 const GRUPOS: GrupoModulo[] = [
   {

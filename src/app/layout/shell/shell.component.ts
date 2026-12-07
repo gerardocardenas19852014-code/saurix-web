@@ -11,12 +11,7 @@ import { MiPerfilComponent } from '../../shared/components/mi-perfil/mi-perfil.c
 import { ToastComponent } from '../../shared/components/toast/toast.component';
 import { ConfiguracionAparienciaService } from '../../shared/services/configuracion-apariencia.service';
 import { Ticket } from '../../features/proyectos/kanban/ticket.model';
-import { MovimientoPresupuesto } from '../../features/presupuesto/movimientos/movimiento.model';
-import { MiembroFamilia } from '../../features/familia/miembro-familia.model';
 import { ProyectoOpcion, TableroColumna } from '../../features/proyectos/tableros/tablero-columna.model';
-import { CuentaPresupuesto } from '../../features/presupuesto/cuenta-presupuesto/cuenta-presupuesto.model';
-import { CategoriaPresupuesto } from '../../features/presupuesto/categoria-presupuesto/categoria-presupuesto.model';
-import { DeudaPresupuesto } from '../../features/presupuesto/deudas/deuda.model';
 import { Usuario, nombreCompletoUsuario } from '../../features/seguridad/usuarios/usuario.model';
 
 /** Un resultado de búsqueda del asistente, clicable: navega directo a esa
@@ -307,7 +302,7 @@ export class ShellComponent implements OnDestroy {
    *  misma lista de destinos que ya usa la paleta de comandos (Ctrl/Cmd+K)
    *  — nada que mantener por separado. Solo se muestra en una pantalla
    *  "anidada" (cualquiera que no sea el Inicio del módulo): en el propio
-   *  Inicio mostrar "Presupuesto Personal › Inicio" no aporta nada, ya que
+   *  Inicio mostrar "Inventario › Inicio" no aporta nada, ya que
    *  ese Inicio ES la raíz. */
   protected readonly migajaActual = computed(() => {
     const url = this.urlActual();
@@ -318,11 +313,11 @@ export class ShellComponent implements OnDestroy {
   });
 
   /** Menús laterales con muchos enlaces (Gestión de Proyectos, Catálogos,
-   *  Presupuesto Personal, Inventario, Ventas) agrupan sus enlaces en
+   *  Inventario, Ventas) agrupan sus enlaces en
    *  secciones colapsables, igual que "Inicio" de Gestión de Proyectos ya
    *  lo hacía (grupos "Procesos", "Configuración" y "Reportes"). La clave
    *  es `modulo:titulo` para que un mismo nombre de grupo en dos módulos
-   *  (p.ej. "Reportes" en Proyectos y en Presupuesto) no comparta estado.
+   *  (p.ej. "Reportes" en Proyectos y en Inventario) no comparta estado.
    *  TODOS los grupos de TODOS los módulos empiezan CERRADOS (pedido
    *  explícito del usuario — antes había una lista fija de excepciones que
    *  arrancaban abiertas, p.ej. "Operación" de Inventario y "Proceso" de
@@ -350,7 +345,7 @@ export class ShellComponent implements OnDestroy {
 
   /** Menú lateral completo, escondido detrás de un botón "☰" en pantallas
    *  angostas (ver .sidebar-menu-toggle en styles.scss): antes, en celular,
-   *  TODOS los enlaces de un módulo (hasta 13 en Presupuesto) quedaban
+   *  TODOS los enlaces de un módulo (más de 10 en algunos módulos) quedaban
    *  siempre visibles y empujaban el contenido real fuera de la pantalla —
    *  había que hacer scroll por todo el menú antes de ver nada. Arranca
    *  cerrado y se cierra solo al navegar (abajo), para no taparle la
@@ -384,10 +379,8 @@ export class ShellComponent implements OnDestroy {
   protected readonly moduloActivo = computed<
     | 'seguridad'
     | 'wikidocs'
-    | 'presupuesto'
     | 'proyectos'
     | 'panel-control'
-    | 'familia'
     | 'inventario'
     | 'ventas'
     | null
@@ -395,10 +388,8 @@ export class ShellComponent implements OnDestroy {
     const url = this.urlActual();
     if (url.startsWith('/seguridad')) return 'seguridad';
     if (url.startsWith('/wikidocs')) return 'wikidocs';
-    if (url.startsWith('/presupuesto')) return 'presupuesto';
     if (url.startsWith('/proyectos')) return 'proyectos';
     if (url.startsWith('/panel-control')) return 'panel-control';
-    if (url.startsWith('/familia')) return 'familia';
     if (url.startsWith('/inventario')) return 'inventario';
     if (url.startsWith('/ventas')) return 'ventas';
     return null;
@@ -542,8 +533,7 @@ export class ShellComponent implements OnDestroy {
 
     // Busca/calcula en paralelo sobre las fuentes con las que hoy puede ayudar
     // el asistente: documentación (WikiDocs), tickets+columnas (Gestión de
-    // Proyectos), movimientos+cuentas+categorías+deudas (Presupuesto Personal)
-    // y directorio (Familia). Sigue sin ser un modelo de lenguaje real: primero
+    // Proyectos) y usuarios. Sigue sin ser un modelo de lenguaje real: primero
     // intenta reconocer una pregunta de cálculo (calcularRespuestaAi) y, si no
     // reconoce ninguna, cae a la búsqueda por palabra clave de siempre.
     // Se pide primero Proyecto para poder filtrar Ticket a solo los proyectos
@@ -561,11 +551,6 @@ export class ShellComponent implements OnDestroy {
             documentos: this.data.list<DocumentoBuscable>('Documento'),
             tickets: this.data.list<Ticket>('Ticket', { proyectoId: idsProyectosReales }),
             columnas: this.data.list<TableroColumna>('TableroColumna'),
-            movimientos: this.data.list<MovimientoPresupuesto>('MovimientoPresupuesto'),
-            cuentas: this.data.list<CuentaPresupuesto>('CuentaPresupuesto'),
-            categorias: this.data.list<CategoriaPresupuesto>('CategoriaPresupuesto'),
-            deudas: this.data.list<DeudaPresupuesto>('DeudaPresupuesto'),
-            miembros: this.data.list<MiembroFamilia>('MiembroFamilia'),
             usuarios: this.data.list<Usuario>('Usuario'),
           });
         }),
@@ -595,14 +580,12 @@ export class ShellComponent implements OnDestroy {
    *  datos reales; null si la pregunta no encaja en ninguno, para que
    *  enviarPreguntaAi() caiga a la búsqueda por palabra clave normal. Todas
    *  requieren una palabra interrogativa ("cuant...") para no dispararse con
-   *  una búsqueda de texto normal que simplemente contenga "gasto"/"deuda". */
+   *  una búsqueda de texto normal que simplemente contenga "ticket". */
   private calcularRespuestaAi(
     pregunta: string,
     fuentes: {
       tickets: Ticket[];
       columnas: TableroColumna[];
-      movimientos: MovimientoPresupuesto[];
-      deudas: DeudaPresupuesto[];
     },
   ): { texto: string; secciones?: AiSeccion[] } | null {
     const normalizar = (valor: string | null | undefined): string =>
@@ -614,29 +597,6 @@ export class ShellComponent implements OnDestroy {
     const esInterrogativa = /\bcuant|\bcual\b|\bque tanto/.test(p);
     if (!esInterrogativa) return null;
 
-    const mesActual = new Date().toISOString().slice(0, 7); // 'YYYY-MM'
-    const movimientosDelMes = fuentes.movimientos.filter(
-      (m) => (m.activo ?? true) && !m.proyectado && m.fecha?.startsWith(mesActual),
-    );
-    const sumaPorTipo = (contiene: string): number =>
-      movimientosDelMes
-        .filter((m) => normalizar(m.tipo).includes(contiene))
-        .reduce((total, m) => total + m.monto, 0);
-    const moneda = (valor: number): string =>
-      valor.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' });
-
-    if (/gast/.test(p)) {
-      const total = sumaPorTipo('gasto');
-      return { texto: `Llevas ${moneda(total)} en gastos este mes (${movimientosDelMes.filter((m) => normalizar(m.tipo).includes('gasto')).length} movimientos).` };
-    }
-    if (/ingres/.test(p)) {
-      const total = sumaPorTipo('ingreso');
-      return { texto: `Llevas ${moneda(total)} en ingresos este mes.` };
-    }
-    if (/saldo|balance/.test(p)) {
-      const balance = sumaPorTipo('ingreso') - sumaPorTipo('gasto');
-      return { texto: `Tu balance de este mes (ingresos − gastos) es ${moneda(balance)}.` };
-    }
     if (/ticket/.test(p) && /abiert|pendient|hay/.test(p)) {
       const ultimaColumnaPorProyecto = new Map<number, number>();
       const porProyecto = new Map<number, TableroColumna[]>();
@@ -654,12 +614,6 @@ export class ShellComponent implements OnDestroy {
       );
       return { texto: `Tienes ${abiertos.length} ticket${abiertos.length === 1 ? '' : 's'} abierto${abiertos.length === 1 ? '' : 's'} (sin contar los que ya llegaron a la última columna del tablero).` };
     }
-    if (/deb|deuda/.test(p)) {
-      const activas = fuentes.deudas.filter((d) => d.activo && d.saldoActual > 0);
-      const total = activas.reduce((suma, d) => suma + d.saldoActual, 0);
-      if (activas.length === 0) return { texto: 'No tienes deudas con saldo pendiente registradas.' };
-      return { texto: `Debes ${moneda(total)} en total, en ${activas.length} deuda${activas.length === 1 ? '' : 's'} pendiente${activas.length === 1 ? '' : 's'}.` };
-    }
 
     return null;
   }
@@ -669,10 +623,6 @@ export class ShellComponent implements OnDestroy {
     fuentes: {
       documentos: DocumentoBuscable[];
       tickets: Ticket[];
-      movimientos: MovimientoPresupuesto[];
-      cuentas: CuentaPresupuesto[];
-      categorias: CategoriaPresupuesto[];
-      miembros: MiembroFamilia[];
       usuarios: Usuario[];
     },
   ): { texto: string; secciones?: AiSeccion[] } {
@@ -734,22 +684,6 @@ export class ShellComponent implements OnDestroy {
           nombreUsuarioPorId(t.reportadoPorUsuarioId),
         ),
     );
-    const movimientosEncontrados = top3(
-      fuentes.movimientos.filter((m) => estaActivo(m.activo)),
-      (m) => puntuar(m.descripcion),
-    );
-    const cuentasEncontradas = top3(
-      fuentes.cuentas.filter((c) => estaActivo(c.activo)),
-      (c) => puntuar(c.nombre),
-    );
-    const categoriasEncontradas = top3(
-      fuentes.categorias.filter((c) => estaActivo(c.activo)),
-      (c) => puntuar(c.nombre),
-    );
-    const miembrosEncontrados = top3(
-      fuentes.miembros.filter((m) => estaActivo(m.activo)),
-      (m) => puntuar(m.nombre, m.apellidoPaterno, m.apellidoMaterno),
-    );
     const usuariosEncontrados = top3(
       fuentes.usuarios.filter((u) => estaActivo(u.activo)),
       (u) => puntuar(u.nombre, u.apellidoPaterno, u.apellidoMaterno, u.nombreUsuario),
@@ -776,38 +710,6 @@ export class ShellComponent implements OnDestroy {
         })),
       });
     }
-    if (movimientosEncontrados.length > 0) {
-      secciones.push({
-        titulo: '💰 Presupuesto — movimientos',
-        enlaces: movimientosEncontrados.map((m) => ({
-          texto: `${m.descripcion} (${m.monto.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })})`,
-          ruta: '/presupuesto/movimientos',
-          queryParams: { movimiento: m.id },
-        })),
-      });
-    }
-    if (cuentasEncontradas.length > 0) {
-      secciones.push({
-        titulo: '💳 Presupuesto — cuentas',
-        enlaces: cuentasEncontradas.map((c) => ({ texto: c.nombre, ruta: '/presupuesto/cuentas-presupuesto' })),
-      });
-    }
-    if (categoriasEncontradas.length > 0) {
-      secciones.push({
-        titulo: '🏷️ Presupuesto — categorías',
-        enlaces: categoriasEncontradas.map((c) => ({ texto: c.nombre, ruta: '/presupuesto/categorias-presupuesto' })),
-      });
-    }
-    if (miembrosEncontrados.length > 0) {
-      secciones.push({
-        titulo: '👪 Familia',
-        enlaces: miembrosEncontrados.map((m) => ({
-          texto: [m.nombre, m.apellidoPaterno, m.apellidoMaterno].filter(Boolean).join(' '),
-          ruta: '/familia/miembros',
-          queryParams: { miembro: m.id },
-        })),
-      });
-    }
     if (usuariosEncontrados.length > 0) {
       secciones.push({
         titulo: '🧑‍💻 Seguridad — usuarios',
@@ -821,7 +723,7 @@ export class ShellComponent implements OnDestroy {
     if (secciones.length === 0) {
       return {
         texto:
-          'No encontré nada relacionado en WikiDocs, Proyectos, Presupuesto (movimientos/cuentas/categorías), Familia ni Usuarios. Prueba con otras palabras.',
+          'No encontré nada relacionado en WikiDocs, Proyectos ni Usuarios. Prueba con otras palabras.',
       };
     }
     return { texto: 'Encontré esto:', secciones };

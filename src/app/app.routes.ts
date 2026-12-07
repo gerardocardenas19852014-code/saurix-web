@@ -48,22 +48,9 @@ export const routes: Routes = [
       },
 
       {
-        path: 'presupuesto',
-        canActivate: [moduloGuard('presupuesto')],
-        loadChildren: () =>
-          import('./features/presupuesto/presupuesto.routes').then((m) => m.PRESUPUESTO_ROUTES),
-      },
-
-      {
         path: 'proyectos',
         canActivate: [moduloGuard('proyectos')],
         loadChildren: () => import('./features/proyectos/proyectos.routes').then((m) => m.PROYECTOS_ROUTES),
-      },
-
-      {
-        path: 'familia',
-        canActivate: [moduloGuard('familia')],
-        loadChildren: () => import('./features/familia/familia.routes').then((m) => m.FAMILIA_ROUTES),
       },
 
       {

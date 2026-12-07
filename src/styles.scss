@@ -196,11 +196,10 @@ h1, h2 { font-family: 'Montserrat', sans-serif; font-weight: 700; color: var(--h
   /* align-items: flex-start del bloque base (fila: sidebar + main-area) se
      queda sin cambiar aquí, y en columna provoca que .main-area deje de
      estirarse al ancho completo (vuelve "shrink-to-fit"): cualquier
-     contenido con un ancho mínimo propio (ej. .wallet-report-cards,
+     contenido con un ancho mínimo propio (p. ej. una rejilla con
      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr))) podía
      entonces ensanchar .main-area más allá del viewport y desbordar la
-     página (detectado en Presupuesto → Reportes, con 2 tarjetas de
-     180px mínimo cada una). align-items: stretch fuerza a .main-area (y
+     página (p. ej. 2 tarjetas de 180px mínimo cada una). align-items: stretch fuerza a .main-area (y
      .sidebar) a ocupar siempre el 100% del ancho disponible, como ya se
      ve visualmente en todos lados. */
   .app-shell { flex-direction: column; align-items: stretch; }
@@ -782,7 +781,7 @@ html[data-theme='dark'] .edit-form input[type=date], html[data-theme='ocean'] .e
 
 /* Complemento de .full-span (grid-column: 1 / -1): para un campo que debe
    ocupar la mitad de una fila de 4 (o 2 de una de 3), en vez de la fila
-   completa — p.ej. Nombre/Tipo en Cuentas de presupuesto, uno junto al otro
+   completa — p.ej. Nombre/Tipo, uno junto al otro
    pero mas anchos que los campos numericos de abajo. */
 .half-span { grid-column: span 2; }
 
@@ -922,277 +921,17 @@ html[data-theme='dark'] .edit-form input[type=date], html[data-theme='ocean'] .e
 .report-bar-value { font-family: 'Montserrat', sans-serif; font-size: 12.5px; color: var(--ink-soft); text-align: right; }
 @media (max-width: 600px) { .report-bar-row { grid-template-columns: 100px 1fr 50px; gap: 8px; } }
 
-/* ---------------- Presupuesto Personal ---------------- */
-.wallet-accounts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; }
-.wallet-account-card { background: var(--paper-raised); border: 1px solid var(--line); border-top: 4px solid var(--accent); border-radius: 12px; padding: 18px; cursor: pointer; transition: transform .12s ease; }
-.wallet-account-card:hover { transform: translateY(-2px); }
-.wallet-account-icon { font-size: 22px; }
-.wallet-account-name { font-size: 13.5px; color: var(--ink-soft); margin: 8px 0 4px; }
-.wallet-account-balance { font-family: 'Montserrat', sans-serif; font-size: 22px; font-weight: 700; color: var(--text-strong); }
-// Lista compacta de movimientos (Movimientos, Dashboard, y donde se
-// reutilice): antes cada renglón era una "tarjeta" alta y separada — con
-// pocos movimientos se veía bien, pero al crecer la lista se sentía muy
-// pesada para hojear. Ahora es un solo contenedor con renglones delgados
-// separados por una línea, como una lista de verdad.
-.wallet-tx-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  overflow: hidden;
-  background: var(--paper-raised);
-}
-.wallet-tx-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 14px;
-  cursor: pointer;
-  border-bottom: 1px solid var(--line);
-  transition: background .12s ease;
-}
-.wallet-tx-item:last-child { border-bottom: none; }
-.wallet-tx-item:hover { background: var(--paper); }
-.wallet-tx-cat-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-// align-items: flex-start evita que <strong>/.tag/.hint se estiren al ancho
-// completo dentro del flex column (antes hacía que el badge "proyectado" se
-// viera como una barra gigante en vez de una etiqueta chica).
-.wallet-tx-body { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; max-width: 100%; }
-// Nombre + badges (transferencia/proyectado) en un mismo renglón, para que
-// el ítem quede en 2 líneas (título+badges, y meta) en vez de 3-4.
-.wallet-tx-titulo { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; max-width: 100%; }
-.wallet-tx-titulo strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 340px; }
-.wallet-tx-amount { font-family: 'Montserrat', sans-serif; font-weight: 700; font-size: 14px; white-space: nowrap; }
-.wallet-tx-amount-in { color: var(--client); }
-.wallet-tx-amount-out { color: var(--danger); }
-// Tabla tipo grid para Movimientos (a diferencia de wallet-tx-list, que
-// sigue usándose en el widget compacto del Dashboard): filas más densas,
-// columnas alineadas, encabezado fijo por grupo — igual que una tabla de
-// reportes clásica, para hojear muchos movimientos a la vez.
-.wallet-tx-grid-wrap {
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  overflow: hidden;
-  background: var(--paper-raised);
-}
-.wallet-tx-grid {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-.wallet-tx-grid thead th {
-  text-align: left;
-  font-family: 'Montserrat', sans-serif;
-  font-size: 10.5px;
-  text-transform: uppercase;
-  letter-spacing: .06em;
-  color: var(--ink-soft);
-  background: var(--paper);
-  border-bottom: 1px solid var(--line);
-  padding: 8px 12px;
-  white-space: nowrap;
-}
-.wallet-tx-grid tbody tr {
-  border-bottom: 1px solid var(--line);
-  cursor: pointer;
-  transition: background .12s ease;
-}
-.wallet-tx-grid tbody tr:last-child { border-bottom: none; }
-.wallet-tx-grid tbody tr:hover { background: var(--paper); }
-.wallet-tx-grid td {
-  padding: 8px 12px;
-  color: var(--text-strong);
-  vertical-align: middle;
-}
-.wallet-tx-grid .wallet-tx-cat-dot { margin-right: 6px; }
-.wallet-tx-grid-fecha { white-space: nowrap; width: 1%; }
-.wallet-tx-grid-cuenta { white-space: nowrap; color: var(--ink-soft); }
-.wallet-tx-grid-tipo { white-space: nowrap; }
-.wallet-tx-grid-monto {
-  font-family: 'Montserrat', sans-serif;
-  font-weight: 700;
-  text-align: right;
-  white-space: nowrap;
-  width: 1%;
-}
-.wallet-tx-grid-acciones {
-  white-space: nowrap;
-  width: 1%;
-  text-align: right;
-}
-.wallet-tx-grid-acciones .btn-primary.small,
-.wallet-tx-grid-acciones .btn-danger.small {
-  margin-left: 6px;
-}
-.wallet-tx-grid .tag.wallet-tx-amount-in { color: var(--client); border-color: var(--client); }
-.wallet-tx-grid .tag.wallet-tx-amount-out { color: var(--danger); border-color: var(--danger); }
-.wallet-tx-grid-tag-ok { color: var(--client); border-color: var(--client); }
-.wallet-monthly-legend { display: flex; gap: 18px; margin: 0 0 10px; }
-.wallet-monthly-legend-item { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-soft); }
-.wallet-monthly-legend-swatch { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
-.wallet-monthly-legend-swatch-in { background: var(--client); }
-.wallet-monthly-legend-swatch-out { background: var(--danger); }
-
-.wallet-monthly-chart { display: flex; align-items: flex-end; gap: 14px; height: 170px; padding: 10px 4px 0; border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: visible; }
-.wallet-monthly-col { flex: 1; min-width: 50px; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; gap: 8px; }
-.wallet-monthly-bars { display: flex; gap: 6px; align-items: flex-end; height: 100%; }
-.wallet-monthly-bar-wrap { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
-.wallet-monthly-bar-valor {
-  font-size: 10.5px;
-  line-height: 1;
-  color: var(--text-strong);
-  font-family: 'Montserrat', sans-serif;
-  margin-bottom: 3px;
-  white-space: nowrap;
-}
-.wallet-monthly-bar { width: 16px; border-radius: 4px 4px 0 0; min-height: 2px; }
-.wallet-monthly-bar-in { background: var(--client); }
-.wallet-monthly-bar-out { background: var(--danger); }
-.wallet-monthly-label { font-size: 11.5px; color: var(--ink-soft); font-family: 'Montserrat', sans-serif; text-transform: capitalize; }
-.wallet-calendar-day { display: flex; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
-.wallet-calendar-date { flex: 0 0 110px; display: flex; flex-direction: column; gap: 4px; text-transform: capitalize; font-size: 13px; }
-.wallet-calendar-events { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.wallet-calendar-event { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
-
-// Vista de cuadrícula mensual del Calendario de pagos (alternativa a la
-// Lista de agenda de arriba) — misma fuente de eventos, distinta forma de
-// mostrarlos: un mes completo tipo calendario de pared.
-.wallet-calgrid-nav { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
-.wallet-calgrid-head { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-bottom: 6px; }
-.wallet-calgrid-head span { text-align: center; font-size: 11.5px; color: var(--ink-soft); text-transform: uppercase; }
-.wallet-calgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
-.wallet-calgrid-cell {
-  min-height: 84px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  overflow: hidden;
-}
-.wallet-calgrid-cell-vacia { border-color: transparent; }
-.wallet-calgrid-cell-hoy { border-color: var(--client); background: var(--client-soft); }
-.wallet-calgrid-num { font-size: 12px; font-family: 'Montserrat', sans-serif; color: var(--ink-soft); }
-.wallet-calgrid-evento {
-  font-size: 10.5px;
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.wallet-calgrid-evento-in { border-color: var(--client); }
-.wallet-calgrid-evento-out { border-color: var(--danger); }
-/* Calendario familiar: los eventos son <button> (clicables, llevan a la
-   ficha o editan), no <span> como en Calendario de pagos — reset acotado al
-   elemento button para no afectar ese otro calendario. */
-button.wallet-calgrid-evento { display: block; width: 100%; text-align: left; color: inherit; font-family: inherit; cursor: pointer; }
-.wallet-calgrid-agregar { align-self: flex-start; width: 20px; height: 20px; border-radius: 5px; border: 1px dashed var(--line); background: transparent; color: var(--ink-soft); font-size: 13px; line-height: 1; cursor: pointer; padding: 0; }
-.wallet-limit-card { background: var(--paper-raised); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin-bottom: 14px; }
-.wallet-limit-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
-.wallet-limit-amounts { font-family: 'Montserrat', sans-serif; font-weight: 700; }
-.wallet-limit-track { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; height: 12px; overflow: hidden; }
-.wallet-limit-fill { height: 100%; border-radius: 8px 0 0 8px; transition: width .2s ease; }
-.wallet-limit-fill-ok { background: var(--client); }
-.wallet-limit-fill-warn { background: var(--amber); }
-.wallet-limit-fill-over { background: var(--danger); }
-.wallet-limit-fill-goal { background: var(--accent); }
-.wallet-compare { display: block; font-size: 11.5px; font-weight: 600; margin-top: 4px; }
-.wallet-compare-good { color: var(--client); }
-.wallet-compare-bad { color: var(--danger); }
-.wallet-compare-neutral { color: var(--ink-soft); }
-.wallet-limit-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
-
-/* Reportes de Presupuesto */
-.wallet-report-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 24px; }
-.wallet-report-card { background: var(--paper-raised); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
-.wallet-report-card-label { font-size: 12.5px; color: var(--ink-soft); margin-bottom: 6px; }
-.wallet-report-card-value { font-family: 'Montserrat', sans-serif; font-size: 21px; font-weight: 700; }
-.wallet-donut-wrap { display: flex; flex-wrap: wrap; gap: 28px; align-items: center; }
-.wallet-donut { width: 168px; height: 168px; border-radius: 50%; flex-shrink: 0; position: relative; }
-.wallet-donut::after { content: ''; position: absolute; inset: 24px; border-radius: 50%; background: var(--paper-raised); }
-.wallet-donut-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; min-width: 200px; flex: 1; }
-.wallet-donut-legend-item { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
-.wallet-donut-legend-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
-.wallet-donut-legend-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wallet-donut-legend-amount { font-family: 'Montserrat', sans-serif; font-weight: 600; white-space: nowrap; }
+/* Barras horizontales por categoría (Valor de stock, Reporte de horas,
+   Resumen ejecutivo). El prefijo wallet- es histórico. */
 .wallet-cat-bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .wallet-cat-bar-name { flex: 0 0 140px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wallet-cat-bar-track { flex: 1; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; height: 14px; overflow: hidden; }
 .wallet-cat-bar-fill { height: 100%; border-radius: 8px 0 0 8px; }
 .wallet-cat-bar-amount { flex: 0 0 auto; font-family: 'Montserrat', sans-serif; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
-.wallet-networth-chart { width: 100%; height: 220px; }
-.wallet-networth-labels { display: flex; justify-content: space-between; margin-top: 6px; }
-.wallet-networth-label-col { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.wallet-networth-label-valor { font-size: 10.5px; color: var(--text-strong); font-family: 'Montserrat', sans-serif; white-space: nowrap; }
-.wallet-networth-label-mes { font-size: 11px; color: var(--ink-soft); font-family: 'Montserrat', sans-serif; text-transform: capitalize; }
-/* Patrimonio neto histórico (Reportes) siempre dibuja 12 columnas de mes,
-   cada una con su valor (ej. "-$51.2k", sin poder partirse por el
-   white-space: nowrap de arriba) y el mes abreviado debajo. 12 columnas
-   de ~38-44px no entran en el ancho disponible en móvil (~343px), lo que
-   desbordaba la página horizontalmente (detectado en Reportes a 375px:
-   document.body.scrollWidth llegaba a 482 incluso con el resto del
-   layout ya arreglado). En vez de permitir scroll horizontal se ocultan
-   los meses intermedios en pantallas angostas, dejando 1 de cada 2 y
-   forzando que el último (el mes más reciente) siempre se vea. */
-@media (max-width: 480px) {
-  .wallet-networth-label-col:nth-child(even) { display: none; }
-  .wallet-networth-label-col:last-child { display: flex; }
-}
-/* Aviso de gasto inusual (Dashboard de Presupuesto) — mes actual vs. promedio de los últimos 3 meses por categoría. */
-.wallet-alert-block { background: var(--amber-soft); border: 1px solid var(--amber); border-radius: 12px; padding: 14px 18px; margin-bottom: 24px; }
-.wallet-alert-block strong { color: var(--amber); }
-.wallet-alert-block ul { margin: 8px 0 0; padding-left: 20px; }
-.wallet-alert-block li { font-size: 13.5px; margin-bottom: 4px; }
-
 .anexo-item { display: flex; align-items: flex-start; gap: 10px; background: var(--paper-raised); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
 .anexo-item-icon { font-size: 20px; }
 .anexo-item-body { flex: 1; }
 .form-actions { display: flex; gap: 12px; }
-.familia-salud-subtitulo { font-size: 16px; font-weight: 700; margin: 0 0 10px; }
-.familia-vacunas-sugeridas { margin: 0 0 14px; }
-.familia-vacuna-sugerida-chip {
-  display: inline-block; margin: 0 6px 6px 0; padding: 5px 12px; border-radius: 999px;
-  border: 1px dashed var(--line); background: transparent; color: var(--ink-soft);
-  font-size: 13px; cursor: pointer;
-}
-.familia-vacuna-sugerida-chip:hover { border-style: solid; color: var(--accent); border-color: var(--accent); }
-.familia-crecimiento-graficas { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
-.familia-grafica-box { flex: 1 1 260px; min-width: 220px; border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: var(--paper-raised); }
-.familia-grafica-titulo { font-size: 13px; font-weight: 600; margin-bottom: 6px; color: var(--ink-soft); }
-.familia-grafica-svg { width: 100%; height: auto; display: block; }
-.familia-grafica-rango { font-size: 12px; color: var(--ink-soft); margin-top: 4px; text-align: right; }
-.familia-resumen-titulo-vencido { color: var(--danger); }
-.familia-resumen-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  text-align: left;
-  background: var(--paper-raised);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 10px 14px;
-  margin-bottom: 8px;
-  cursor: pointer;
-  color: inherit;
-  font-family: inherit;
-}
-.familia-resumen-item:disabled { cursor: default; }
-.familia-resumen-icono { font-size: 20px; }
-.familia-resumen-texto { display: flex; flex-direction: column; gap: 2px; flex: 1; }
-.familia-resumen-fecha { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-family: 'Montserrat', sans-serif; font-size: 12.5px; white-space: nowrap; }
-.familia-resumen-polizas-box { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 0 0 20px; background: var(--paper-raised); }
-.familia-resumen-polizas-titulo { font-weight: 700; margin-bottom: 8px; }
-.familia-resumen-polizas-stats { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13.5px; color: var(--ink-soft); margin-bottom: 8px; }
-.familia-resumen-polizas-tipos { display: flex; gap: 8px; flex-wrap: wrap; }
-.familia-resumen-polizas-chip { font-size: 12.5px; padding: 3px 10px; border-radius: 999px; background: var(--client-soft); color: var(--client); }
 .form-error { background: var(--danger-soft); color: var(--danger); padding: 10px 14px; border-radius: 8px; font-size: 14px; }
 
 .btn-primary, .btn-secondary, .btn-danger { font-family: 'Montserrat', sans-serif; font-weight: 600; font-size: 13px; border-radius: 20px; padding: 9px 18px; border: 2px solid transparent; cursor: pointer; text-align: center; display: inline-block; transition: background .15s ease, color .15s ease, transform .1s ease; }
@@ -1236,7 +975,7 @@ button:disabled.btn-primary, button:disabled.btn-secondary, button:disabled.btn-
 .grid-filter input:not([type='checkbox']):focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 /* Cuando .grid-filter tiene un hermano antes (el boton "+ Nuevo", o un
    .toolbar-group de iconos) dentro del mismo .grid-toolbar, lo agrupamos
-   pegado a la izquierda junto a ese boton (estilo Familia/Parentesco) en
+   pegado a la izquierda junto a ese boton en
    vez de empujarlo todo a la derecha con el margin-left:auto de la regla
    base. Cuando .grid-filter es el UNICO hijo de .grid-toolbar (pantallas
    operativas como Documentos, donde el boton vive aparte en page-header),

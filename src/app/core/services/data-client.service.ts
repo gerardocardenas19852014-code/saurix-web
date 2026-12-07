@@ -4,7 +4,7 @@ import { Observable, map } from 'rxjs';
  * Contrato único para acceder a los datos de cualquier entidad del sistema,
  * usando siempre la misma convención lógica que los servicios REST de
  * PlataformaSaurix: una "entidad" (coincide con el nombre del Controller
- * en el backend, p.ej. 'Usuario', 'Proyecto', 'MovimientoPresupuesto') y
+ * en el backend, p.ej. 'Usuario', 'Proyecto', 'Producto') y
  * una acción {GetList, GetById, Alta, Modificacion, Baja}.
  *
  * HOY la implementación activa (ver app.config.ts) es `SupabaseDataClientService`.
