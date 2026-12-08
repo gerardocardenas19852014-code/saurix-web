@@ -130,12 +130,23 @@ export interface EfectosDevolucion {
   puntosRevertidos: number;
   puntosRestituidos: number;
   saldoPuntosResultante: number;
+  /** Mandato 91.2.4 (D-39): reparto proporcional entre los métodos de pago originales de la venta. */
+  distribucion?: DistribucionDevolucion[];
+}
+
+/** Una fila por método de pago original: cuánto le toca, cuánto reduce la cuenta (solo Crédito) y cuánto se reembolsa y cómo. */
+export interface DistribucionDevolucion {
+  metodoPago: MetodoPago;
+  importe: number;
+  aplicadoCuentaPorCobrar: number;
+  reembolso: number;
+  metodoReembolso: MetodoPago | null;
 }
 
 /** Mensajes claros para los rechazos del servidor que el usuario puede encontrar. */
 function mensajeDevolucion(mensaje: string): string {
-  if (mensaje.includes('DECISION_PENDIENTE_D39')) {
-    return 'Esta venta combina crédito con otros métodos de pago. Su devolución está pendiente de una regla de negocio (D-39); registra la devolución cuando se apruebe.';
+  if (mensaje.includes('METODO_SIN_DEVOLUCION_DEFINIDA')) {
+    return 'Esta venta tiene un método de pago sin regla de devolución definida; no se registró nada.';
   }
   if (mensaje.includes('CLAVE_REUTILIZADA')) return 'Esta devolución ya se registró con otros datos. Cierra y vuelve a abrir el detalle.';
   return mensaje;

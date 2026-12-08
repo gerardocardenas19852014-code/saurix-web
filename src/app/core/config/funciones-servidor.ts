@@ -53,7 +53,7 @@ export const FUNCIONES_SERVIDOR = {
   /** Mandato 91.2.2 · BLOQUE H · proyectos.fn_asistente_tickets / wikidocs.fn_asistente_documentos —
    *  búsqueda del Asistente con índice trigram (buscador DEFINER + re-lectura bajo RLS). Con false usa
    *  listarPagina acotado (mismo resultado, sin índice: más lento en empresas grandes). */
-  asistenteBusquedaServidor: false,
+  asistenteBusquedaServidor: true,
   /** Mandato 91.2.3 · K1 (D-37) · ventas.fn_venta_registrar / fn_pedido_tienda_cargar_a_venta con
    *  p_clave_operacion — la clave UUID se genera ANTES del primer intento y se conserva en los
    *  reintentos (una sola venta aunque se pierda la respuesta). Con la bandera también la conversión de

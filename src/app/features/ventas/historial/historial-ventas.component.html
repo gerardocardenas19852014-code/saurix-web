@@ -210,6 +210,15 @@
               <li>Se descuenta de la cuenta por cobrar: {{ formatMoneda(ef.aplicadoCuentaPorCobrar) }} (saldo resultante {{ formatMoneda(ef.saldoCuentaResultante ?? 0) }})</li>
             }
             <li>Reembolso en dinero: <strong>{{ formatMoneda(ef.reembolsoMonetario) }}</strong>@if (ef.reembolsoMonetario > 0) { ({{ ef.metodoReembolso }}) }</li>
+            @if ((ef.distribucion?.length ?? 0) > 1) {
+              <li>Distribución por método de pago original:
+                <ul style="margin:2px 0 0 16px; padding:0;">
+                  @for (d of ef.distribucion; track d.metodoPago) {
+                    <li>{{ d.metodoPago }} {{ formatMoneda(d.importe) }}@if (d.aplicadoCuentaPorCobrar > 0) { → cuenta {{ formatMoneda(d.aplicadoCuentaPorCobrar) }}}@if (d.reembolso > 0) { → reembolso {{ formatMoneda(d.reembolso) }} ({{ d.metodoReembolso }})}</li>
+                  }
+                </ul>
+              </li>
+            }
             @if (ef.puntosRevertidos > 0) { <li>Puntos ganados que se retiran: {{ ef.puntosRevertidos }}</li> }
             @if (ef.puntosRestituidos > 0) { <li>Puntos canjeados que se devuelven al cliente: {{ ef.puntosRestituidos }}</li> }
             @if (ef.puntosRevertidos > 0 || ef.puntosRestituidos > 0) { <li>Saldo de puntos resultante: {{ ef.saldoPuntosResultante }}</li> }
