@@ -3,6 +3,7 @@ import { firstValueFrom } from 'rxjs';
 import { DataClientService } from '../../../core/services/data-client.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { MetodoPago, Venta } from './venta.model';
+import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 
 /** Folio autogenerado 'VTA-0001' — mismo patrón exacto que
  *  folioSugeridoOrdenCompra() en orden-compra.service.ts: siguiente
@@ -33,6 +34,36 @@ export function folioSugeridoDespuesDe(folio: string): string {
  *  propósito (ver venta.model.ts), esto es solo para no escribir siempre
  *  lo mismo a mano; el cajero puede teclear cualquier otro valor. */
 export const CANALES_SUGERIDOS: string[] = ['Mostrador', 'Tienda en línea', 'WhatsApp', 'Teléfono', 'Facebook/Instagram'];
+
+/** Mandato 91.2.3 (D-37) — la solicitud llegó (o pudo llegar) al servidor pero no hubo respuesta
+ *  (red caída, tiempo agotado): NO se sabe si la venta quedó registrada. Reintentar con la MISMA
+ *  clave de operación es seguro (el servidor devuelve la misma venta y nunca crea otra). */
+export class ResultadoInciertoError extends Error {
+  constructor() {
+    super('No se pudo confirmar si la venta quedó registrada (se perdió la respuesta del servidor). ' +
+      'Vuelve a presionar "Cobrar" SIN cambiar el carrito: si ya se había registrado, se recupera la misma venta y no se duplica.');
+    this.name = 'ResultadoInciertoError';
+  }
+}
+
+/** Traduce el error de la RPC de venta (con clave de operación) a un mensaje claro. Un error SIN código
+ *  de PostgreSQL/PostgREST significa que no hubo respuesta → resultado incierto. */
+export function errorRegistroVenta(error: { message?: string; code?: string } | null): Error {
+  const mensaje = error?.message ?? '';
+  if (!error?.code && /fetch|network|timeout|tiempo|abort/i.test(mensaje)) return new ResultadoInciertoError();
+  if (mensaje.includes('CLAVE_REUTILIZADA')) {
+    return new Error('Esta operación ya se registró con otros datos. Revisa el Historial de ventas antes de volver a cobrar.');
+  }
+  if (mensaje.includes('VERSION_DESACTUALIZADA')) {
+    return new Error('Saurix se actualizó. Recarga la página para continuar cobrando (tu carrito no se registró).');
+  }
+  return new Error(mensaje || 'No se pudo registrar la venta.');
+}
+
+/** Clave de operación nueva (UUID v4) — se genera ANTES del primer intento y se conserva en los reintentos. */
+export function nuevaClaveOperacion(): string {
+  return crypto.randomUUID();
+}
 
 export interface LineaVentaEntrada {
   /** null = renglón de "Venta simple" (texto libre, sin producto del catálogo). */
@@ -87,7 +118,13 @@ export class VentaService {
      *  revalidan del lado del servidor dentro de fn_venta_registrar —
      *  nunca se confía en un descuento ya calculado por la UI. */
     puntosACanjear?: number;
+    /** Mandato 91.2.3 (D-37): clave UUID del intento de cobro (misma en los reintentos). Solo se envía
+     *  con FUNCIONES_SERVIDOR.ventaIdempotente = true (requiere K1 en el servidor). */
+    claveOperacion?: string | null;
+    /** Mandato 91.2.3: conversión atómica de cotización (marca Convertida en la MISMA transacción). */
+    cotizacionId?: number | null;
   }): Promise<Venta> {
+    const conClave = FUNCIONES_SERVIDOR.ventaIdempotente && !!params.claveOperacion;
     const { data: ventaId, error } = await this.sb.schema('ventas').rpc('fn_venta_registrar', {
       p_turno_caja_id: params.turnoCajaId,
       p_cliente_id: params.clienteId,
@@ -109,8 +146,11 @@ export class VentaService {
         cambio: p.cambio,
       })),
       p_puntos_a_canjear: params.puntosACanjear ?? 0,
+      // Argumentos nuevos SOLO con la bandera: con false la llamada es idéntica a la de 124290a.
+      ...(conClave ? { p_clave_operacion: params.claveOperacion } : {}),
+      ...(conClave && params.cotizacionId ? { p_cotizacion_id: params.cotizacionId } : {}),
     });
-    if (error) throw new Error(error.message);
+    if (error) throw conClave ? errorRegistroVenta(error) : new Error(error.message);
 
     const venta = await firstValueFrom(this.data.getById<Venta>('Venta', ventaId as number));
     if (!venta) throw new Error('La venta se registró pero no se pudo recuperar.');
@@ -156,8 +196,11 @@ export class VentaService {
       lineas: LineaVentaEntrada[];
       pagos: PagoEntrada[];
       puntosACanjear?: number;
+      /** Mandato 91.2.3 (D-37): misma clave en los reintentos; solo con ventaIdempotente = true. */
+      claveOperacion?: string | null;
     },
   ): Promise<{ venta: Venta; creadaEnEstaSolicitud: boolean }> {
+    const conClave = FUNCIONES_SERVIDOR.ventaIdempotente && !!params.claveOperacion;
     const { data, error } = await this.sb.schema('ventas').rpc('fn_pedido_tienda_cargar_a_venta', {
       p_pedido_id: pedidoTiendaId,
       p_turno_caja_id: params.turnoCajaId,
@@ -180,8 +223,9 @@ export class VentaService {
         cambio: p.cambio,
       })),
       p_puntos_a_canjear: params.puntosACanjear ?? 0,
+      ...(conClave ? { p_clave_operacion: params.claveOperacion } : {}),
     });
-    if (error) throw new Error(error.message);
+    if (error) throw conClave ? errorRegistroVenta(error) : new Error(error.message);
 
     const resultado = data as { ventaId: number; creadaEnEstaSolicitud: boolean };
     const venta = await firstValueFrom(this.data.getById<Venta>('Venta', resultado.ventaId));

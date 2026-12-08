@@ -1,6 +1,17 @@
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, ViewChild, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { AuthService } from '../../../core/services/auth.service';
+import { LicenciaModulosService } from '../../../core/services/licencia-modulos.service';
 import { DESTINOS, DestinoPaleta } from '../../utils/navegacion-destinos.util';
+
+/** Mandato 91.2.2 · H.3 — módulo vendible al que pertenece una ruta (mismo criterio que
+ *  moduloGuard en app.routes.ts). Rutas fuera de estos prefijos no se gatean por licencia. */
+const MODULO_POR_PREFIJO: ReadonlyArray<[string, string]> = [
+  ['/wikidocs', 'wikidocs'],
+  ['/proyectos', 'proyectos'],
+  ['/inventario', 'inventario'],
+  ['/ventas', 'ventas'],
+];
 
 /** Paleta de comandos (Ctrl/Cmd+K) para saltar de una pantalla a otra sin
  *  pasar por la barra lateral — a pedido del usuario, alcance acotado a
@@ -20,6 +31,8 @@ import { DESTINOS, DestinoPaleta } from '../../utils/navegacion-destinos.util';
 })
 export class ComandoPaletaComponent {
   private readonly router = inject(Router);
+  private readonly licencias = inject(LicenciaModulosService);
+  private readonly auth = inject(AuthService);
 
   @ViewChild('inputBuscador') private inputBuscadorRef?: ElementRef<HTMLInputElement>;
 
@@ -29,11 +42,21 @@ export class ComandoPaletaComponent {
 
   protected readonly resultados = computed<DestinoPaleta[]>(() => {
     const termino = this.normalizar(this.consulta());
+    // Mandato 91.2.2 · H.3: solo destinos autorizados (licencia de la empresa y, para Empresas,
+    // superadministrador — mismo criterio que el menú lateral). Los guards siguen siendo la
+    // segunda barrera; el servidor (RLS) la tercera.
+    const autorizados = DESTINOS.filter((d) => this.autorizado(d));
     const lista = !termino
-      ? DESTINOS
-      : DESTINOS.filter((d) => this.normalizar(`${d.grupo} ${d.label}`).includes(termino));
+      ? autorizados
+      : autorizados.filter((d) => this.normalizar(`${d.grupo} ${d.label}`).includes(termino));
     return lista.slice(0, 30);
   });
+
+  private autorizado(d: DestinoPaleta): boolean {
+    if (d.ruta.startsWith('/seguridad/empresas') && !this.auth.usuarioActual()?.esSuperadmin) return false;
+    const modulo = MODULO_POR_PREFIJO.find(([prefijo]) => d.ruta === prefijo || d.ruta.startsWith(prefijo + '/'));
+    return !modulo || this.licencias.habilitado(modulo[1]);
+  }
 
   private normalizar(texto: string): string {
     return texto

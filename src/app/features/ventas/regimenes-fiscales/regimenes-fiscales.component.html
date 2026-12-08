@@ -2,6 +2,10 @@
 
 <div class="grid-toolbar">
   <button type="button" class="toolbar-btn" title="Nuevo régimen (Alt+N)" (click)="nuevo()">+ Nuevo</button>
+  @if (puedeCargarRecomendados()) {
+    <button type="button" class="toolbar-btn" title="Cargar el catálogo de regímenes del SAT (no modifica los existentes)"
+      [disabled]="cargandoRecomendados()" (click)="cargarRecomendados()">⤓ Cargar recomendados</button>
+  }
   <button type="button" class="btn-primary small" title="Buscar (Alt+B)" (click)="buscar()">🔍 Buscar</button>
   <button type="button" class="btn-secondary small" title="Limpiar filtros (Alt+L)" (click)="limpiarFiltros()">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px; margin-right:4px;">

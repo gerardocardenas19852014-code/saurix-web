@@ -1,6 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { DataClientService } from '../../../core/services/data-client.service';
+import { SupabaseService } from '../../../core/services/supabase.service';
 import { MovimientoInventarioService } from '../../inventario/movimientos-bodega/movimiento-inventario.service';
 import { MetodoPago, VentaItem, VentaPago } from '../venta/venta.model';
 import { redondear } from '../ventas.util';
@@ -111,10 +113,39 @@ interface EscriturasRealizadas {
  * cierra de verdad con el RPC atómico propuesto, que validaría y
  * escribiría todo dentro de una sola transacción de Postgres.
  */
+/** Mandato 91.2.3 (D-35/D-36) — efectos de una devolución calculados y validados EN EL SERVIDOR
+ *  (ventas.fn_devolucion_registrar con p_solo_calcular = true: no escribe ni bloquea nada). */
+export interface EfectosDevolucion {
+  importeLineas: number;
+  /** Parte del descuento por puntos que NO se devuelve en dinero (los puntos se restituyen). */
+  descuentoPuntosAplicado: number;
+  /** Valor monetario de la devolución = importe de las líneas − descuento por puntos. */
+  totalReembolsado: number;
+  /** Parte que reduce el saldo de la cuenta por cobrar (venta a crédito). */
+  aplicadoCuentaPorCobrar: number;
+  /** Dinero que se entrega al cliente con el método elegido. */
+  reembolsoMonetario: number;
+  metodoReembolso: MetodoPago | null;
+  saldoCuentaResultante: number | null;
+  puntosRevertidos: number;
+  puntosRestituidos: number;
+  saldoPuntosResultante: number;
+}
+
+/** Mensajes claros para los rechazos del servidor que el usuario puede encontrar. */
+function mensajeDevolucion(mensaje: string): string {
+  if (mensaje.includes('DECISION_PENDIENTE_D39')) {
+    return 'Esta venta combina crédito con otros métodos de pago. Su devolución está pendiente de una regla de negocio (D-39); registra la devolución cuando se apruebe.';
+  }
+  if (mensaje.includes('CLAVE_REUTILIZADA')) return 'Esta devolución ya se registró con otros datos. Cierra y vuelve a abrir el detalle.';
+  return mensaje;
+}
+
 @Injectable({ providedIn: 'root' })
 export class DevolucionService {
   private readonly data = inject(DataClientService);
   private readonly movimientoService = inject(MovimientoInventarioService);
+  private readonly sb = inject(SupabaseService).cliente;
 
   async registrar(params: {
     ventaId: number;
@@ -122,6 +153,9 @@ export class DevolucionService {
     motivo: string | null;
     lineas: LineaDevolucionEntrada[];
     metodoReembolso: MetodoPago;
+    /** Mandato 91.2.2: clave generada UNA vez al abrir el formulario (doble clic / reintento de
+     *  red devuelven la misma devolución). Solo la usa la ruta RPC. */
+    claveOperacion?: string;
   }): Promise<Devolucion> {
     if (params.lineas.length === 0) {
       throw new Error('La devolución no tiene ninguna línea con cantidad a devolver.');
@@ -133,6 +167,10 @@ export class DevolucionService {
       throw new Error(
         `El importe calculado para "${lineaInvalida.descripcion}" es $0.00 — no se puede registrar una devolución en ceros.`,
       );
+    }
+
+    if (FUNCIONES_SERVIDOR.devolucionAtomica) {
+      return this.registrarEnServidor(params);
     }
 
     const devoluciones = await firstValueFrom(this.data.list<Devolucion>('Devolucion'));
@@ -216,6 +254,43 @@ export class DevolucionService {
    *  solo se registra en consola — el error original ya se relanza hacia
    *  el usuario desde registrar(), y una segunda excepción aquí solo
    *  ocultaría esa primera. */
+  /** Mandato 91.2.2 · BLOQUE E — una sola transacción en PostgreSQL (ventas.fn_devolucion_registrar):
+   *  el servidor toma precio, importe, producto y bodega de venta_item (el navegador solo envía qué
+   *  renglón y cuántas piezas), bloquea la venta, valida lo ya devuelto, repone existencias, registra
+   *  el reembolso y asigna el folio DEV por consecutivo. Si algo falla, no queda nada escrito. */
+  /** Mandato 91.2.3 · vista previa de efectos (D-35/D-36). Solo con devolucionIntegral = true. */
+  async calcularEfectos(params: { ventaId: number; lineas: LineaDevolucionEntrada[]; metodoReembolso: MetodoPago; motivo: string | null }): Promise<EfectosDevolucion> {
+    const { data, error } = await this.sb.schema('ventas').rpc('fn_devolucion_registrar', {
+      p_venta_id: params.ventaId,
+      p_lineas: params.lineas.map((l) => ({ venta_item_id: l.ventaItemId, cantidad: l.cantidad })),
+      p_metodo_reembolso: params.metodoReembolso,
+      p_motivo: params.motivo,
+      p_clave_operacion: null,
+      p_solo_calcular: true,
+    });
+    if (error) throw new Error(mensajeDevolucion(error.message));
+    return data as EfectosDevolucion;
+  }
+
+  private async registrarEnServidor(params: {
+    ventaId: number;
+    motivo: string | null;
+    lineas: LineaDevolucionEntrada[];
+    metodoReembolso: MetodoPago;
+    claveOperacion?: string;
+  }): Promise<Devolucion> {
+    const { data, error } = await this.sb.schema('ventas').rpc('fn_devolucion_registrar', {
+      p_venta_id: params.ventaId,
+      p_lineas: params.lineas.map((l) => ({ venta_item_id: l.ventaItemId, cantidad: l.cantidad })),
+      p_metodo_reembolso: params.metodoReembolso,
+      p_motivo: params.motivo,
+      p_clave_operacion: params.claveOperacion ?? crypto.randomUUID(),
+    });
+    if (error) throw new Error(mensajeDevolucion(error.message));
+    const id = Number((data as { devolucionId: number }).devolucionId);
+    return firstValueFrom(this.data.getById<Devolucion>('Devolucion', id));
+  }
+
   private async compensar(
     escrituras: EscriturasRealizadas,
     movimientosAplicados: LineaDevolucionEntrada[],

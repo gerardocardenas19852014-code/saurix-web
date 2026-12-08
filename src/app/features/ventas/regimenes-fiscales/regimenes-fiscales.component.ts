@@ -9,6 +9,7 @@ import {
   HostListener,
   OnDestroy,
   OnInit,
+  computed,
   effect,
   inject,
   signal,
@@ -17,6 +18,9 @@ import {
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { map } from 'rxjs';
 import { DataClientService, FiltroBusqueda, FILTRO_BUSQUEDA } from '../../../core/services/data-client.service';
+import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
+import { AuthService } from '../../../core/services/auth.service';
+import { SupabaseService } from '../../../core/services/supabase.service';
 import { ColumnaTabla, DataTableComponent } from '../../../shared/components/data-table/data-table.component';
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 import { ToastService } from '../../../shared/services/toast.service';
@@ -70,6 +74,8 @@ export class RegimenesFiscalesComponent implements OnInit, OnDestroy {
   protected readonly toast = inject(ToastService);
   protected readonly preferenciasGrid = inject(PreferenciasGridService);
   private readonly fb = inject(FormBuilder);
+  private readonly auth = inject(AuthService);
+  private readonly sb = inject(SupabaseService).cliente;
 
   protected readonly regimenesPagina = signal<RegimenFiscal[]>([]);
   protected readonly totalFiltrado = signal(0);
@@ -246,6 +252,31 @@ export class RegimenesFiscalesComponent implements OnInit, OnDestroy {
   }
 
   // ── Alta / edición ──────────────────────────────────────────────────────
+
+  /** Mandato 91.2.2 · BLOQUE I — carga explícita (nunca al abrir) del catálogo recomendado del SAT.
+   *  Solo administradores; el servidor vuelve a validar rol, empresa y licencia, y no sobrescribe
+   *  ni duplica regímenes existentes. */
+  protected readonly puedeCargarRecomendados = computed(
+    () => FUNCIONES_SERVIDOR.regimenesRecomendados &&
+      (this.auth.usuarioActual()?.role === 'admin' || !!this.auth.usuarioActual()?.esSuperadmin),
+  );
+  protected readonly cargandoRecomendados = signal(false);
+
+  async cargarRecomendados(): Promise<void> {
+    if (this.cargandoRecomendados()) return;
+    this.cargandoRecomendados.set(true);
+    try {
+      const { data, error } = await this.sb.schema('ventas').rpc('fn_regimenes_fiscales_cargar_recomendados');
+      if (error) throw new Error(error.message);
+      const r = data as { insertados: number; existentes: number };
+      this.toast.exito(`Regímenes recomendados: ${r.insertados} agregados, ${r.existentes} ya existían (sin cambios).`);
+      if (this.haBuscado()) this.cargar();
+    } catch (e) {
+      this.toast.error(e instanceof Error ? e.message : 'No se pudieron cargar los regímenes recomendados.');
+    } finally {
+      this.cargandoRecomendados.set(false);
+    }
+  }
 
   nuevo(): void {
     this.elementoDisparador = document.activeElement instanceof HTMLElement ? document.activeElement : null;

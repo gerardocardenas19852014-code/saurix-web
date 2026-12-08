@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
+import { nuevaClaveOperacion } from '../venta/venta.service';
 import { DataClientService, FILTRO_BUSQUEDA } from '../../../core/services/data-client.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { ColumnaTabla, DataTableComponent } from '../../../shared/components/data-table/data-table.component';
@@ -493,6 +494,9 @@ export class CotizacionesComponent implements OnInit, OnDestroy {
     await this.cargarListado();
   }
 
+  /** Mandato 91.2.3 (D-37): clave de operación de la conversión abierta. */
+  private claveConversion: string | null = null;
+
   async abrirConvertir(): Promise<void> {
     const usuario = this.auth.usuarioActual();
     if (!usuario) return;
@@ -500,6 +504,7 @@ export class CotizacionesComponent implements OnInit, OnDestroy {
     // Mandato 86 (Fase A): el turno se abre siempre en silencio, nunca null.
     await this.turnoCajaService.turnoAbiertoOCrear(usuario.id);
     this.conversionForm.reset({ metodoPago: 'Efectivo' });
+    this.claveConversion = nuevaClaveOperacion(); // D-37: una clave por apertura del diálogo (misma en reintentos)
     this.modalConvertirAbierto.set(true);
   }
 
@@ -530,6 +535,7 @@ export class CotizacionesComponent implements OnInit, OnDestroy {
         turnoCajaId: turno.id,
         bodegaId: this.bodegaConversionId(),
         pago: { metodoPago: valor.metodoPago, monto: cotizacion.total, montoRecibido: null, cambio: null },
+        claveOperacion: this.claveConversion,
       });
 
       this.toast.exito(`Cotización convertida en venta ${venta.folio}.`);

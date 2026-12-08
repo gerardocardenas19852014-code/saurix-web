@@ -1,6 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { DataClientService } from '../../../core/services/data-client.service';
+import { SupabaseService } from '../../../core/services/supabase.service';
 import { ToastService } from '../../../shared/services/toast.service';
 import { TurnoCaja } from './turno-caja.model';
 
@@ -25,6 +27,7 @@ import { TurnoCaja } from './turno-caja.model';
 export class TurnoCajaService {
   private readonly data = inject(DataClientService);
   private readonly toast = inject(ToastService);
+  private readonly sb = inject(SupabaseService).cliente;
 
   private async turnoAbierto(usuarioId: number): Promise<TurnoCaja | null> {
     const turnos = await firstValueFrom(this.data.list<TurnoCaja>('TurnoCaja', { usuarioId, estado: 'Abierto' }));
@@ -35,6 +38,16 @@ export class TurnoCajaService {
    *  reutiliza, si no, abre uno nuevo en silencio. Nunca regresa null --
    *  Cobro/Cotizaciones/CuentasPorCobrar ya no necesitan manejar ese caso. */
   async turnoAbiertoOCrear(usuarioId: number): Promise<TurnoCaja> {
+    if (FUNCIONES_SERVIDOR.turnoCajaRpc) {
+      // Mandato 91.2.2 · D.2: el servidor abre (o devuelve) el turno del usuario DE LA SESIÓN —
+      // nunca el de un usuarioId enviado por el navegador. Idempotente entre pestañas.
+      const { data, error } = await this.sb.schema('ventas').rpc('fn_turno_abrir');
+      if (error) {
+        this.toast.error(error.message || 'No se pudo abrir el turno de caja.');
+        throw new Error(error.message);
+      }
+      return firstValueFrom(this.data.getById<TurnoCaja>('TurnoCaja', Number((data as { id: number }).id)));
+    }
     const existente = await this.turnoAbierto(usuarioId);
     if (existente) return existente;
     return this.abrir(usuarioId);

@@ -1,17 +1,20 @@
 import { ChangeDetectionStrategy, Component, HostListener, OnDestroy, computed, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { filter, forkJoin, map, switchMap } from 'rxjs';
+import { filter, firstValueFrom, map } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
 import { ComandoPaletaComponent } from '../../shared/components/comando-paleta/comando-paleta.component';
 import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/confirm-dialog.component';
 import { DESTINOS } from '../../shared/utils/navegacion-destinos.util';
-import { DataClientService } from '../../core/services/data-client.service';
+import { DataClientService, FILTRO_BUSQUEDA } from '../../core/services/data-client.service';
+import { FUNCIONES_SERVIDOR } from '../../core/config/funciones-servidor';
+import { LicenciaModulosService } from '../../core/services/licencia-modulos.service';
+import { SupabaseService } from '../../core/services/supabase.service';
 import { MiPerfilComponent } from '../../shared/components/mi-perfil/mi-perfil.component';
 import { ToastComponent } from '../../shared/components/toast/toast.component';
 import { ConfiguracionAparienciaService } from '../../shared/services/configuracion-apariencia.service';
 import { Ticket } from '../../features/proyectos/kanban/ticket.model';
-import { ProyectoOpcion, TableroColumna } from '../../features/proyectos/tableros/tablero-columna.model';
+import { ProyectoOpcion } from '../../features/proyectos/tableros/tablero-columna.model';
 import { Usuario, nombreCompletoUsuario } from '../../features/seguridad/usuarios/usuario.model';
 
 /** Un resultado de búsqueda del asistente, clicable: navega directo a esa
@@ -531,48 +534,29 @@ export class ShellComponent implements OnDestroy {
     this.aiPregunta.set('');
     this.aiOcupado.set(true);
 
-    // Busca/calcula en paralelo sobre las fuentes con las que hoy puede ayudar
-    // el asistente: documentación (WikiDocs), tickets+columnas (Gestión de
-    // Proyectos) y usuarios. Sigue sin ser un modelo de lenguaje real: primero
-    // intenta reconocer una pregunta de cálculo (calcularRespuestaAi) y, si no
-    // reconoce ninguna, cae a la búsqueda por palabra clave de siempre.
-    // Se pide primero Proyecto para poder filtrar Ticket a solo los proyectos
-    // "reales" (no esPrueba) — un proyecto de prueba de rendimiento puede
-    // tener decenas de miles de tickets sintéticos, y sin este filtro el
-    // asistente intentaría traerlos todos en CUALQUIER pregunta (aunque no
-    // tenga nada que ver con tickets), con el mismo riesgo de
-    // 504/ERR_INSUFFICIENT_RESOURCES visto antes al traer tickets sin filtrar.
-    this.data
-      .list<ProyectoOpcion>('Proyecto')
-      .pipe(
-        switchMap((proyectos) => {
-          const idsProyectosReales = proyectos.filter((p) => !p.esPrueba).map((p) => p.id);
-          return forkJoin({
-            documentos: this.data.list<DocumentoBuscable>('Documento'),
-            tickets: this.data.list<Ticket>('Ticket', { proyectoId: idsProyectosReales }),
-            columnas: this.data.list<TableroColumna>('TableroColumna'),
-            usuarios: this.data.list<Usuario>('Usuario'),
-          });
-        }),
-      )
-      .subscribe({
-      next: (fuentes) => {
-        const calculo = this.calcularRespuestaAi(pregunta, fuentes);
-        const respuesta = calculo ?? this.buscarRespuesta(pregunta, fuentes);
-        this.aiMensajes.update((m) => [
-          ...m.slice(0, -1),
-          { rol: 'bot', texto: respuesta.texto, secciones: respuesta.secciones },
-        ]);
+    // Mandato 91.2.2 · BLOQUE H: el asistente ya NO descarga Proyecto/Documento/Ticket/
+    // TableroColumna/Usuario completos. Cada pregunta hace solo las consultas que necesita,
+    // filtradas en el servidor (RLS: empresa, usuario activo, licencia), con proyección de
+    // columnas y un tope explícito por palabra que se informa en la respuesta.
+    this.consultarAsistente(pregunta)
+      .then((respuesta) => {
+        this.aiMensajes.update((m) => [...m.slice(0, -1), { rol: 'bot', texto: respuesta.texto, secciones: respuesta.secciones }]);
         this.aiOcupado.set(false);
-      },
-      error: () => {
-        this.aiMensajes.update((m) => [
-          ...m.slice(0, -1),
-          { rol: 'bot', texto: 'No pude buscar en el sistema en este momento.' },
-        ]);
+      })
+      .catch(() => {
+        this.aiMensajes.update((m) => [...m.slice(0, -1), { rol: 'bot', texto: 'No pude buscar en el sistema en este momento.' }]);
         this.aiOcupado.set(false);
-      },
-    });
+      });
+  }
+
+  private readonly sbAsistente = inject(SupabaseService).cliente;
+  private readonly licenciasAsistente = inject(LicenciaModulosService);
+  /** Tope de coincidencias por palabra y fuente (se avisa al usuario si se alcanza). */
+  private static readonly AI_TOPE_POR_PALABRA = 20;
+
+  private async consultarAsistente(pregunta: string): Promise<{ texto: string; secciones?: AiSeccion[] }> {
+    const calculo = await this.calcularRespuestaAi(pregunta);
+    return calculo ?? this.buscarRespuesta(pregunta);
   }
 
   /** Reconoce un pequeño número de preguntas de cálculo (no es un modelo de
@@ -581,67 +565,130 @@ export class ShellComponent implements OnDestroy {
    *  enviarPreguntaAi() caiga a la búsqueda por palabra clave normal. Todas
    *  requieren una palabra interrogativa ("cuant...") para no dispararse con
    *  una búsqueda de texto normal que simplemente contenga "ticket". */
-  private calcularRespuestaAi(
-    pregunta: string,
-    fuentes: {
-      tickets: Ticket[];
-      columnas: TableroColumna[];
-    },
-  ): { texto: string; secciones?: AiSeccion[] } | null {
+  private async calcularRespuestaAi(pregunta: string): Promise<{ texto: string; secciones?: AiSeccion[] } | null> {
     const normalizar = (valor: string | null | undefined): string =>
       (valor ?? '')
         .normalize('NFD')
-        .replace(/[̀-ͯ]/g, '')
+        .replace(/[\u0300-\u036f]/g, '')
         .toLowerCase();
     const p = normalizar(pregunta);
     const esInterrogativa = /\bcuant|\bcual\b|\bque tanto/.test(p);
     if (!esInterrogativa) return null;
 
     if (/ticket/.test(p) && /abiert|pendient|hay/.test(p)) {
-      const ultimaColumnaPorProyecto = new Map<number, number>();
-      const porProyecto = new Map<number, TableroColumna[]>();
-      for (const c of fuentes.columnas) {
-        const arr = porProyecto.get(Number(c.proyectoId)) ?? [];
-        arr.push(c);
-        porProyecto.set(Number(c.proyectoId), arr);
+      if (!this.licenciasAsistente.habilitado('proyectos')) {
+        return { texto: 'Tu empresa no tiene habilitado el módulo Gestión de Proyectos.' };
       }
-      for (const [proyectoId, cols] of porProyecto) {
-        const ultima = [...cols].sort((a, b) => a.orden - b.orden).at(-1);
-        if (ultima) ultimaColumnaPorProyecto.set(proyectoId, Number(ultima.id));
-      }
-      const abiertos = fuentes.tickets.filter(
-        (t) => t.activo && ultimaColumnaPorProyecto.get(Number(t.proyectoId)) !== Number(t.tableroColumnaId),
-      );
-      return { texto: `Tienes ${abiertos.length} ticket${abiertos.length === 1 ? '' : 's'} abierto${abiertos.length === 1 ? '' : 's'} (sin contar los que ya llegaron a la última columna del tablero).` };
+      // Conteo agregado en el servidor (proyectos.fn_tickets_conteos, ya en PRODUCCIÓN): pendientes =
+      // tickets activos no resueltos (resuelto = llegó a la última columna), sin proyectos de prueba.
+      const { data, error } = await this.sbAsistente
+        .schema('proyectos')
+        .rpc('fn_tickets_conteos', { p_filtros: { excluir_prueba: true } });
+      if (error) throw error;
+      const abiertos = Number((data as { pendientes: number }[] | null)?.[0]?.pendientes ?? 0);
+      return {
+        texto: `Tienes ${abiertos} ticket${abiertos === 1 ? '' : 's'} abierto${abiertos === 1 ? '' : 's'} (sin contar los que ya llegaron a la última columna de su tablero ni los proyectos de prueba).`,
+      };
     }
 
     return null;
   }
 
-  private buscarRespuesta(
-    pregunta: string,
-    fuentes: {
-      documentos: DocumentoBuscable[];
-      tickets: Ticket[];
-      usuarios: Usuario[];
-    },
-  ): { texto: string; secciones?: AiSeccion[] } {
-    // Insensible a acentos (busca "sotano" y encuentra "sótano", y viceversa)
-    // y por coincidencia parcial: "Indri" encuentra "InDriver" porque se
-    // revisa con includes(), no con igualdad exacta de palabra completa.
+  private async buscarRespuesta(pregunta: string): Promise<{ texto: string; secciones?: AiSeccion[] }> {
+    // Insensible a acentos AL ORDENAR (en el navegador, solo sobre los candidatos ya acotados).
+    // El filtro del servidor usa la palabra tal como se escribió (ilike), sin quitar acentos:
+    // PostgreSQL no tiene la extensión unaccent instalada (ver informe 91.2.2, hallazgo H-02).
     const normalizar = (valor: string | null | undefined): string =>
       (valor ?? '')
         .normalize('NFD')
-        .replace(/[̀-ͯ]/g, '')
+        .replace(/[\u0300-\u036f]/g, '')
         .toLowerCase();
 
-    const palabras = normalizar(pregunta)
-      .split(/\s+/)
-      .filter((p) => p.length > 3);
+    const palabrasOriginales = [...new Set(pregunta.toLowerCase().split(/\s+/).filter((p) => p.length > 3))]
+      .sort((a, b) => b.length - a.length)
+      .slice(0, 3);
+    const palabras = palabrasOriginales.map((p) => normalizar(p));
 
     if (palabras.length === 0) {
       return { texto: 'Cuéntame un poco más para poder buscar en el sistema.' };
     }
+
+    const tope = ShellComponent.AI_TOPE_POR_PALABRA;
+    let acotado = false;
+    const candidatos = async <T extends { id: number }>(
+      entidad: string,
+      columnasBusqueda: string[],
+      proyeccion: string[],
+      filtroBase: Record<string, unknown>,
+    ): Promise<T[]> => {
+      const paginas = await Promise.all(
+        palabrasOriginales.map((texto) =>
+          firstValueFrom(
+            this.data.listarPagina<T>(
+              entidad,
+              { ...filtroBase, [FILTRO_BUSQUEDA]: { columnas: columnasBusqueda, texto } },
+              0,
+              tope,
+              { columna: 'id', direccion: 'desc' },
+              { columnas: proyeccion, conteo: 'ninguno' },
+            ),
+          ),
+        ),
+      );
+      const porId = new Map<number, T>();
+      for (const pagina of paginas) {
+        if (pagina.filas.length >= tope) acotado = true;
+        for (const fila of pagina.filas) porId.set(fila.id, fila);
+      }
+      return [...porId.values()];
+    };
+
+    // Con la bandera, documentos y tickets se buscan con las RPC del Mandato 91.2.2 (índice trigram);
+    // mismo tope por palabra y mismas columnas.
+    const porRpc = async <T extends { id: number }>(esquema: string, funcion: string, mapear: (r: Record<string, unknown>) => T): Promise<T[]> => {
+      const paginas = await Promise.all(
+        palabrasOriginales.map(async (texto) => {
+          const { data, error } = await this.sbAsistente.schema(esquema).rpc(funcion, { p_texto: texto, p_tope: tope });
+          if (error) throw error;
+          return ((data ?? []) as Record<string, unknown>[]).map(mapear);
+        }),
+      );
+      const porId = new Map<number, T>();
+      for (const pagina of paginas) {
+        if (pagina.length >= tope) acotado = true;
+        for (const fila of pagina) porId.set(fila.id, fila);
+      }
+      return [...porId.values()];
+    };
+    const servidor = FUNCIONES_SERVIDOR.asistenteBusquedaServidor;
+    const conWiki = this.licenciasAsistente.habilitado('wikidocs');
+    const conProyectos = this.licenciasAsistente.habilitado('proyectos');
+    const [documentosCandidatos, ticketsCandidatos, usuariosCandidatos, proyectosPrueba] = await Promise.all([
+      !conWiki
+        ? Promise.resolve([] as DocumentoBuscable[])
+        : servidor
+          ? porRpc<DocumentoBuscable>('wikidocs', 'fn_asistente_documentos', (r) => ({ id: Number(r['id']), titulo: String(r['titulo'] ?? ''), activo: true }))
+          : candidatos<DocumentoBuscable>('Documento', ['titulo'], ['id', 'titulo', 'activo'], { activo: true }),
+      !conProyectos
+        ? Promise.resolve([] as Ticket[])
+        : servidor
+          ? porRpc<Ticket>('proyectos', 'fn_asistente_tickets', (r) => ({
+              id: Number(r['id']), titulo: String(r['titulo'] ?? ''), numeroTicket: String(r['numero_ticket'] ?? ''),
+              proyectoId: Number(r['proyecto_id']), activo: true,
+            }) as unknown as Ticket)
+          : candidatos<Ticket>('Ticket', ['titulo', 'numeroTicket'], ['id', 'titulo', 'numeroTicket', 'proyectoId', 'activo'], { activo: true }),
+      candidatos<Usuario>('Usuario', ['nombre', 'apellidoPaterno', 'apellidoMaterno', 'nombreUsuario'],
+        ['id', 'nombre', 'apellidoPaterno', 'apellidoMaterno', 'nombreUsuario', 'activo'], { activo: true }),
+      conProyectos
+        ? firstValueFrom(this.data.listarPagina<ProyectoOpcion>('Proyecto', { esPrueba: true }, 0, 500, { columna: 'id' }, { columnas: ['id'], conteo: 'ninguno' }))
+            .then((r) => new Set(r.filas.map((x) => Number(x.id))))
+        : Promise.resolve(new Set<number>()),
+    ]);
+    const fuentes = {
+      documentos: documentosCandidatos,
+      tickets: ticketsCandidatos.filter((t) => !proyectosPrueba.has(Number(t.proyectoId))),
+      usuarios: usuariosCandidatos,
+    };
 
     // Cuenta cuántas palabras de la pregunta coinciden (no solo si coincide
     // alguna) — sirve para ordenar los resultados por relevancia antes de
@@ -650,15 +697,6 @@ export class ShellComponent implements OnDestroy {
       palabras.filter((p) => valores.some((v) => normalizar(v).includes(p))).length;
 
     const estaActivo = (activo?: boolean): boolean => activo !== false;
-
-    // Mapa id -> Usuario, para poder cruzar "asignado a"/"reportado por" de un
-    // ticket contra el texto buscado sin tener que recorrer el arreglo cada vez.
-    const usuariosPorId = new Map(fuentes.usuarios.map((u) => [u.id, u]));
-    const nombreUsuarioPorId = (id: number | null | undefined): string => {
-      if (id == null) return '';
-      const usuario = usuariosPorId.get(id);
-      return usuario ? nombreCompletoUsuario(usuario) : '';
-    };
 
     function top3<T>(registros: T[], puntuarRegistro: (r: T) => number): T[] {
       return registros
@@ -671,18 +709,11 @@ export class ShellComponent implements OnDestroy {
 
     const documentosEncontrados = top3(
       fuentes.documentos.filter((d) => estaActivo(d.activo)),
-      (d) => puntuar(d.titulo, d.contenido),
+      (d) => puntuar(d.titulo),
     );
     const ticketsEncontrados = top3(
       fuentes.tickets.filter((t) => estaActivo(t.activo)),
-      (t) =>
-        puntuar(
-          t.titulo,
-          t.descripcion,
-          t.numeroTicket,
-          nombreUsuarioPorId(t.asignadoUsuarioId),
-          nombreUsuarioPorId(t.reportadoPorUsuarioId),
-        ),
+      (t) => puntuar(t.titulo, t.numeroTicket),
     );
     const usuariosEncontrados = top3(
       fuentes.usuarios.filter((u) => estaActivo(u.activo)),
@@ -726,6 +757,11 @@ export class ShellComponent implements OnDestroy {
           'No encontré nada relacionado en WikiDocs, Proyectos ni Usuarios. Prueba con otras palabras.',
       };
     }
-    return { texto: 'Encontré esto:', secciones };
+    return {
+      texto: acotado
+        ? `Encontré esto (busqué en títulos; la búsqueda se acotó a las ${tope} coincidencias más recientes por palabra — si no ves lo que buscas, usa palabras más específicas):`
+        : 'Encontré esto (busqué en títulos de documentos y tickets, y en nombres de usuario):',
+      secciones,
+    };
   }
 }

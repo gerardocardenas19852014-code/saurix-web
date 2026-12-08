@@ -16,27 +16,51 @@
 export const FUNCIONES_SERVIDOR = {
   /** B1 · ventas.fn_clientes_buscar — Clientes: búsqueda en 4 campos con
    *  índices bajo RLS, página, orden y conteo en una llamada. */
-  clientesBuscar: false,
+  clientesBuscar: true,
   /** B2 · ventas.fn_cliente_generico_obtener — "Público en General" obtenido
    *  o creado en el servidor (ON CONFLICT, sin errores de unicidad). */
-  clienteGenericoRpc: false,
+  clienteGenericoRpc: true,
   /** B4 · ventas.fn_cxc_listar / fn_cxc_resumen — Cuentas por cobrar: join,
    *  búsqueda sin tope de candidatos, totales y antigüedad del filtro. */
-  cxcListar: false,
+  cxcListar: true,
   /** B3 · ventas.fn_cxc_registrar_abono — abono atómico e idempotente (clave
    *  de operación). BLOQUEO DE LIBERACIÓN COMERCIAL: mientras esté en false
    *  y sin el bloque B3 aplicado, dos abonos simultáneos pueden sobrepagar. */
-  cxcAbonoAtomico: false,
+  cxcAbonoAtomico: true,
   /** B5 · inventario.fn_productos_buscar / fn_productos_buscar_texto —
    *  Productos, Detalle de lista de precio y Productos de proveedor. */
-  productosBuscar: false,
+  productosBuscar: true,
   /** B5 · inventario.fn_proveedores_buscar — Proveedores. */
-  proveedoresBuscar: false,
+  proveedoresBuscar: true,
   /** B7 · proyectos.fn_tickets_conteos / fn_tickets_consulta /
    *  fn_tickets_distribucion / fn_tiempo_por_columna / fn_horas_resumen /
    *  fn_reportes_ejecutivos — vistas de Proyectos sin descargar tickets. */
-  proyectosAgregados: false,
+  proyectosAgregados: true,
   /** B10 · ventas.fn_historial_ventas_listar_v2 — Historial con orden por
    *  columna en el servidor y fechas en la zona horaria del usuario. */
-  historialVentasV2: false,
+  historialVentasV2: true,
+  /** Mandato 91.2.2 · BLOQUE E · ventas.fn_devolucion_registrar — devolución en UNA transacción del
+   *  servidor (precios/importes desde venta_item, venta bloqueada, clave de operación idempotente).
+   *  Requisito para aplicar D.3 (sin escritura financiera directa). */
+  devolucionAtomica: true,
+  /** Mandato 91.2.2 · BLOQUE D.2 · ventas.fn_turno_abrir — abrir caja en el servidor: el turno es
+   *  siempre del usuario de la sesión (hoy se inserta TurnoCaja con usuarioId del navegador).
+   *  Requisito para aplicar D.3. */
+  turnoCajaRpc: true,
+  /** Mandato 91.2.2 · BLOQUE I · ventas.fn_regimenes_fiscales_cargar_recomendados — botón explícito
+   *  (solo administradores) para cargar el catálogo c_RegimenFiscal; idempotente, no sobrescribe. */
+  regimenesRecomendados: false,
+  /** Mandato 91.2.2 · BLOQUE H · proyectos.fn_asistente_tickets / wikidocs.fn_asistente_documentos —
+   *  búsqueda del Asistente con índice trigram (buscador DEFINER + re-lectura bajo RLS). Con false usa
+   *  listarPagina acotado (mismo resultado, sin índice: más lento en empresas grandes). */
+  asistenteBusquedaServidor: false,
+  /** Mandato 91.2.3 · K1 (D-37) · ventas.fn_venta_registrar / fn_pedido_tienda_cargar_a_venta con
+   *  p_clave_operacion — la clave UUID se genera ANTES del primer intento y se conserva en los
+   *  reintentos (una sola venta aunque se pierda la respuesta). Con la bandera también la conversión de
+   *  cotización es atómica (p_cotizacion_id). Requiere K1 aplicado. */
+  ventaIdempotente: true,
+  /** Mandato 91.2.3 · K2 (D-35/D-36) · ventas.fn_devolucion_registrar con p_solo_calcular — vista previa
+   *  validada en el servidor de los efectos (reembolso, cuenta por cobrar, puntos) antes de confirmar.
+   *  Requiere K2 aplicado y devolucionAtomica = true. */
+  devolucionIntegral: true,
 } as const;

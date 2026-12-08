@@ -19,6 +19,7 @@ import {
   calcularSubtotalDevolucion,
   cantidadDisponibleParaDevolver,
   DevolucionService,
+  EfectosDevolucion,
   LineaDevolucionEntrada,
   lineaDevolucionEnCeros,
 } from '../devolucion/devolucion.service';
@@ -274,6 +275,10 @@ export class HistorialVentasComponent implements OnInit, OnDestroy {
   protected readonly modalDevolucionAbierto = signal(false);
   protected readonly cantidadesDevolucion = signal<Record<number, number>>({});
   protected readonly guardandoDevolucion = signal(false);
+  /** Mandato 91.2.3 (D-35/D-36): efectos calculados por el servidor para las cantidades/método actuales.
+   *  Con devolucionIntegral = true la devolución se confirma en dos pasos: revisar efectos → confirmar. */
+  protected readonly efectosDevolucion = signal<EfectosDevolucion | null>(null);
+  protected readonly devolucionConVistaPrevia = FUNCIONES_SERVIDOR.devolucionIntegral && FUNCIONES_SERVIDOR.devolucionAtomica;
 
   protected readonly devolucionForm = this.fb.nonNullable.group({
     motivo: [''],
@@ -452,10 +457,17 @@ export class HistorialVentasComponent implements OnInit, OnDestroy {
     const disponible = this.disponibleParaDevolver(item);
     const cantidad = Math.min(disponible, Math.max(0, Math.round(Number(valor) || 0)));
     this.cantidadesDevolucion.update((actual) => ({ ...actual, [item.id]: cantidad }));
+    this.efectosDevolucion.set(null); // cambió la devolución: hay que volver a revisar sus efectos
   }
 
+  /** Mandato 91.2.2: clave de operación de la devolución, congelada al abrir el formulario
+   *  (SAURIX-UX-001 contexto congelado): un doble envío o reintento no duplica la devolución. */
+  private claveOperacionDevolucion = '';
+
   abrirDevolucion(): void {
+    this.claveOperacionDevolucion = crypto.randomUUID();
     this.cantidadesDevolucion.set({});
+    this.efectosDevolucion.set(null);
     this.devolucionForm.reset({ motivo: '', metodoReembolso: 'Efectivo' });
     this.modalDevolucionAbierto.set(true);
   }
@@ -552,12 +564,20 @@ export class HistorialVentasComponent implements OnInit, OnDestroy {
       }
 
       const valor = this.devolucionForm.getRawValue();
+      if (this.devolucionConVistaPrevia && this.efectosDevolucion() === null) {
+        // Paso 1: efectos validados por el servidor (reembolso, cuenta por cobrar y puntos) — nada se escribe.
+        this.efectosDevolucion.set(
+          await this.devolucionService.calcularEfectos({ ventaId: venta.id, lineas, metodoReembolso: valor.metodoReembolso, motivo: valor.motivo || null }),
+        );
+        return;
+      }
       const devolucion = await this.devolucionService.registrar({
         ventaId: venta.id,
         usuarioId: usuario.id,
         motivo: valor.motivo || null,
         lineas,
         metodoReembolso: valor.metodoReembolso,
+        claveOperacion: this.claveOperacionDevolucion,
       });
       this.toast.exito(`Devolución ${devolucion.folio} registrada — existencia repuesta.`);
       this.modalDevolucionAbierto.set(false);

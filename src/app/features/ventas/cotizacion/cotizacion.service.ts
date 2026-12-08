@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { DataClientService } from '../../../core/services/data-client.service';
 import { VentaService, LineaVentaEntrada, PagoEntrada } from '../venta/venta.service';
+import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { Venta } from '../venta/venta.model';
 import { Cotizacion, CotizacionItem } from './cotizacion.model';
 
@@ -133,7 +134,7 @@ export class CotizacionService {
   async convertirAVenta(
     cotizacion: Cotizacion,
     items: CotizacionItem[],
-    params: { turnoCajaId: number; bodegaId: number | null; pago: PagoEntrada },
+    params: { turnoCajaId: number; bodegaId: number | null; pago: PagoEntrada; claveOperacion?: string | null },
   ): Promise<Venta> {
     const lineas: LineaVentaEntrada[] = items.map((item) => ({
       productoId: item.productoId,
@@ -152,7 +153,12 @@ export class CotizacionService {
       canal: 'Cotización',
       lineas,
       pagos: [params.pago],
+      // Mandato 91.2.3: con ventaIdempotente = true la venta y la marca "Convertida" van en la MISMA
+      // transacción del servidor (p_cotizacion_id); una segunda conversión se rechaza.
+      claveOperacion: params.claveOperacion ?? null,
+      cotizacionId: FUNCIONES_SERVIDOR.ventaIdempotente && params.claveOperacion ? cotizacion.id : null,
     });
+    if (FUNCIONES_SERVIDOR.ventaIdempotente && params.claveOperacion) return venta;
 
     await firstValueFrom(
       this.data.modificacion<Cotizacion>('Cotizacion', {

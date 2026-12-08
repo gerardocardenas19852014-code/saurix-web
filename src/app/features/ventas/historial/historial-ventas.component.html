@@ -184,7 +184,7 @@
       <div class="edit-form" style="margin-bottom: 14px;">
         <label>
           Método de reembolso
-          <select formControlName="metodoReembolso">
+          <select formControlName="metodoReembolso" (change)="efectosDevolucion.set(null)">
             @for (metodo of metodosPago; track metodo) {
               <option [value]="metodo">{{ metodo }}</option>
             }
@@ -198,9 +198,28 @@
 
       <p class="hint" style="margin-bottom:14px;">Total a reembolsar: <strong>{{ formatMoneda(totalDevolucionActual()) }}</strong></p>
 
+      @if (efectosDevolucion(); as ef) {
+        <div class="hint" style="margin-bottom:14px; padding:10px 12px; border:1px solid var(--border, #ddd); border-radius:8px;">
+          <strong>Efectos de esta devolución (calculados por el servidor)</strong>
+          <ul style="margin:6px 0 0 18px; padding:0;">
+            <li>Importe de lo devuelto: {{ formatMoneda(ef.importeLineas) }}</li>
+            @if (ef.descuentoPuntosAplicado > 0) {
+              <li>Descuento pagado con puntos (no se devuelve en dinero): −{{ formatMoneda(ef.descuentoPuntosAplicado) }}</li>
+            }
+            @if (ef.aplicadoCuentaPorCobrar > 0) {
+              <li>Se descuenta de la cuenta por cobrar: {{ formatMoneda(ef.aplicadoCuentaPorCobrar) }} (saldo resultante {{ formatMoneda(ef.saldoCuentaResultante ?? 0) }})</li>
+            }
+            <li>Reembolso en dinero: <strong>{{ formatMoneda(ef.reembolsoMonetario) }}</strong>@if (ef.reembolsoMonetario > 0) { ({{ ef.metodoReembolso }}) }</li>
+            @if (ef.puntosRevertidos > 0) { <li>Puntos ganados que se retiran: {{ ef.puntosRevertidos }}</li> }
+            @if (ef.puntosRestituidos > 0) { <li>Puntos canjeados que se devuelven al cliente: {{ ef.puntosRestituidos }}</li> }
+            @if (ef.puntosRevertidos > 0 || ef.puntosRestituidos > 0) { <li>Saldo de puntos resultante: {{ ef.saldoPuntosResultante }}</li> }
+          </ul>
+        </div>
+      }
+
       <div class="modal-actions">
         <button type="button" class="btn-secondary" (click)="cerrarDevolucion()">Cancelar</button>
-        <button type="submit" class="btn-primary" [disabled]="guardandoDevolucion()">{{ guardandoDevolucion() ? 'Guardando…' : 'Confirmar devolución' }}</button>
+        <button type="submit" class="btn-primary" [disabled]="guardandoDevolucion()">{{ guardandoDevolucion() ? 'Guardando…' : devolucionConVistaPrevia && !efectosDevolucion() ? 'Revisar efectos' : 'Confirmar devolución' }}</button>
       </div>
     </form>
   </div>

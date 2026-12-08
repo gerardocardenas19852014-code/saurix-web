@@ -38,7 +38,8 @@ import { ClienteService } from '../clientes/cliente.service';
 import { ClienteFormModalComponent } from '../clientes/cliente-form-modal.component';
 import { TurnoCaja } from '../turno/turno-caja.model';
 import { TurnoCajaService } from '../turno/turno-caja.service';
-import { CANALES_SUGERIDOS, folioSugeridoDespuesDe, folioSugeridoVenta, VentaService } from '../venta/venta.service';
+import { CANALES_SUGERIDOS, folioSugeridoDespuesDe, folioSugeridoVenta, nuevaClaveOperacion, ResultadoInciertoError, VentaService } from '../venta/venta.service';
+import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { MetodoPago, METODOS_PAGO, Venta } from '../venta/venta.model';
 import { CargaVentaPedidoTienda, CargaVentaPedidoTiendaService } from '../carga-venta-pedido-tienda.service';
 import { PedidoTiendaService } from '../pedidos-tienda/pedido-tienda.service';
@@ -254,6 +255,12 @@ export class CobroComponent implements OnInit, OnDestroy {
    *  busquedaProducto()/alEscribirBusqueda(), sin cambios). */
   @ViewChild('buscadorInput') private buscadorInputRef?: ElementRef<HTMLInputElement>;
   protected readonly procesandoVenta = signal(false);
+  /** Mandato 91.2.3 (D-37): clave de operación del cobro en curso. Se genera ANTES del primer intento y
+   *  se conserva mientras el cobro (carrito, pagos, cliente, puntos, pedido) sea el mismo — así un reintento
+   *  tras perder la respuesta recupera la MISMA venta. Se descarta al registrar con éxito o si el cobro
+   *  cambia. Vive en memoria: tras recargar el navegador el carrito también se pierde (no se persiste),
+   *  por lo que no hay reintento posible con otra clave sobre el mismo carrito. */
+  private claveOperacionCobro: { clave: string; huella: string } | null = null;
   /** Doble clic / doble Enter en "Agregar" de Venta simple (ver informe,
    *  sección de validaciones): mismo criterio que procesandoVenta arriba. */
   protected readonly procesandoVentaSimple = signal(false);
@@ -1102,6 +1109,15 @@ export class CobroComponent implements OnInit, OnDestroy {
     const contactoCliente = { telefono: this.clienteSeleccionado()?.telefono ?? '', correo: this.clienteSeleccionado()?.correo ?? '' };
     const idsVendidos = [...new Set(this.carrito().map((i) => i.productoId).filter((id): id is number => id !== null))];
 
+    // D-37: misma clave mientras el cobro sea idéntico (huella local SOLO para decidir si es el mismo
+    // intento; la equivalencia real la valida el servidor y rechaza CLAVE_REUTILIZADA si difiere).
+    let claveOperacion: string | null = null;
+    if (FUNCIONES_SERVIDOR.ventaIdempotente) {
+      const huella = JSON.stringify([turno.id, clienteId, this.pedidoTiendaOrigenId(), this.canalVenta(), this.puntosACanjear(), this.carrito(), this.pagos()]);
+      if (this.claveOperacionCobro?.huella !== huella) this.claveOperacionCobro = { clave: nuevaClaveOperacion(), huella };
+      claveOperacion = this.claveOperacionCobro.clave;
+    }
+
     this.procesandoVenta.set(true);
     try {
       // Cargar a venta desde Pedidos web/Menú QR (ver pedidoTiendaOrigenId
@@ -1137,6 +1153,7 @@ export class CobroComponent implements OnInit, OnDestroy {
           lineas: lineasVenta,
           pagos: pagosVenta,
           puntosACanjear: this.puntosACanjear(),
+          claveOperacion,
         });
         venta = resultado.venta;
         creadaEnEstaSolicitud = resultado.creadaEnEstaSolicitud;
@@ -1155,8 +1172,10 @@ export class CobroComponent implements OnInit, OnDestroy {
           lineas: lineasVenta,
           pagos: pagosVenta,
           puntosACanjear: this.puntosACanjear(),
+          claveOperacion,
         });
       }
+      this.claveOperacionCobro = null; // éxito: el siguiente cobro usa una clave nueva
 
       this.carrito.set([]);
       this.pagos.set([]);
@@ -1207,6 +1226,13 @@ export class CobroComponent implements OnInit, OnDestroy {
         ]);
       }
       this.proximoFolio.set(folioSugeridoDespuesDe(venta.folio));
+    } catch (error) {
+      // D-37: resultado incierto → mensaje claro; el carrito y la clave se conservan para reintentar.
+      if (error instanceof ResultadoInciertoError) {
+        this.toast.advertencia(error.message);
+        return;
+      }
+      throw error;
     } finally {
       this.procesandoVenta.set(false);
     }
