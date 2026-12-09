@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { DataClientService, FILTRO_BUSQUEDA } from '../../../core/services/data-client.service';
+import { MODULOS_VENDIBLES } from '../../../core/services/licencia-modulos.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { ToastService } from '../../../shared/services/toast.service';
@@ -29,15 +30,18 @@ function horarioPorDefecto(): HorarioDiaEmpresa[] {
   return DIAS_SEMANA.map((_, dia) => ({ dia, abre: '09:00', cierra: '18:00', cerrado: dia === 0 }));
 }
 
-/** Los 4 módulos que se venden por separado (ver licencia-modulos.service.ts
- *  en el frontend y supabase/migrations/15_licencias_modulos.sql en la base).
- *  Seguridad y Panel de control no aparecen aquí: son base del sistema. */
-const MODULOS_VENDIBLES: { clave: string; nombre: string }[] = [
-  { clave: 'wikidocs', nombre: 'WikiDocs' },
-  { clave: 'proyectos', nombre: 'Gestión de Proyectos' },
-  { clave: 'inventario', nombre: 'Inventario' },
-  { clave: 'ventas', nombre: 'Ventas' },
-];
+/** Corrección 01 (SAURIX-MOD-001): los módulos contratables ya no se listan a mano aquí.
+ *  Se leen del catálogo central `seguridad.modulo_catalogo` (nombre, clave, orden,
+ *  `vendible` y `activo`) y se cruzan con `MODULOS_VENDIBLES` de licencia-modulos.service.ts,
+ *  la única lista en código: los módulos que ESTA versión de Angular implementa. Así un
+ *  módulo del catálogo aún no implementado (p. ej. Servicios) no se ofrece, y uno nuevo
+ *  aparece en cuanto existe en el catálogo y en la aplicación.
+ *  Seguridad y Panel de control no están en el catálogo: son base del sistema. */
+interface ModuloCatalogo {
+  clave: string;
+  nombre: string;
+  orden: number;
+}
 
 interface ModuloEmpresaFila {
   clave: string;
@@ -711,20 +715,38 @@ export class EmpresasComponent implements OnInit, OnDestroy {
   async pedirModulos(empresa: Empresa): Promise<void> {
     if (!this.sb) return;
     this.empresaParaModulos.set(empresa);
+    this.modulosDeEmpresa.set([]);
     this.cargandoModulos.set(true);
-    const { data, error } = await this.sb
-      .schema('seguridad')
-      .from('empresa_modulo')
-      .select('modulo_clave, activo')
-      .eq('empresa_id', empresa.id);
-    const activosPorClave = new Map(
-      (error ? [] : (data ?? [])).map((f: { modulo_clave: string; activo: boolean }) => [f.modulo_clave, f.activo]),
+    // Catálogo central + estado real de la licencia de ESTA empresa (dos lecturas acotadas, en paralelo).
+    const [catalogo, licencias] = await Promise.all([
+      this.sb
+        .schema('seguridad')
+        .from('modulo_catalogo')
+        .select('clave, nombre, orden')
+        .eq('vendible', true)
+        .eq('activo', true)
+        .order('orden'),
+      this.sb.schema('seguridad').from('empresa_modulo').select('modulo_clave, activo').eq('empresa_id', empresa.id),
+    ]);
+    // Si mientras tanto se abrió otra empresa, esta respuesta ya no aplica.
+    if (this.empresaParaModulos()?.id !== empresa.id) return;
+    const error = catalogo.error ?? licencias.error;
+    if (error) {
+      // Sin catálogo no se adivina la lista: se informa y no se ofrece ningún cambio.
+      this.cargandoModulos.set(false);
+      this.toast.error(`No se pudieron cargar los módulos: ${error.message}`);
+      return;
+    }
+    const implementados = new Set<string>(MODULOS_VENDIBLES);
+    const porClave = new Map(
+      ((licencias.data ?? []) as { modulo_clave: string; activo: boolean }[]).map((f) => [f.modulo_clave, f.activo]),
     );
     this.modulosDeEmpresa.set(
-      MODULOS_VENDIBLES.map((m) => ({ clave: m.clave, nombre: m.nombre, activo: activosPorClave.get(m.clave) ?? false })),
+      ((catalogo.data ?? []) as ModuloCatalogo[])
+        .filter((m) => implementados.has(m.clave))
+        .map((m) => ({ clave: m.clave, nombre: m.nombre, activo: porClave.get(m.clave) === true })),
     );
     this.cargandoModulos.set(false);
-    if (error) this.toast.error(error.message);
   }
 
   async toggleModulo(fila: ModuloEmpresaFila): Promise<void> {

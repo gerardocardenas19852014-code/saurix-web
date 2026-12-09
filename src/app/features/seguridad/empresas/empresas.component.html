@@ -498,6 +498,8 @@
               <input type="checkbox" [checked]="fila.activo" (change)="toggleModulo(fila)" />
               {{ fila.nombre }}
             </label>
+          } @empty {
+            <p class="hint">No hay módulos disponibles para asignar.</p>
           }
         </div>
       }
