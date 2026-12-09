@@ -8,3 +8,17 @@
  * Cambio 9: el botón que abre/cierra "Datos fiscales y domicilio" es un
  * <button class="btn-secondary small full-span"> normal -- mismo estilo
  * que cualquier botón secundario chico del sistema, sin clase nueva. */
+
+/* Mandato 91.4.1: confirmación de posibles duplicados devuelta por el servidor. */
+.aviso-duplicado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--color-advertencia, #d97706);
+  background: color-mix(in srgb, var(--color-advertencia, #d97706) 10%, transparent);
+  span { flex: 1 1 240px; }
+}

@@ -28,6 +28,8 @@ const ENTORNOS = {
   development: { archivo: 'environment.development.ts', refEsperada: 'bidinwafzyuowfjetyvp', nombre: 'STAGING (saurix-staging)' },
   staging: { archivo: 'environment.staging.ts', refEsperada: 'bidinwafzyuowfjetyvp', nombre: 'STAGING (saurix-staging)' },
   production: { archivo: 'environment.production.ts', refEsperada: 'fcumlscwxcmzxkknjjgo', nombre: 'PRODUCCIÓN (Saurix)' },
+  // Mandato 91.4: réplica local aislada (pasarela 127.0.0.1). Nunca un proyecto de Supabase.
+  local: { archivo: 'environment.local.ts', soloLocal: true, nombre: 'LOCAL aislado (réplica, sin Supabase)' },
 };
 
 const entorno = process.argv[2];
@@ -48,6 +50,20 @@ try {
 } catch {
   console.error(`verificar-entorno: BUILD DETENIDO -- no se pudo leer ${config.archivo}.`);
   process.exit(1);
+}
+
+if (config.soloLocal) {
+  const urls = [...contenido.matchAll(/supabaseUrl:\s*'([^']+)'/g)].map((m) => m[1]);
+  const todasLocales = urls.length > 0 && urls.every((u) => /^http:\/\/(127\.0\.0\.1|localhost):[0-9]{2,5}$/.test(u));
+  if (!todasLocales || /supabase\.co/.test(contenido)) {
+    console.error(
+      `verificar-entorno: BUILD DETENIDO -- la configuración "${entorno}" solo puede apuntar a http://127.0.0.1:<puerto> ` +
+        `(réplica local). ${config.archivo} contiene: ${urls.join(', ') || '(ninguna URL)'}. No se ejecutó ningún build.`,
+    );
+    process.exit(1);
+  }
+  console.log(`verificar-entorno: "${entorno}" -> ${config.nombre} (${urls.join(', ')}) -- correcto.`);
+  process.exit(0);
 }
 
 const match = contenido.match(/supabaseUrl:\s*'https:\/\/([a-z0-9]+)\.supabase\.co'/);

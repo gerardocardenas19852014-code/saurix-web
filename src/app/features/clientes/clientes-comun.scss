@@ -1,0 +1,43 @@
+// Mandato 91.4 — estilos compartidos por las secciones del módulo Clientes.
+// Se incluye por componente (styleUrls), así que queda encapsulado y no
+// afecta otras pantallas.
+.sec-lista { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.sec-lista li { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--paper-raised); }
+.sec-lista li.sec-inactivo { opacity: .6; }
+.sec-datos { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.sec-datos strong { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 14px; color: var(--text-strong); }
+.sec-datos small { color: var(--ink-soft); overflow-wrap: anywhere; }
+.sec-acciones { display: flex; gap: 4px; flex-shrink: 0; }
+.sec-fiscal { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 14px; margin-bottom: 6px; border-top-width: 3px; }
+.sec-fiscal span { color: var(--ink-soft); font-size: 13px; flex: 1 1 260px; }
+.full-span-2 { grid-column: span 2; }
+.grid-action-btn { background: transparent; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; padding: 4px 8px; min-width: 34px; min-height: 34px; }
+.grid-action-btn:hover { background: var(--accent-soft); }
+@media (max-width: 900px) {
+  .full-span-2 { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) {
+  .sec-lista li { flex-direction: column; }
+}
+
+// Formulario de cliente (modal amplio, compacto).
+.cf-caja { max-width: 1180px; width: 96%; padding: 20px 24px; }
+.cf-encabezado { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cf-encabezado h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 6px; }
+.cf-cuerpo { border: none; padding: 12px 0 0; margin: 0; min-width: 0; }
+.cf-grid { max-width: none !important; gap: 12px 18px !important; margin-bottom: 6px; }
+.cf-subtitulo { font-family: 'Montserrat', sans-serif; font-size: 13.5px; color: var(--heading-navy); margin: 6px 0 -4px; }
+.cf-seccion { min-height: 160px; }
+@media (max-width: 900px) {
+  .cf-grid.form-grid-3col, .cf-grid.form-grid-4col { grid-template-columns: 1fr 1fr !important; }
+}
+@media (max-width: 560px) {
+  .cf-caja { width: 100%; max-height: 100vh; border-radius: 0; padding: 14px 14px; }
+  .cf-grid.form-grid-3col, .cf-grid.form-grid-4col, .cf-grid.form-grid-2col { grid-template-columns: 1fr !important; }
+}
+
+// Inputs tel/url con el mismo aspecto que el resto del formulario (styles.scss no los incluye).
+.edit-form input[type=tel], .edit-form input[type=url], .panel input[type=tel], .panel textarea, .panel input[type=text], .panel input[type=email], .panel input[type=number], .panel select {
+  font-family: 'Montserrat', sans-serif; font-size: 15px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--paper-raised); color: var(--text-strong); width: 100%; box-sizing: border-box;
+}

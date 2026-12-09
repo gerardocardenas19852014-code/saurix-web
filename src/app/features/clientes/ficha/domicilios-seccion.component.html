@@ -1,0 +1,97 @@
+@if (cargando()) {
+  <p class="empty">Cargando domicilios…</p>
+} @else {
+  @if (fiscal(); as f) {
+    <div class="panel sec-fiscal">
+      <strong>Domicilio fiscal</strong>
+      <span>{{ resumenFiscal(f) }}</span>
+      <button type="button" class="btn-secondary small" (click)="irAFiscal.emit()">Ver en Datos fiscales</button>
+    </div>
+  }
+  @if (hayTipoFiscal()) {
+    <p class="hint" style="margin:4px 0 10px;">El domicilio fiscal no se captura aquí: vive en Datos fiscales (D-40).</p>
+  }
+
+  <div class="grid-toolbar" style="margin-bottom:8px;">
+    @if (!soloLectura()) {
+      <button type="button" class="toolbar-btn" (click)="nuevo()">+ Agregar domicilio</button>
+    }
+    @if (modo() === 'persistente') {
+      <label class="board-filter-field board-filter-checkbox" style="margin:0;">
+        <input type="checkbox" [checked]="mostrarInactivos()" (change)="mostrarInactivos.set($any($event.target).checked)" />
+        Mostrar inactivos
+      </label>
+    }
+  </div>
+
+  @if (!filas().length) {
+    <p class="empty">Sin domicilios adicionales.</p>
+  }
+  <ul class="sec-lista">
+    @for (f of filas(); track $index; let i = $index) {
+      <li [class.sec-inactivo]="f.activo === false">
+        <div class="sec-datos">
+          <strong>
+            {{ f.tipo_domicilio }}{{ f.etiqueta ? ' · ' + f.etiqueta : '' }}
+            @if (f.es_principal) {<span class="grid-badge grid-badge-success">Principal</span>}
+            @if (f.activo === false) {<span class="grid-badge grid-badge-muted">Inactivo</span>}
+          </strong>
+          <small>{{ resumen(f) }}</small>
+          @if (f.referencias) {<small class="hint">Ref.: {{ f.referencias }}</small>}
+          @if (f.latitud !== null && f.latitud !== undefined) {<small class="hint">GPS {{ f.latitud }}, {{ f.longitud }}</small>}
+        </div>
+        @if (!soloLectura()) {
+          <div class="sec-acciones">
+            @if (f.activo !== false) {
+              <button type="button" class="grid-action-btn grid-action-icon" title="Editar" aria-label="Editar domicilio" (click)="editar(f, i)">✏️</button>
+            }
+            <button
+              type="button"
+              class="grid-action-btn grid-action-icon"
+              [title]="modo() === 'borrador' ? 'Quitar' : f.activo ? 'Inactivar' : 'Reactivar'"
+              (click)="alternarActivo(f, i)"
+            >
+              {{ modo() === 'borrador' ? '✕' : f.activo ? '🚫' : '✅' }}
+            </button>
+          </div>
+        }
+      </li>
+    }
+  </ul>
+
+  @if (enEdicion(); as e) {
+    <div class="panel" style="padding:14px 16px;margin-top:10px;">
+      <strong style="font-size:13.5px;">{{ e.indice === null && !e.datos.id ? 'Nuevo domicilio' : 'Editar domicilio' }}</strong>
+      <div class="edit-form form-grid-4col" style="max-width:none;margin-top:10px;">
+        <label>
+          Tipo
+          <select [ngModel]="e.datos.tipo_domicilio_id" (ngModelChange)="cambiar('tipo_domicilio_id', +$event)">
+            @for (t of tiposAsignables(); track t.id) {
+              <option [value]="t.id">{{ t.nombre }}</option>
+            }
+          </select>
+        </label>
+        <label>Etiqueta<input type="text" maxlength="80" placeholder="p.ej. Bodega norte" [ngModel]="e.datos.etiqueta" (ngModelChange)="cambiar('etiqueta', $event)" /></label>
+        <label class="full-span-2">Calle<input type="text" maxlength="200" [ngModel]="e.datos.calle" (ngModelChange)="cambiar('calle', $event)" /></label>
+        <label>Número exterior<input type="text" maxlength="30" [ngModel]="e.datos.numero_exterior" (ngModelChange)="cambiar('numero_exterior', $event)" /></label>
+        <label>Número interior<input type="text" maxlength="30" [ngModel]="e.datos.numero_interior" (ngModelChange)="cambiar('numero_interior', $event)" /></label>
+        <label>Colonia<input type="text" maxlength="120" [ngModel]="e.datos.colonia" (ngModelChange)="cambiar('colonia', $event)" /></label>
+        <label>Código postal<input type="text" maxlength="10" [ngModel]="e.datos.codigo_postal" (ngModelChange)="cambiar('codigo_postal', $event)" /></label>
+        <label>Localidad<input type="text" maxlength="120" [ngModel]="e.datos.localidad" (ngModelChange)="cambiar('localidad', $event)" /></label>
+        <label>Municipio<input type="text" maxlength="120" [ngModel]="e.datos.municipio" (ngModelChange)="cambiar('municipio', $event)" /></label>
+        <label>Estado<input type="text" maxlength="120" [ngModel]="e.datos.estado" (ngModelChange)="cambiar('estado', $event)" /></label>
+        <label>País<input type="text" maxlength="80" [ngModel]="e.datos.pais" (ngModelChange)="cambiar('pais', $event)" /></label>
+        <label class="full-span">Referencias<input type="text" maxlength="500" [ngModel]="e.datos.referencias" (ngModelChange)="cambiar('referencias', $event)" /></label>
+        <label>Latitud (opcional)<input type="number" step="any" min="-90" max="90" [ngModel]="e.datos.latitud" (ngModelChange)="cambiar('latitud', numeroONulo($event))" /></label>
+        <label>Longitud (opcional)<input type="number" step="any" min="-180" max="180" [ngModel]="e.datos.longitud" (ngModelChange)="cambiar('longitud', numeroONulo($event))" /></label>
+        <label class="checkbox-inline"><input type="checkbox" [ngModel]="e.datos.es_principal" (ngModelChange)="cambiar('es_principal', $event)" />Principal para su finalidad</label>
+      </div>
+      <div class="modal-actions" style="justify-content:flex-start;">
+        <button type="button" class="btn-secondary small" (click)="enEdicion.set(null)">Cancelar</button>
+        <button type="button" class="btn-primary small" [disabled]="guardando()" (click)="aceptar()">
+          {{ modo() === 'borrador' ? 'Agregar a la captura' : guardando() ? 'Guardando…' : 'Guardar domicilio' }}
+        </button>
+      </div>
+    </div>
+  }
+}

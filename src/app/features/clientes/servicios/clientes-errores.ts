@@ -1,0 +1,113 @@
+/**
+ * Mandato 91.4 — Traducción de los errores controlados del esquema `clientes`.
+ *
+ * Las funciones del servidor lanzan excepciones cuyo mensaje empieza con un
+ * CÓDIGO de negocio (p.ej. "RFC_DUPLICADO: …"). Aquí se convierten en textos
+ * comprensibles; si el código no está en la tabla se muestra el detalle que
+ * mandó el servidor (nunca se inventa un motivo).
+ */
+const MENSAJES: Record<string, string> = {
+  SIN_SESION: 'Tu sesión terminó. Vuelve a iniciar sesión.',
+  USUARIO_INACTIVO: 'Tu usuario está inactivo o fuera de vigencia.',
+  EMPRESA_INACTIVA: 'La empresa está inactiva.',
+  SIN_LICENCIA: 'Tu empresa no tiene contratado un módulo que permita usar el catálogo de clientes.',
+  SIN_LICENCIA_CLIENTES: 'Esta función requiere el módulo Clientes.',
+  SIN_LICENCIA_VENTAS: 'Esta información requiere el módulo Ventas.',
+  SIN_PERMISO: 'Solo un administrador puede realizar esta acción.',
+  NOMBRE_REQUERIDO: 'El nombre es obligatorio.',
+  CAMPO_OBLIGATORIO: 'Falta un dato obligatorio',
+  CAMPO_NO_PERMITIDO: 'Se envió un dato que no está permitido.',
+  RFC_INVALIDO: 'El RFC no tiene un formato válido.',
+  RFC_TIPO_PERSONA: 'El RFC no corresponde al tipo de persona (12 caracteres moral, 13 física).',
+  RFC_DUPLICADO: 'Ya existe otro cliente con ese RFC.',
+  CORREO_INVALIDO: 'El correo electrónico no es válido.',
+  TELEFONO_INVALIDO: 'El teléfono no es válido.',
+  CODIGO_POSTAL_INVALIDO: 'El código postal no es válido.',
+  USO_CFDI_INVALIDO: 'El uso de CFDI no es válido para este cliente.',
+  CATALOGO_INACTIVO: 'Elegiste un valor de catálogo que está inactivo.',
+  DOMICILIO_FISCAL_EN_NUCLEO: 'El domicilio fiscal se captura en la sección Datos fiscales.',
+  RESPONSABLE_INVALIDO: 'El responsable elegido no es un usuario vigente de tu empresa.',
+  CAMPO_DESCONOCIDO: 'Un campo personalizado ya no existe.',
+  CAMPO_VALOR_INVALIDO: 'Un campo personalizado tiene un valor no válido',
+  CAMPO_INACTIVO: 'Un campo personalizado está inactivo y no admite cambios.',
+  CLIENTE_NO_ENCONTRADO: 'El cliente no existe o no pertenece a tu empresa.',
+  CLIENTE_INACTIVO: 'El cliente está inactivo; reactívalo antes de modificarlo.',
+  CLIENTE_GENERICO_PROTEGIDO: '"Público en General" está protegido y no admite este cambio.',
+  VERSION_REQUERIDA: 'Recarga el cliente antes de guardar.',
+  MOTIVO_REQUERIDO: 'Escribe un motivo (mínimo 5 caracteres).',
+  ALTA_RAPIDA_DESHABILITADA: 'El alta rápida está deshabilitada en Parámetros generales.',
+  ORDEN_NO_PERMITIDO: 'No se puede ordenar por esa columna.',
+  CANTIDAD_INVALIDA: 'Tamaño de página no válido.',
+  DESDE_INVALIDO: 'Página no válida.',
+  FILTRO_NO_PERMITIDO: 'Filtro no permitido.',
+  FILTRO_ESTADO_INVALIDO: 'Estado no válido.',
+  CAMPO_NO_FILTRABLE: 'Ese campo personalizado no está configurado como filtrable.',
+  LIMITE_FILTROS_CAMPOS: 'Máximo 5 filtros de campos personalizados a la vez.',
+  CURSOR_INVALIDO: 'La exportación se interrumpió; inténtalo de nuevo.',
+  SECCION_INVALIDA: 'Sección no válida.',
+  LIMITE_CAMPOS: 'Se alcanzó el máximo de 50 campos personalizados activos.',
+  LIMITE_CAMPOS_GRID: 'Máximo 5 campos visibles en el grid.',
+  LIMITE_CAMPOS_FILTRO: 'Máximo 5 campos filtrables.',
+  OPCIONES_INVALIDAS: 'Cada opción requiere un valor y una etiqueta únicos (máx. 100 opciones).',
+  OPCION_NO_ELIMINABLE: 'Las opciones existentes no se eliminan: desactívalas.',
+  CAMBIO_TIPO_DESTRUCTIVO: 'El campo ya tiene valores; ese cambio de tipo perdería información.',
+  CAMPO_CLAVE_INMUTABLE: 'La clave de un campo no se puede cambiar.',
+  VALOR_PREDETERMINADO_INVALIDO: 'El valor predeterminado no corresponde al tipo del campo.',
+  PERFIL_INVALIDO: 'Perfil no válido.',
+  DOCUMENTOS_DESHABILITADOS: 'La carga de documentos no está habilitada todavía.',
+  CLAVE_INMUTABLE: 'La clave no se puede cambiar.',
+  EMPRESA_INMUTABLE: 'No se puede cambiar la empresa de un registro.',
+  PRINCIPAL_DUPLICADO: 'Ya existe un principal para ese tipo.',
+  CONFLICTO_CONCURRENCIA: 'Otro usuario modificó este registro. Se recargó la información; revisa y vuelve a intentarlo.',
+  DOMICILIO_INACTIVO: 'El domicilio está inactivo; reactívalo antes de modificarlo.',
+  CONTACTO_INACTIVO: 'El contacto está inactivo; reactívalo antes de modificarlo.',
+  DOMICILIO_NO_ENCONTRADO: 'El domicilio ya no existe.',
+  CONTACTO_NO_ENCONTRADO: 'El contacto ya no existe.',
+  DATOS_INVALIDOS: 'Los datos enviados no son válidos.',
+  APLICACION_DESACTUALIZADA: 'Esta versión de Saurix está desactualizada. Recarga la página e intenta de nuevo.',
+};
+
+/** Error de PostgREST/supabase-js, o cualquier otro. */
+export interface ErrorServidor {
+  code?: string;
+  message?: string;
+  details?: string | null;
+}
+
+export function codigoError(error: unknown): string | null {
+  const mensaje = (error as ErrorServidor | null)?.message ?? '';
+  const m = /^([A-Z][A-Z0-9_]{2,})\b/.exec(mensaje);
+  return m ? m[1] : null;
+}
+
+export function mensajeErrorClientes(error: unknown): string {
+  const e = error as ErrorServidor | null;
+  const mensaje = e?.message ?? '';
+  if (e?.code === '23505' && /principal/i.test(`${mensaje} ${e?.details ?? ''}`)) {
+    // Dos usuarios marcaron «principal» al mismo tiempo: el índice único deja solo uno.
+    return 'Otro usuario marcó un principal al mismo tiempo. Recarga la sección y vuelve a intentarlo.';
+  }
+  if (e?.code === '23505' && !codigoError(error)) return 'Ya existe un registro con esa clave o nombre.';
+  if (e?.code === 'PGRST202' || e?.code === 'PGRST106' || e?.code === '42883') {
+    return 'El servidor todavía no tiene habilitadas las funciones del módulo Clientes.';
+  }
+  if (/Failed to fetch|NetworkError|fetch failed/i.test(mensaje)) {
+    return 'Sin conexión con el servidor. Revisa tu conexión e inténtalo de nuevo.';
+  }
+  const codigo = codigoError(error);
+  if (codigo && MENSAJES[codigo]) {
+    const detalle = mensaje.slice(codigo.length).replace(/^[:\s]+/, '').trim();
+    const base = MENSAJES[codigo];
+    // Solo se agrega el detalle cuando aporta (p.ej. qué campo falta).
+    return detalle && /CAMPO_|RFC_DUPLICADO|LIMITE_/.test(codigo) ? `${base}: ${detalle}` : base;
+  }
+  return mensaje || 'Ocurrió un error inesperado.';
+}
+
+/** true si el error significa "respuesta perdida" (red caída / tiempo agotado):
+ *  el resultado de la operación es INCIERTO y se debe reintentar con la MISMA
+ *  clave de operación (nunca con una nueva). */
+export function esResultadoIncierto(error: unknown): boolean {
+  const mensaje = (error as ErrorServidor | null)?.message ?? String(error ?? '');
+  return /Failed to fetch|NetworkError|fetch failed|network|timeout|aborted/i.test(mensaje);
+}

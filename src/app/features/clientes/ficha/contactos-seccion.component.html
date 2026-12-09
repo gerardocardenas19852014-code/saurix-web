@@ -1,0 +1,92 @@
+@if (cargando()) {
+  <p class="empty">Cargando contactos…</p>
+} @else {
+  <div class="grid-toolbar" style="margin-bottom:8px;">
+    @if (!soloLectura()) {
+      <button type="button" class="toolbar-btn" (click)="nuevo()">+ Agregar contacto</button>
+    }
+    @if (modo() === 'persistente') {
+      <label class="board-filter-field board-filter-checkbox" style="margin:0;">
+        <input type="checkbox" [checked]="mostrarInactivos()" (change)="mostrarInactivos.set($any($event.target).checked)" />
+        Mostrar inactivos
+      </label>
+    }
+  </div>
+
+  @if (!filas().length) {
+    <p class="empty">Sin contactos.</p>
+  }
+  <ul class="sec-lista">
+    @for (f of filas(); track $index; let i = $index) {
+      <li [class.sec-inactivo]="f.activo === false">
+        <div class="sec-datos">
+          <strong>
+            {{ f.nombre }}
+            <span class="grid-badge grid-badge-neutral">{{ f.tipo_contacto }}</span>
+            @if (f.es_principal) {<span class="grid-badge grid-badge-success">Principal</span>}
+            @if (f.autorizado_entrega) {<span class="grid-badge grid-badge-warning">Autorizado para entrega</span>}
+            @if (f.recibe_facturas) {<span class="grid-badge grid-badge-neutral">Recibe facturas</span>}
+            @if (f.activo === false) {<span class="grid-badge grid-badge-muted">Inactivo</span>}
+          </strong>
+          <small>{{ f.puesto || 'Sin puesto' }} · {{ f.telefono || 'sin teléfono' }}{{ f.pais ? ' (' + f.pais + ')' : '' }} · {{ f.correo || 'sin correo' }}</small>
+          @if (f.notas) {<small class="hint">{{ f.notas }}</small>}
+        </div>
+        @if (!soloLectura()) {
+          <div class="sec-acciones">
+            @if (f.activo !== false) {
+              <button type="button" class="grid-action-btn grid-action-icon" title="Editar" aria-label="Editar contacto" (click)="editar(f, i)">✏️</button>
+            }
+            <button
+              type="button"
+              class="grid-action-btn grid-action-icon"
+              [title]="modo() === 'borrador' ? 'Quitar' : f.activo ? 'Inactivar' : 'Reactivar'"
+              (click)="alternarActivo(f, i)"
+            >
+              {{ modo() === 'borrador' ? '✕' : f.activo ? '🚫' : '✅' }}
+            </button>
+          </div>
+        }
+      </li>
+    }
+  </ul>
+
+  @if (enEdicion(); as e) {
+    <div class="panel" style="padding:14px 16px;margin-top:10px;">
+      <strong style="font-size:13.5px;">{{ e.datos.id || e.indice !== null ? 'Editar contacto' : 'Nuevo contacto' }}</strong>
+      <div class="edit-form form-grid-4col" style="max-width:none;margin-top:10px;">
+        <label>
+          Tipo
+          <select [ngModel]="e.datos.tipo_contacto_id" (ngModelChange)="cambiar('tipo_contacto_id', +$event)">
+            @for (t of tiposAsignables(); track t.id) {
+              <option [value]="t.id">{{ t.nombre }}</option>
+            }
+          </select>
+        </label>
+        <label>Nombre<input type="text" maxlength="150" [ngModel]="e.datos.nombre" (ngModelChange)="cambiar('nombre', $event)" /></label>
+        <label>Puesto o relación<input type="text" maxlength="100" [ngModel]="e.datos.puesto" (ngModelChange)="cambiar('puesto', $event)" /></label>
+        <label>Correo<input type="email" maxlength="254" [ngModel]="e.datos.correo" (ngModelChange)="cambiar('correo', $event)" /></label>
+        <label>Teléfono<input type="tel" maxlength="30" placeholder="+1 555 123 4567 ext. 12" [ngModel]="e.datos.telefono" (ngModelChange)="cambiar('telefono', $event)" /></label>
+        <label>
+          País del teléfono
+          <input type="text" maxlength="80" list="contacto-paises" placeholder="(sin especificar)" [ngModel]="e.datos.pais" (ngModelChange)="cambiar('pais', $event)" />
+          <datalist id="contacto-paises">
+            @for (p of paises; track p) {<option [value]="p"></option>}
+          </datalist>
+        </label>
+        <label class="full-span-2">Notas<input type="text" maxlength="1000" [ngModel]="e.datos.notas" (ngModelChange)="cambiar('notas', $event)" /></label>
+        <label class="checkbox-inline"><input type="checkbox" [ngModel]="e.datos.es_principal" (ngModelChange)="cambiar('es_principal', $event)" />Principal de su tipo</label>
+        <label class="checkbox-inline"><input type="checkbox" [ngModel]="e.datos.recibe_facturas" (ngModelChange)="cambiar('recibe_facturas', $event)" />Recibe facturas</label>
+        <label class="checkbox-inline"><input type="checkbox" [ngModel]="e.datos.autorizado_entrega" (ngModelChange)="cambiar('autorizado_entrega', $event)" />Autorizado para entrega</label>
+      </div>
+      <p class="hint" style="margin:6px 0 0;">
+        El tipo «Autorizado» no concede permisos por sí mismo: la autorización de entrega es solo esta casilla.
+      </p>
+      <div class="modal-actions" style="justify-content:flex-start;">
+        <button type="button" class="btn-secondary small" (click)="enEdicion.set(null)">Cancelar</button>
+        <button type="button" class="btn-primary small" [disabled]="guardando()" (click)="aceptar()">
+          {{ modo() === 'borrador' ? 'Agregar a la captura' : guardando() ? 'Guardando…' : 'Guardar contacto' }}
+        </button>
+      </div>
+    </div>
+  }
+}

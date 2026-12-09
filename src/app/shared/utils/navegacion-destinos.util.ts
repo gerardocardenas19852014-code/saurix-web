@@ -76,4 +76,15 @@ export const DESTINOS: DestinoPaleta[] = [
   { label: 'Reporte de comisiones', grupo: 'Ventas', ruta: '/ventas/reporte-comisiones', icono: '🤝' },
   { label: 'Clientes', grupo: 'Ventas', ruta: '/ventas/clientes', icono: '👤' },
   { label: 'Regímenes fiscales', grupo: 'Ventas', ruta: '/ventas/regimenes-fiscales', icono: '🧾' },
+
+  // Mandato 91.4 — módulo Clientes (sin Prospectos ni reportes: 91.5/91.6).
+  { label: 'Inicio', grupo: 'Clientes', ruta: '/clientes', icono: '⌂' },
+  { label: 'Clientes', grupo: 'Clientes', ruta: '/clientes/clientes', icono: '👥' },
+  { label: 'Tipos de clientes', grupo: 'Clientes', ruta: '/clientes/tipos-clientes', icono: '🏷️' },
+  { label: 'Clasificaciones', grupo: 'Clientes', ruta: '/clientes/clasificaciones', icono: '⭐' },
+  { label: 'Origen del cliente', grupo: 'Clientes', ruta: '/clientes/origenes', icono: '📣' },
+  { label: 'Tipos de domicilios', grupo: 'Clientes', ruta: '/clientes/tipos-domicilios', icono: '🏠' },
+  { label: 'Tipos de contactos', grupo: 'Clientes', ruta: '/clientes/tipos-contactos', icono: '📇' },
+  { label: 'Parámetros generales', grupo: 'Clientes', ruta: '/clientes/parametros', icono: '⚙️' },
+  { label: 'Campos personalizados', grupo: 'Clientes', ruta: '/clientes/campos-personalizados', icono: '🧩' },
 ];

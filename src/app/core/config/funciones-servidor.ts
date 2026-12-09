@@ -13,6 +13,14 @@
  * - Todas las integraciones están completas (no hay banderas reservadas sin
  *   consumidores).
  */
+import { environment } from '../../../environments/environment';
+
+/** Mandato 91.4 — solo la configuración LOCAL aislada declara `moduloClientes`;
+ *  production/staging/development no lo tienen, así que valen `false` sin
+ *  modificar sus archivos. Se activa en PRODUCCIÓN en la Fase 3 del plan de
+ *  publicación, DESPUÉS de exponer el esquema `clientes` (Fase 2, D-26/D-45). */
+const MODULO_CLIENTES = (environment as { moduloClientes?: boolean }).moduloClientes === true;
+
 export const FUNCIONES_SERVIDOR = {
   /** B1 · ventas.fn_clientes_buscar — Clientes: búsqueda en 4 campos con
    *  índices bajo RLS, página, orden y conteo en una llamada. */
@@ -63,4 +71,10 @@ export const FUNCIONES_SERVIDOR = {
    *  validada en el servidor de los efectos (reembolso, cuenta por cobrar, puntos) antes de confirmar.
    *  Requiere K2 aplicado y devolucionAtomica = true. */
   devolucionIntegral: true,
+  /** Mandato 91.4 · esquema `clientes` expuesto en PostgREST (D-26) + script 70/71 aplicados —
+   *  habilita el módulo Clientes (menú, rutas, Inicio) y, en Ventas, el alta rápida común
+   *  (`clientes.fn_cliente_alta_rapida`) y la lista unificada de clientes. Con false Ventas sigue
+   *  leyendo por sus rutas compatibles (`ventas.cliente`, `ventas.fn_clientes_buscar`) y, desde el
+   *  Mandato 91.4.1 (R-1), guarda SOLO por `ventas.fn_cliente_guardar` (nunca escritura directa). */
+  moduloClientes: MODULO_CLIENTES,
 } as const;

@@ -1,0 +1,200 @@
+@if (error()) {
+  <div class="page-header"><h1>Cliente</h1></div>
+  <p class="form-error">{{ error() }}</p>
+  <button type="button" class="btn-secondary" (click)="volver()">← Volver al listado</button>
+} @else {
+  @let g = general();
+  <header class="cf-ficha-encabezado">
+    <button type="button" class="btn-secondary small" aria-label="Volver al listado" (click)="volver()">←</button>
+    <div class="cf-ficha-titulo">
+      @if (g) {
+        <h1>{{ g.nombre }}</h1>
+        <div class="cf-ficha-chips">
+          <span class="grid-badge grid-badge-neutral">{{ g.clave }}</span>
+          @if (g.tipo_cliente) {<span class="grid-badge grid-badge-neutral">{{ g.tipo_cliente }}</span>}
+          @if (g.es_generico) {<span class="grid-badge grid-badge-warning">Público en General</span>}
+          <span class="grid-badge" [class.grid-badge-success]="g.activo" [class.grid-badge-muted]="!g.activo">{{ g.activo ? 'Activo' : 'Inactivo' }}</span>
+        </div>
+      } @else {
+        <h1>Cargando…</h1>
+      }
+    </div>
+    @if (g) {
+      <div class="cf-ficha-acciones">
+        @if (g.activo) {
+          <button type="button" class="toolbar-btn" (click)="editando.set(true)">✏️ Editar</button>
+        }
+        @if (ctx.esAdmin && !g.es_generico) {
+          @if (g.activo) {
+            <button type="button" class="btn-danger small" (click)="motivo.set(''); porInactivar.set(true)">Inactivar</button>
+          } @else {
+            <button type="button" class="btn-secondary small" (click)="porReactivar.set(true)">Reactivar</button>
+          }
+        }
+      </div>
+    }
+  </header>
+
+  @if (g && !g.activo) {
+    <p class="form-error" style="margin:0 0 10px;">
+      Cliente inactivo desde {{ g.fecha_inactivacion | date: 'dd/MM/yyyy' }}{{ g.motivo_inactivacion ? ': ' + g.motivo_inactivacion : '' }}.
+      Su historial se conserva.
+    </p>
+  }
+
+  <div class="tab-bar" role="tablist" aria-label="Secciones del cliente">
+    @for (s of secciones(); track s.clave) {
+      <button type="button" role="tab" class="tab-btn" [class.is-active]="seccion() === s.clave" [attr.aria-selected]="seccion() === s.clave" (click)="abrirSeccion(s.clave)">
+        {{ s.titulo }}
+      </button>
+    }
+  </div>
+
+  <section class="cf-ficha-cuerpo">
+    @switch (seccion()) {
+      @case ('general') {
+        @if (!g) {
+          <p class="empty">Cargando…</p>
+        } @else {
+          <dl class="cf-datos">
+            <div><dt>Teléfono</dt><dd>{{ g.telefono || '—' }}</dd></div>
+            <div><dt>Correo</dt><dd>{{ g.correo || '—' }}</dd></div>
+            <div><dt>Alta</dt><dd>{{ g.fecha_creacion | date: 'dd/MM/yyyy' }}</dd></div>
+            @if (g.licencia_clientes) {
+              <div><dt>Tipo de cliente</dt><dd>{{ g.tipo_cliente || '—' }}</dd></div>
+              <div><dt>Clasificación</dt><dd>{{ g.clasificacion || '—' }}</dd></div>
+              <div><dt>Origen</dt><dd>{{ g.origen || '—' }}</dd></div>
+            }
+          </dl>
+          @if (g.informacion_adicional?.length) {
+            <h3 class="cf-subtitulo" style="margin:14px 0 8px;">Información adicional</h3>
+            <dl class="cf-datos">
+              @for (c of g.informacion_adicional!; track c.clave) {
+                <div><dt>{{ c.nombre }}</dt><dd>{{ textoValor(c.tipo, c.opciones, c.valor) }}</dd></div>
+              }
+            </dl>
+          }
+        }
+      }
+      @case ('fiscal') {
+        @if (cargando() === 'fiscal' || !fiscal()) {
+          <p class="empty">Cargando…</p>
+        } @else {
+          @let f = fiscal()!;
+          <dl class="cf-datos">
+            <div><dt>Tipo de persona</dt><dd>{{ f.tipo_persona === 'moral' ? 'Moral' : f.tipo_persona === 'fisica' ? 'Física' : '—' }}</dd></div>
+            @if (f.es_extranjero) {
+              <div><dt>Extranjero</dt><dd>Sí</dd></div>
+              <div><dt>Identificación fiscal</dt><dd>{{ f.id_fiscal_extranjero || '—' }}</dd></div>
+            } @else {
+              <div><dt>RFC</dt><dd>{{ f.rfc || '—' }}</dd></div>
+            }
+            <div class="cf-ancho"><dt>Razón social</dt><dd>{{ f.razon_social || '—' }}</dd></div>
+            <div class="cf-ancho"><dt>Régimen fiscal</dt><dd>{{ f.regimen_fiscal_clave ? f.regimen_fiscal_clave + ' · ' + (f.regimen_fiscal || '') : '—' }}</dd></div>
+            <div><dt>Uso de CFDI</dt><dd>{{ f.uso_cfdi_clave || '—' }}</dd></div>
+            <div><dt>Correo de facturación</dt><dd>{{ f.correo_facturacion || '—' }}</dd></div>
+            <div class="cf-ancho"><dt>Domicilio fiscal</dt><dd>{{ direccion($any(f.domicilio_fiscal)) }}</dd></div>
+          </dl>
+        }
+      }
+      @case ('domicilios') {
+        <app-domicilios-seccion modo="persistente" [clienteId]="id()" [version]="versionSecciones()" [soloLectura]="!g?.activo" (irAFiscal)="abrirSeccion('fiscal')" />
+      }
+      @case ('contactos') {
+        <app-contactos-seccion modo="persistente" [clienteId]="id()" [version]="versionSecciones()" [soloLectura]="!g?.activo" />
+      }
+      @case ('ventas') {
+        @if (cargando() === 'ventas' || !ventas()) {
+          <p class="empty">Cargando…</p>
+        } @else {
+          @let v = ventas()!;
+          <dl class="cf-datos">
+            <div><dt>Lista de precios</dt><dd>{{ v.lista_precio || 'General' }}</dd></div>
+            <div><dt>Puntos de lealtad</dt><dd>{{ v.puntos_acumulados | number }}</dd></div>
+            <div><dt>Saldo pendiente</dt><dd>{{ v.saldo_pendiente | number: '1.2-2' }}</dd></div>
+          </dl>
+          <p class="hint">Los puntos y saldos se consultan del libro de movimientos y de cuentas por cobrar (solo lectura).</p>
+          <div class="cf-dos-columnas">
+            <div>
+              <h3 class="cf-subtitulo">Últimas ventas</h3>
+              @if (!v.ultimas_ventas.length) {<p class="empty">Sin ventas.</p>}
+              <ul class="sec-lista">
+                @for (x of v.ultimas_ventas; track x.id) {
+                  <li><div class="sec-datos"><strong>{{ x.folio }} <small>{{ x.fecha | date: 'dd/MM/yyyy' }}</small></strong><small>{{ x.estado }}</small></div><strong>{{ x.total | number: '1.2-2' }}</strong></li>
+                }
+              </ul>
+            </div>
+            <div>
+              <h3 class="cf-subtitulo">Últimas cotizaciones</h3>
+              @if (!v.ultimas_cotizaciones.length) {<p class="empty">Sin cotizaciones.</p>}
+              <ul class="sec-lista">
+                @for (x of v.ultimas_cotizaciones; track x.id) {
+                  <li><div class="sec-datos"><strong>{{ x.folio }} <small>{{ x.fecha | date: 'dd/MM/yyyy' }}</small></strong><small>{{ x.estado }}</small></div><strong>{{ x.total | number: '1.2-2' }}</strong></li>
+                }
+              </ul>
+            </div>
+          </div>
+          <p class="hint">El historial consolidado del cliente se incorpora en el Mandato 91.6.</p>
+        }
+      }
+      @case ('documentos') {
+        <div class="panel cf-aviso-docs" role="status">
+          <strong>Carga de documentos no habilitada</strong>
+          <span>
+            La carga se habilitará cuando el servidor valide el contenido real de cada archivo (D-42). Mientras tanto no hay ninguna ruta
+            alternativa para subir archivos.
+          </span>
+        </div>
+        @if (cargando() === 'documentos' || !documentos()) {
+          <p class="empty">Cargando…</p>
+        } @else if (!documentos()!.documentos.length) {
+          <p class="empty">Sin documentos.</p>
+        } @else {
+          <ul class="sec-lista">
+            @for (d of documentos()!.documentos; track d.id) {
+              <li>
+                <div class="sec-datos">
+                  <strong>{{ d.nombre_archivo }} <span class="grid-badge grid-badge-neutral">{{ d.estado }}</span></strong>
+                  <small>{{ d.categoria || 'Sin categoría' }} · {{ tamano(d.tamano_bytes) }} · {{ d.fecha_creacion | date: 'dd/MM/yyyy' }}</small>
+                </div>
+              </li>
+            }
+          </ul>
+        }
+      }
+      @case ('notas') {
+        <app-notas-seccion [clienteId]="id()!" [version]="versionSecciones()" [soloLectura]="!g?.activo" />
+      }
+    }
+  </section>
+}
+
+@if (editando() && id()) {
+  <app-cliente-formulario [clienteId]="id()" (guardado)="alGuardar()" (cerrado)="editando.set(false)" (abrirCliente)="abrirOtro($event)" />
+}
+
+@if (porInactivar()) {
+  <div class="modal-overlay show">
+    <div class="modal-box" style="max-width:520px;">
+      <h3>Inactivar cliente</h3>
+      <p>No se borra: ventas, cotizaciones, cuentas por cobrar, abonos, puntos, devoluciones, documentos e historial se conservan (D-31).</p>
+      <label class="edit-form" style="max-width:none;">
+        Motivo (5 a 500 caracteres)
+        <textarea rows="3" maxlength="500" [value]="motivo()" (input)="motivo.set($any($event.target).value)"></textarea>
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" (click)="porInactivar.set(false)">Cancelar</button>
+        <button type="button" class="btn-danger" [disabled]="procesando() || motivo().trim().length < 5" (click)="inactivar()">Inactivar</button>
+      </div>
+    </div>
+  </div>
+}
+
+<app-confirm-dialog
+  [visible]="porReactivar()"
+  titulo="Reactivar cliente"
+  mensaje="El servidor vuelve a revisar que su RFC no esté duplicado."
+  textoConfirmar="Reactivar"
+  (confirmar)="reactivar()"
+  (cancelar)="porReactivar.set(false)"
+/>

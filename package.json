@@ -5,9 +5,11 @@
     "ng": "ng",
     "start": "node scripts/verificar-entorno.mjs development && ng serve -c development",
     "start:staging": "node scripts/verificar-entorno.mjs staging && ng serve -c staging",
+    "start:local": "node scripts/verificar-entorno.mjs local && ng serve -c local",
     "build": "node scripts/verificar-entorno.mjs production && ng build -c production",
     "build:development": "node scripts/verificar-entorno.mjs development && ng build -c development",
     "build:staging": "node scripts/verificar-entorno.mjs staging && ng build -c staging",
+    "build:local": "node scripts/verificar-entorno.mjs local && ng build -c local --output-path=../saurix-web-local-dist",
     "watch": "node scripts/verificar-entorno.mjs development && ng build --watch --configuration development",
     "test": "ng test"
   },

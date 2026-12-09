@@ -90,7 +90,80 @@ export class ExportacionLotes {
       this.activa.set(false);
     }
   }
+  /**
+   * Mandato 91.4 — variante por CURSOR (keyset) para RPC que devuelven
+   * `{filas, cursor, fin}` sin total (p.ej. clientes.fn_clientes_exportar_lote).
+   * El progreso muestra registros procesados; `totalEstimado` (si se conoce,
+   * p.ej. el conteo de la última búsqueda) solo sirve de referencia visual.
+   * `protegerFormulas`: antepone un apóstrofo a los valores que empiezan con
+   * = + - @ TAB o CR (inyección de fórmulas en Excel/LibreOffice).
+   * Nunca descarga un archivo parcial: si un lote falla o se cancela, no hay archivo.
+   */
+  async ejecutarPorCursor<F, C extends Record<string, unknown>, K>(opciones: {
+    nombreArchivo: string;
+    columnas: ColumnaCsv<C>[];
+    obtenerLote: (cursor: K | null) => Promise<{ filas: F[]; cursor: K | null; fin: boolean }>;
+    transformar: (fila: F) => C;
+    totalEstimado?: number;
+    protegerFormulas?: boolean;
+    maximoLotes?: number;
+  }): Promise<number | null> {
+    if (this.activa()) return null;
+    const escapar = opciones.protegerFormulas ? escaparCsvSeguro : escaparCsv;
+    this.cancelada = false;
+    this.resultado.set(null);
+    this.activa.set(true);
+    this.procesadas.set(0);
+    this.total.set(opciones.totalEstimado ?? 0);
+    try {
+      const partes: string[] = ['\uFEFF' + opciones.columnas.map((c) => escapar(c.etiqueta)).join(',')];
+      let cursor: K | null = null;
+      let procesadas = 0;
+      const maximo = opciones.maximoLotes ?? 10000;
+      for (let lote = 0; lote < maximo; lote++) {
+        if (this.cancelada) return this.marcarCancelada();
+        const r = await opciones.obtenerLote(cursor);
+        if (this.cancelada) return this.marcarCancelada();
+        for (const fila of r.filas) {
+          const c = opciones.transformar(fila);
+          partes.push(opciones.columnas.map((col) => escapar(c[col.clave])).join(','));
+        }
+        procesadas += r.filas.length;
+        this.procesadas.set(procesadas);
+        if (procesadas > this.total()) this.total.set(procesadas);
+        if (r.fin || r.cursor === null || r.filas.length === 0) {
+          this.total.set(procesadas);
+          descargarTexto(opciones.nombreArchivo, partes.join('\r\n'));
+          return procesadas;
+        }
+        cursor = r.cursor;
+      }
+      throw new Error('se alcanzó el máximo de lotes sin terminar');
+    } catch (e) {
+      const detalle = e instanceof Error && e.message ? ` (${e.message})` : '';
+      this.resultado.set({
+        tipo: 'error',
+        texto: `No se pudo completar la exportación${detalle}. No se descargó ningún archivo; intenta de nuevo.`,
+      });
+      return null;
+    } finally {
+      this.activa.set(false);
+    }
+  }
+
+  private marcarCancelada(): null {
+    this.resultado.set({ tipo: 'cancelada', texto: 'Exportación cancelada: no se descargó ningún archivo.' });
+    return null;
+  }
 }
+
+/** Mandato 91.4: escape CSV + neutralización de fórmulas (CWE-1236). */
+export function escaparCsvSeguro(valor: unknown): string {
+  let texto = valor === null || valor === undefined ? '' : String(valor);
+  if (/^[=+\-@\t\r]/.test(texto)) texto = `'${texto}`;
+  return /[",\n\r]/.test(texto) ? `"${texto.replace(/"/g, '""')}"` : texto;
+}
+
 
 function escaparCsv(valor: unknown): string {
   const texto = valor === null || valor === undefined ? '' : String(valor);

@@ -296,6 +296,7 @@ export class ShellComponent implements OnDestroy {
     '/inventario/tipos-lista-precio',
     '/ventas/cobro',
     '/ventas/clientes',
+    '/clientes/',
   ];
   protected readonly contenidoAncho = computed(() =>
     ShellComponent.RUTAS_ANCHO_COMPLETO.some((ruta) => this.urlActual().startsWith(ruta)),
@@ -386,6 +387,7 @@ export class ShellComponent implements OnDestroy {
     | 'panel-control'
     | 'inventario'
     | 'ventas'
+    | 'clientes'
     | null
   >(() => {
     const url = this.urlActual();
@@ -395,6 +397,7 @@ export class ShellComponent implements OnDestroy {
     if (url.startsWith('/panel-control')) return 'panel-control';
     if (url.startsWith('/inventario')) return 'inventario';
     if (url.startsWith('/ventas')) return 'ventas';
+    if (url.startsWith('/clientes')) return 'clientes';
     return null;
   });
 

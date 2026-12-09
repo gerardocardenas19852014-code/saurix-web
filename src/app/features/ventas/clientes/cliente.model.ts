@@ -50,6 +50,9 @@ export interface Cliente {
    *  Cliente — solo lo mueve ProgramaLealtadService, ganado al vender y
    *  descontado al canjear. */
   puntosAcumulados?: number;
+  /** Versión para concurrencia optimista (Mandato 91.4.1): fecha_modificacion ?? fecha_creacion. */
+  fechaCreacion?: string;
+  fechaModificacion?: string | null;
   activo: boolean;
 }
 

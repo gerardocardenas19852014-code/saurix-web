@@ -289,12 +289,20 @@
   </div>
 }
 
-<app-cliente-form-modal
-  [visible]="modalClienteAbierto()"
-  [clienteEnEdicion]="null"
-  (guardado)="alGuardarCliente($event)"
-  (cancelado)="modalClienteAbierto.set(false)"
-/>
+<!-- Mandato 91.4 (N.1): con el esquema clientes expuesto, alta rápida COMÚN en el núcleo central;
+     sin la bandera se conserva el formulario compatible de siempre. -->
+@if (moduloClientes) {
+  @if (modalClienteAbierto()) {
+    <app-cliente-alta-rapida (seleccionado)="alSeleccionarAltaRapida($event)" (cancelado)="modalClienteAbierto.set(false)" />
+  }
+} @else {
+  <app-cliente-form-modal
+    [visible]="modalClienteAbierto()"
+    [clienteEnEdicion]="null"
+    (guardado)="alGuardarCliente($event)"
+    (cancelado)="modalClienteAbierto.set(false)"
+  />
+}
 
 @if (ventaRecienCobrada(); as venta) {
   <div class="modal-overlay show" (click)="cerrarPanelVentaRegistrada()">

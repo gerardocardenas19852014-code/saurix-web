@@ -1,0 +1,162 @@
+<div class="page-header">
+  <h1>{{ ruta.titulo }}</h1>
+</div>
+<p class="hint" style="margin:-6px 0 12px;">{{ ruta.descripcion }}</p>
+
+<div class="grid-toolbar">
+  @if (ctx.esAdmin) {
+    <button type="button" class="toolbar-btn" title="Nuevo (Alt+N)" (click)="nuevo()">+ Nuevo</button>
+  }
+  <button type="button" class="btn-primary small" title="Buscar (Alt+B)" (click)="buscar()">🔍 Buscar</button>
+  <button type="button" class="btn-secondary small" title="Limpiar filtros (Alt+L)" (click)="limpiar()">Limpiar filtros</button>
+  <div class="toolbar-group">
+    @if (ctx.esAdmin) {
+      <button
+        type="button"
+        class="btn-secondary small"
+        title="Agrega los valores recomendados que falten. No modifica ni reactiva los existentes."
+        [disabled]="cargandoRecomendados()"
+        (click)="confirmarCarga.set(true)"
+      >
+        {{ cargandoRecomendados() ? 'Cargando…' : '⭳ Cargar valores recomendados' }}
+      </button>
+    }
+    <button
+      type="button"
+      class="btn-secondary small toolbar-icon-button"
+      title="Exportar CSV (filtros aplicados)"
+      aria-label="Exportar a CSV"
+      [disabled]="!haBuscado() || exportacion.activa()"
+      (click)="exportar()"
+    >
+      ⇩
+    </button>
+    <app-preferencias-columnas
+      [columnas]="columnasElegibles"
+      [visibles]="visibles()"
+      (cambio)="cambiarColumnas($event)"
+      (restablecer)="restablecerColumnas()"
+    />
+  </div>
+  <div class="grid-filter">
+    <input
+      type="search"
+      placeholder="Buscar por clave o nombre…"
+      aria-label="Buscar por clave o nombre"
+      [value]="textoEnEdicion()"
+      (input)="textoEnEdicion.set($any($event.target).value)"
+      (keyup.enter)="buscar()"
+    />
+    <label class="board-filter-field board-filter-checkbox" style="margin:0;">
+      <input type="checkbox" [checked]="inactivosEnEdicion()" (change)="inactivosEnEdicion.set($any($event.target).checked)" />
+      Mostrar inactivos
+    </label>
+  </div>
+</div>
+
+<app-progreso-exportacion [control]="exportacion" />
+
+@if (!haBuscado()) {
+  <p class="empty" style="margin-top:20px;">Presiona Buscar para consultar registros.</p>
+} @else {
+  <app-data-table
+    [tamanoPagina]="preferenciasGrid.tamanoPagina()"
+    [columnas]="columnas()"
+    [filas]="filas()"
+    [cargando]="cargando()"
+    [modoServidor]="true"
+    [paginaExterna]="pagina()"
+    [totalExterno]="total()"
+    [campoOrdenExterno]="columnaOrden()"
+    [direccionOrdenExterno]="direccion()"
+    [soloLectura]="!ctx.esAdmin"
+    [ocultarEditarEliminar]="true"
+    accionExtraEtiqueta="✏️"
+    accionExtraTitulo="Editar"
+    [accionExtraIcono]="true"
+    [accionExtra2EtiquetaFn]="etiquetaEstado"
+    accionExtra2Titulo="Inactivar / reactivar"
+    (accionExtra)="editar($event)"
+    (accionExtra2)="porCambiarEstado.set($event)"
+    (paginaCambio)="cambiarPagina($event)"
+    (ordenCambio)="cambiarOrden($event)"
+  />
+}
+
+@if (modalAbierto()) {
+  <div class="modal-overlay show">
+    <form class="modal-box" style="max-width:560px;" [formGroup]="form" (ngSubmit)="guardar()">
+      <h3>{{ enEdicion() ? 'Editar ' + ruta.singular : 'Nuevo ' + ruta.singular }}</h3>
+      <div class="edit-form form-grid-2col" style="margin-bottom:18px;">
+        <label>
+          Clave
+          <input type="text" formControlName="clave" maxlength="20" style="text-transform:uppercase;" (input)="form.controls.clave.setValue($any($event.target).value.toUpperCase())" />
+          @if (form.controls.clave.invalid && form.controls.clave.touched) {
+            <small class="form-error">Solo MAYÚSCULAS, números y guion bajo (máx. 20).</small>
+          }
+        </label>
+        <label>
+          Nombre
+          <input type="text" formControlName="nombre" maxlength="100" />
+          @if (form.controls.nombre.invalid && form.controls.nombre.touched) {
+            <small class="form-error">El nombre es obligatorio.</small>
+          }
+        </label>
+        @if (esDomicilio) {
+          <label>
+            Finalidad
+            <select formControlName="finalidad">
+              @for (f of finalidades; track f) {
+                <option [value]="f">{{ etiquetaFinalidad[f] }}</option>
+              }
+            </select>
+          </label>
+        }
+        <label>
+          Orden
+          <input type="number" formControlName="orden" min="0" />
+        </label>
+        <label class="full-span">Descripción (opcional)<textarea formControlName="descripcion" rows="2" maxlength="500"></textarea></label>
+        @if (esDomicilio && form.controls.finalidad.value === 'fiscal') {
+          <p class="hint full-span">El domicilio fiscal vive en los Datos fiscales del cliente (D-40): este tipo no admite domicilios adicionales.</p>
+        }
+        <label class="checkbox-inline"><input type="checkbox" formControlName="activo" />Activo</label>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" [disabled]="guardando()" (click)="cancelar()">Cancelar</button>
+        <button type="submit" class="btn-primary" title="Guardar (Ctrl+Enter)" [disabled]="guardando()">{{ guardando() ? 'Guardando…' : 'Guardar' }}</button>
+      </div>
+    </form>
+  </div>
+}
+
+<app-confirm-dialog
+  [visible]="porCambiarEstado() !== null"
+  [titulo]="porCambiarEstado()?.activo ? 'Inactivar' : 'Reactivar'"
+  [mensaje]="
+    porCambiarEstado()?.activo
+      ? '¿Inactivar «' + porCambiarEstado()?.nombre + '»? Se conserva en los registros existentes, pero ya no se ofrecerá en nuevas asignaciones.'
+      : '¿Reactivar «' + porCambiarEstado()?.nombre + '»?'
+  "
+  [textoConfirmar]="porCambiarEstado()?.activo ? 'Inactivar' : 'Reactivar'"
+  (confirmar)="cambiarEstado()"
+  (cancelar)="porCambiarEstado.set(null)"
+/>
+
+<app-confirm-dialog
+  [visible]="confirmarCarga()"
+  titulo="Cargar valores recomendados"
+  mensaje="Se agregarán los valores recomendados que todavía no existan en este catálogo. No se modifican nombres personalizados ni se reactivan registros inactivos."
+  textoConfirmar="Cargar"
+  (confirmar)="cargarRecomendados()"
+  (cancelar)="confirmarCarga.set(false)"
+/>
+
+<app-confirm-dialog
+  [visible]="avisoCierre()"
+  titulo="Cambios sin guardar"
+  mensaje="Este formulario tiene cambios sin guardar. ¿Seguro que quieres cerrarlo sin guardarlos?"
+  textoConfirmar="Cerrar sin guardar"
+  (confirmar)="avisoCierre.set(false); modalAbierto.set(false)"
+  (cancelar)="avisoCierre.set(false)"
+/>

@@ -1,11 +1,28 @@
 import { ChangeDetectionStrategy, Component, effect, inject, input, output, signal } from '@angular/core';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
+import { firstValueFrom } from 'rxjs';
 import { DataClientService } from '../../../core/services/data-client.service';
+import { SupabaseService } from '../../../core/services/supabase.service';
+import { esResultadoIncierto, mensajeErrorClientes } from '../../clientes/servicios/clientes-errores';
 import { ToastService } from '../../../shared/services/toast.service';
 import { SelectBuscableComponent, OpcionBuscable } from '../../../shared/components/select-buscable/select-buscable.component';
 import { TipoListaPrecio } from '../../inventario/tipos-lista-precio/tipo-lista-precio.model';
 import { Cliente } from './cliente.model';
 import { RegimenFiscal } from '../regimenes-fiscales/regimen-fiscal.model';
+
+interface CoincidenciaVentas {
+  nombre: string;
+  clave: string;
+}
+
+/** Respuesta de `ventas.fn_cliente_guardar` (Mandato 91.4.1). */
+interface ResultadoGuardarVentas {
+  ok: boolean;
+  id?: number;
+  repetida?: boolean;
+  motivo?: 'CONFLICTO_CONCURRENCIA' | 'DUPLICADO_CONFIRMADO' | 'REQUIERE_CONFIRMACION';
+  coincidencias?: { confirmados?: CoincidenciaVentas[]; posibles?: CoincidenciaVentas[] };
+}
 
 /**
  * Formulario de alta/edición de Cliente con datos fiscales — se usa tanto
@@ -71,7 +88,16 @@ export class ClienteFormModalComponent {
    *  Clientes y en Cobro (mismo componente); no cambia ninguna validación. */
   protected readonly guardando = signal(false);
 
+  /** Mandato 91.4.1 (R-1): coincidencias que el servidor pide confirmar antes de guardar. */
+  protected readonly confirmacionDuplicado = signal<string | null>(null);
+
+  /** Clave de operación del alta en curso: se genera antes del primer intento y se conserva en
+   *  los reintentos de la MISMA captura (si la respuesta se perdió, el servidor devuelve el
+   *  cliente ya creado en lugar de crear otro). Se descarta al abrir el modal de nuevo. */
+  private claveOperacion: string | null = null;
+
   private readonly data = inject(DataClientService);
+  private readonly sb = inject(SupabaseService).cliente;
   private readonly toast = inject(ToastService);
   private readonly fb = inject(FormBuilder);
 
@@ -131,6 +157,8 @@ export class ClienteFormModalComponent {
     effect(() => {
       const cliente = this.clienteEnEdicion();
       if (!this.visible()) return;
+      this.claveOperacion = null;
+      this.confirmacionDuplicado.set(null);
 
       if (cliente) {
         this.form.reset({
@@ -239,7 +267,10 @@ export class ClienteFormModalComponent {
 
   }
 
-  guardar(): void {
+  /** Mandato 91.4.1 (R-1): alta y edición por `ventas.fn_cliente_guardar` (nunca escritura
+   *  directa a la vista). El servidor aplica obligatorios, duplicados, permisos (inactivar /
+   *  reactivar solo administradores) y concurrencia optimista con la versión leída. */
+  async guardar(confirmarDuplicado = false): Promise<void> {
     if (this.guardando()) return;
     if (this.form.invalid) {
       this.form.markAllAsTouched();
@@ -247,40 +278,79 @@ export class ClienteFormModalComponent {
     }
 
     const valor = this.form.getRawValue();
-    const payload = {
-      ...valor,
-      rfc: valor.rfc.toUpperCase().trim(),
-      regimenFiscalClave: valor.regimenFiscalClave || null,
+    const texto = (v: string): string | null => v.trim() || null;
+    const datos = {
+      nombre: valor.nombre.trim(),
+      rfc: texto(valor.rfc.toUpperCase()),
+      es_extranjero: valor.esExtranjero,
+      regimen_fiscal_clave: valor.regimenFiscalClave || null,
       pais: valor.pais || 'México',
-      codigoPostal: valor.codigoPostal || null,
-      colonia: valor.colonia || null,
-      calle: valor.calle || null,
-      numeroExterior: valor.numeroExterior || null,
-      numeroInterior: valor.numeroInterior || null,
-      estado: valor.estado || null,
-      municipio: valor.municipio || null,
-      localidad: valor.localidad || null,
-      correo: valor.correo || null,
-      telefono: valor.telefono || null,
-      listaPrecioPredeterminadaId: valor.listaPrecioPredeterminadaId ? Number(valor.listaPrecioPredeterminadaId) : null,
-      esGenerico: this.clienteEnEdicion()?.esGenerico ?? false,
+      codigo_postal: texto(valor.codigoPostal),
+      colonia: texto(valor.colonia),
+      calle: texto(valor.calle),
+      numero_exterior: texto(valor.numeroExterior),
+      numero_interior: texto(valor.numeroInterior),
+      estado: texto(valor.estado),
+      municipio: texto(valor.municipio),
+      localidad: texto(valor.localidad),
+      correo: texto(valor.correo),
+      telefono: texto(valor.telefono),
+      lista_precio_predeterminada_id: valor.listaPrecioPredeterminadaId ? Number(valor.listaPrecioPredeterminadaId) : null,
+      activo: valor.activo,
     };
-    const esEdicion = this.clienteEnEdicion() !== null;
-    const peticion = esEdicion
-      ? this.data.modificacion<Cliente>('Cliente', payload)
-      : this.data.alta<Cliente>('Cliente', payload);
+    const edicion = this.clienteEnEdicion();
+    if (!edicion && !this.claveOperacion) this.claveOperacion = crypto.randomUUID();
 
     this.guardando.set(true);
-    peticion.subscribe({
-      next: (cliente) => {
-        this.guardando.set(false);
-        this.toast.exito(esEdicion ? 'Cliente actualizado.' : 'Cliente creado.');
-        this.guardado.emit(cliente);
-      },
-      // El DataClientService ya muestra el toast de error; aquí solo se
-      // libera el botón para poder corregir y reintentar.
-      error: () => this.guardando.set(false),
-    });
+    this.confirmacionDuplicado.set(null);
+    try {
+      const { data, error } = await this.sb.schema('ventas').rpc('fn_cliente_guardar', {
+        p_id: edicion?.id ?? null,
+        p_datos: datos,
+        p_version: edicion ? (edicion.fechaModificacion ?? edicion.fechaCreacion ?? null) : null,
+        p_confirmar_posible_duplicado: confirmarDuplicado,
+        p_clave_operacion: edicion ? null : this.claveOperacion,
+      });
+      if (error) throw error;
+      const r = data as ResultadoGuardarVentas;
+      if (!r.ok) {
+        this.atenderRechazo(r);
+        return;
+      }
+      const cliente = await firstValueFrom(this.data.getById<Cliente>('Cliente', Number(r.id)));
+      this.claveOperacion = null;
+      this.toast.exito(edicion ? 'Cliente actualizado.' : r.repetida ? 'El cliente ya se había registrado.' : 'Cliente creado.');
+      this.guardado.emit(cliente);
+    } catch (error) {
+      // Resultado incierto (red): se conserva la clave para que el reintento no duplique.
+      this.toast.error(
+        esResultadoIncierto(error)
+          ? 'No se confirmó el guardado por un problema de conexión. Pulsa Guardar de nuevo: no se duplicará el cliente.'
+          : mensajeErrorClientes(error),
+      );
+    } finally {
+      this.guardando.set(false);
+    }
+  }
+
+  private atenderRechazo(r: ResultadoGuardarVentas): void {
+    const lista = [...(r.coincidencias?.confirmados ?? []), ...(r.coincidencias?.posibles ?? [])]
+      .slice(0, 3)
+      .map((c) => `${c.nombre} (${c.clave})`)
+      .join(', ');
+    if (r.motivo === 'CONFLICTO_CONCURRENCIA') {
+      this.toast.error('Otro usuario modificó este cliente mientras lo editabas. Cierra y vuelve a abrirlo para ver la versión actual.');
+    } else if (r.motivo === 'DUPLICADO_CONFIRMADO') {
+      this.toast.error(`Ya existe un cliente con ese RFC: ${lista}.`);
+    } else if (r.motivo === 'REQUIERE_CONFIRMACION') {
+      this.confirmacionDuplicado.set(`Posibles clientes repetidos: ${lista}. ¿Guardar de todos modos?`);
+    } else {
+      this.toast.error('No se pudo guardar el cliente.');
+    }
+  }
+
+  protected confirmarDuplicado(): void {
+    void this.guardar(true);
   }
 
   cancelar(): void {

@@ -1,0 +1,193 @@
+<div class="page-header"><h1>Campos personalizados</h1></div>
+<p class="hint" style="margin:-6px 0 12px;">
+  Datos adicionales propios de tu negocio. Se capturan en la sección General del cliente (D-22). Límites: {{ limites.activos }} activos,
+  {{ limites.grid }} visibles en el grid, {{ limites.filtros }} filtrables y {{ limites.opciones }} opciones por campo.
+</p>
+
+<div class="grid-toolbar">
+  @if (ctx.esAdmin) {
+    <button type="button" class="toolbar-btn" (click)="nuevo()">+ Nuevo campo</button>
+  }
+  <span class="grid-badge grid-badge-neutral">Activos {{ activos().length }}/{{ limites.activos }}</span>
+  <span class="grid-badge grid-badge-neutral">En grid {{ enGrid() }}/{{ limites.grid }}</span>
+  <span class="grid-badge grid-badge-neutral">Filtrables {{ filtrables() }}/{{ limites.filtros }}</span>
+  <div class="grid-filter">
+    <label class="board-filter-field board-filter-checkbox" style="margin:0;">
+      <input type="checkbox" [checked]="mostrarInactivos()" (change)="mostrarInactivos.set($any($event.target).checked)" />
+      Mostrar inactivos
+    </label>
+  </div>
+</div>
+
+@if (cargando()) {
+  <p class="empty">Cargando…</p>
+} @else if (!visibles().length) {
+  <p class="empty" style="margin-top:20px;">No hay campos personalizados{{ mostrarInactivos() ? '' : ' activos' }}.</p>
+} @else {
+  <div class="grid-table-scroll">
+    <table class="grid-table">
+      <thead>
+        <tr>
+          <th>Orden</th>
+          <th>Clave</th>
+          <th>Nombre</th>
+          <th>Tipo</th>
+          <th>Alcance</th>
+          <th>Obligatorio</th>
+          <th>Ficha</th>
+          <th>Grid</th>
+          <th>Filtrable</th>
+          <th>Opciones</th>
+          <th>Activo</th>
+          @if (ctx.esAdmin) {<th>Acciones</th>}
+        </tr>
+      </thead>
+      <tbody>
+        @for (c of visibles(); track c.id) {
+          <tr>
+            <td>{{ c.orden }}</td>
+            <td><code>{{ c.clave }}</code></td>
+            <td>{{ c.nombre }}</td>
+            <td>{{ etiquetasTipo[c.tipo] }}</td>
+            <td>{{ c.alcance === 'ambos' ? 'Cliente y prospecto' : c.alcance === 'cliente' ? 'Cliente' : 'Prospecto' }}</td>
+            <td>{{ c.obligatorio ? 'Sí' : 'No' }}</td>
+            <td>{{ c.visible_ficha ? 'Sí' : 'No' }}</td>
+            <td>{{ c.visible_grid ? 'Sí' : 'No' }}</td>
+            <td>{{ c.filtrable ? 'Sí' : 'No' }}</td>
+            <td>{{ resumenOpciones(c) }}</td>
+            <td><span class="grid-badge" [class.grid-badge-success]="c.activo" [class.grid-badge-muted]="!c.activo">{{ c.activo ? 'Sí' : 'No' }}</span></td>
+            @if (ctx.esAdmin) {
+              <td style="white-space:nowrap;">
+                <button type="button" class="grid-action-btn grid-action-icon" title="Editar" aria-label="Editar" (click)="editar(c)">✏️</button>
+                <button type="button" class="grid-action-btn grid-action-icon" [title]="c.activo ? 'Desactivar' : 'Reactivar'" (click)="porCambiarEstado.set(c)">{{ c.activo ? '🚫' : '✅' }}</button>
+              </td>
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+}
+
+@if (borrador(); as b) {
+  <div class="modal-overlay show">
+    <div class="modal-box" style="max-width:980px;width:96%;">
+      <h3>{{ b.id ? 'Editar campo' : 'Nuevo campo' }}</h3>
+      <div class="edit-form form-grid-3col" style="max-width:none;margin-bottom:14px;">
+        <label>
+          Nombre
+          <input type="text" maxlength="80" [ngModel]="b.nombre" (ngModelChange)="cambiar('nombre', $event)" (blur)="sugerirClave(b.nombre)" />
+        </label>
+        <label>
+          Clave {{ b.id ? '(inmutable)' : '' }}
+          <input type="text" maxlength="40" [readonly]="!!b.id" [ngModel]="b.clave" (ngModelChange)="cambiar('clave', $event)" />
+          @if (b.clave && !claveValida(b.clave)) {
+            <small class="form-error">Minúsculas, números y guion bajo; inicia con letra (2 a 40).</small>
+          }
+        </label>
+        <label>
+          Tipo de dato
+          <select [ngModel]="b.tipo" (ngModelChange)="cambiar('tipo', $event)">
+            @for (t of tiposPermitidos(); track t) {
+              <option [value]="t">{{ etiquetasTipo[t] }}</option>
+            }
+          </select>
+          @if (b.id) {
+            <small class="hint">Solo se ofrecen cambios que no pierden información.</small>
+          }
+        </label>
+        <label>
+          Alcance
+          <select [ngModel]="b.alcance" (ngModelChange)="cambiar('alcance', $event)">
+            <option value="cliente">Cliente</option>
+            <option value="prospecto">Prospecto (captura en 91.5)</option>
+            <option value="ambos">Cliente y prospecto</option>
+          </select>
+        </label>
+        <label>
+          Orden
+          <input type="number" min="0" [ngModel]="b.orden" (ngModelChange)="cambiar('orden', $event)" />
+        </label>
+        <label>
+          Texto de ayuda
+          <input type="text" maxlength="300" [ngModel]="b.ayuda" (ngModelChange)="cambiar('ayuda', $event)" />
+        </label>
+        <label class="full-span">
+          Descripción
+          <input type="text" maxlength="500" [ngModel]="b.descripcion" (ngModelChange)="cambiar('descripcion', $event)" />
+        </label>
+        <div class="full-span" style="display:flex;flex-wrap:wrap;gap:8px 22px;">
+          <label class="checkbox-inline"><input type="checkbox" [ngModel]="b.obligatorio" (ngModelChange)="cambiar('obligatorio', $event)" />Obligatorio</label>
+          <label class="checkbox-inline"><input type="checkbox" [ngModel]="b.visible_ficha" (ngModelChange)="cambiar('visible_ficha', $event)" />Visible en ficha</label>
+          <label class="checkbox-inline"><input type="checkbox" [ngModel]="b.visible_grid" (ngModelChange)="cambiar('visible_grid', $event)" />Visible en grid</label>
+          <label class="checkbox-inline"><input type="checkbox" [ngModel]="b.filtrable" (ngModelChange)="cambiar('filtrable', $event)" />Disponible como filtro</label>
+          <label class="checkbox-inline"><input type="checkbox" [ngModel]="b.activo" (ngModelChange)="cambiar('activo', $event)" />Activo</label>
+        </div>
+        @if (b.obligatorio) {
+          <p class="hint full-span" style="margin:0;">
+            La obligatoriedad aplica a altas y a ediciones de este campo; no invalida clientes existentes ni bloquea el alta rápida.
+          </p>
+        }
+
+        @if (b.tipo === 'lista' || b.tipo === 'lista_multiple') {
+          <div class="full-span">
+            <strong style="font-size:13px;">Opciones ({{ b.opciones.length }}/{{ limites.opciones }})</strong>
+            @for (o of b.opciones; track $index; let i = $index) {
+              <div style="display:grid;grid-template-columns:1fr 1.4fr auto auto;gap:8px;align-items:center;margin-top:6px;">
+                <input type="text" placeholder="valor" maxlength="100" [readonly]="opcionExistente(o)" [ngModel]="o.valor" (ngModelChange)="cambiarOpcion(i, 'valor', $event)" />
+                <input type="text" placeholder="etiqueta" maxlength="100" [ngModel]="o.etiqueta" (ngModelChange)="cambiarOpcion(i, 'etiqueta', $event)" />
+                <label class="checkbox-inline" style="font-size:12px;"><input type="checkbox" [ngModel]="o.activo !== false" (ngModelChange)="cambiarOpcion(i, 'activo', $event)" />Activa</label>
+                @if (!opcionExistente(o)) {
+                  <button type="button" class="btn-secondary small" (click)="quitarOpcion(i)">Quitar</button>
+                } @else {
+                  <small class="hint" title="Las opciones guardadas no se eliminan: se desactivan.">guardada</small>
+                }
+              </div>
+            }
+            <button type="button" class="btn-secondary small" style="margin-top:8px;" [disabled]="b.opciones.length >= limites.opciones" (click)="agregarOpcion()">+ Opción</button>
+          </div>
+        }
+
+        <label class="full-span">
+          Valor predeterminado
+          <app-campo-valor [tipo]="b.tipo" [opciones]="b.opciones" [valor]="b.valor_predeterminado" (cambio)="cambiarPredeterminado($event)" />
+        </label>
+
+        <div class="panel full-span" style="padding:12px 16px;">
+          <small class="hint">Vista previa: así lo verá quien capture el cliente</small>
+          <label style="margin-top:6px;">
+            {{ b.nombre || 'Nombre del campo' }}{{ b.obligatorio ? ' *' : '' }}
+            <app-campo-valor [tipo]="b.tipo" [opciones]="b.opciones" [valor]="b.valor_predeterminado" />
+            @if (b.ayuda) {<small class="hint">{{ b.ayuda }}</small>}
+          </label>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" [disabled]="guardando()" (click)="cancelar()">Cancelar</button>
+        <button type="button" class="btn-primary" [disabled]="guardando()" (click)="guardar()">{{ guardando() ? 'Guardando…' : 'Guardar' }}</button>
+      </div>
+    </div>
+  </div>
+}
+
+<app-confirm-dialog
+  [visible]="porCambiarEstado() !== null"
+  [titulo]="porCambiarEstado()?.activo ? 'Desactivar campo' : 'Reactivar campo'"
+  [mensaje]="
+    porCambiarEstado()?.activo
+      ? 'El campo «' + porCambiarEstado()?.nombre + '» dejará de capturarse. Los valores ya guardados se conservan.'
+      : '¿Reactivar «' + porCambiarEstado()?.nombre + '»?'
+  "
+  [textoConfirmar]="porCambiarEstado()?.activo ? 'Desactivar' : 'Reactivar'"
+  (confirmar)="cambiarEstado()"
+  (cancelar)="porCambiarEstado.set(null)"
+/>
+
+<app-confirm-dialog
+  [visible]="avisoCierre()"
+  titulo="Cambios sin guardar"
+  mensaje="Este formulario tiene cambios sin guardar. ¿Seguro que quieres cerrarlo sin guardarlos?"
+  textoConfirmar="Cerrar sin guardar"
+  (confirmar)="avisoCierre.set(false); borrador.set(null)"
+  (cancelar)="avisoCierre.set(false)"
+/>

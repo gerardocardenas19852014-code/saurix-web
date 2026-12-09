@@ -1,0 +1,195 @@
+<div class="page-header"><h1>Parámetros generales</h1></div>
+
+@if (!ctx.esAdmin) {
+  <p class="hint">Solo un administrador puede modificar los parámetros. Se muestran en modo consulta.</p>
+}
+
+@if (cargando()) {
+  <p class="empty">Cargando parámetros…</p>
+} @else if (!borrador()) {
+  <p class="form-error">Tu empresa todavía no tiene parámetros del módulo Clientes.</p>
+} @else {
+  @let b = borrador()!;
+  <div class="tab-bar" role="tablist">
+    <button type="button" role="tab" class="tab-btn" [class.is-active]="pestana() === 'general'" (click)="pestana.set('general')">General</button>
+    <button type="button" role="tab" class="tab-btn" [class.is-active]="pestana() === 'numeracion'" (click)="pestana.set('numeracion')">Numeración</button>
+    <button type="button" role="tab" class="tab-btn" [class.is-active]="pestana() === 'duplicados'" (click)="pestana.set('duplicados')">Duplicados</button>
+    <button type="button" role="tab" class="tab-btn" [class.is-active]="pestana() === 'captura'" (click)="pestana.set('captura')">Captura</button>
+    <button type="button" role="tab" class="tab-btn" [class.is-active]="pestana() === 'perfiles'" (click)="pestana.set('perfiles')">Perfiles</button>
+  </div>
+
+  <fieldset class="edit-form form-grid-3col tab-panel" style="border:none;padding:14px 0;margin:0;max-width:1100px;" [disabled]="!ctx.esAdmin">
+    @switch (pestana()) {
+      @case ('general') {
+        <label>
+          Perfil de empresa
+          <input type="text" [value]="b.perfil" readonly />
+          <small class="hint">Se cambia en la pestaña Perfiles.</small>
+        </label>
+        <label>
+          Responsable predeterminado
+          <select [ngModel]="b.responsable_predeterminado_usuario_id" (ngModelChange)="cambiar('responsable_predeterminado_usuario_id', $event)">
+            <option [ngValue]="null">Sin responsable predeterminado</option>
+            @for (u of usuarios(); track u.id) {
+              <option [ngValue]="u.id">{{ u.nombre }}</option>
+            }
+          </select>
+        </label>
+        <span></span>
+        <label class="checkbox-inline">
+          <input type="checkbox" [ngModel]="b.alta_rapida_habilitada" (ngModelChange)="cambiar('alta_rapida_habilitada', $event)" />
+          Alta rápida habilitada (Cobro, Cotizaciones y Pedidos)
+        </label>
+        <label class="checkbox-inline">
+          <input type="checkbox" [ngModel]="b.notas_habilitadas" (ngModelChange)="cambiar('notas_habilitadas', $event)" />
+          Notas habilitadas en la ficha del cliente
+        </label>
+      }
+      @case ('numeracion') {
+        <label>
+          Prefijo de clientes
+          <input
+            type="text"
+            maxlength="6"
+            style="text-transform:uppercase;"
+            [ngModel]="b.clave_prefijo"
+            (ngModelChange)="cambiar('clave_prefijo', $event.toUpperCase())"
+            [class.ng-invalid]="!prefijoValido()"
+          />
+          @if (!prefijoValido()) {
+            <small class="form-error">De 1 a 6 letras mayúsculas o números.</small>
+          }
+        </label>
+        <label>
+          Longitud mínima (4 a 10)
+          <input type="number" min="4" max="10" [ngModel]="b.clave_longitud" (ngModelChange)="cambiar('clave_longitud', $event)" />
+          @if (!longitudValida()) {
+            <small class="form-error">Debe estar entre 4 y 10.</small>
+          }
+        </label>
+        <label>
+          Vista previa de la siguiente clave
+          <input type="text" [value]="vistaClave()" readonly />
+        </label>
+        <p class="hint full-span">
+          Valor predeterminado: CLI-000001 (prefijo CLI, longitud 6). La longitud es un relleno mínimo: al superarla la clave crece,
+          nunca se trunca (D-44). Los cambios no modifican las claves ya asignadas, que son inmutables, y el contador nunca se reinicia.
+          «Público en General» conserva CLI-000000.
+        </p>
+      }
+      @case ('duplicados') {
+        <label>
+          RFC
+          <select [ngModel]="b.duplicados_rfc" (ngModelChange)="cambiar('duplicados_rfc', $event)">
+            <option value="bloquear">Bloquear (recomendado)</option>
+            <option value="advertir">Advertir</option>
+          </select>
+        </label>
+        <label>
+          Nombre
+          <select [ngModel]="b.duplicados_nombre" (ngModelChange)="cambiar('duplicados_nombre', $event)">
+            <option value="advertir">Advertir</option>
+            <option value="ignorar">No revisar</option>
+          </select>
+        </label>
+        <label>
+          Teléfono
+          <select [ngModel]="b.duplicados_telefono" (ngModelChange)="cambiar('duplicados_telefono', $event)">
+            <option value="advertir">Advertir</option>
+            <option value="ignorar">No revisar</option>
+          </select>
+        </label>
+        <label>
+          Correo electrónico
+          <select [ngModel]="b.duplicados_correo" (ngModelChange)="cambiar('duplicados_correo', $event)">
+            <option value="advertir">Advertir</option>
+            <option value="ignorar">No revisar</option>
+          </select>
+        </label>
+        <p class="hint full-span">
+          El RFC se bloquea por omisión (D-14). Las excepciones son administrativas y quedan auditadas; se registran desde el aviso de
+          duplicado al guardar un cliente. Estas opciones no desactivan las restricciones de integridad (clave única, un solo «Público en
+          General», principales únicos).
+        </p>
+      }
+      @case ('captura') {
+        <p class="hint full-span" style="margin:0;">
+          El nombre siempre es obligatorio. Las nuevas obligaciones aplican a altas y a los campos que se editen; no invalidan clientes
+          existentes. El alta rápida solo exige los obligatorios de nombre, teléfono y correo: los campos avanzados nunca la bloquean.
+        </p>
+        <label class="checkbox-inline"><input type="checkbox" checked disabled /> Nombre (siempre)</label>
+        @for (c of camposPermitidos; track c) {
+          <label class="checkbox-inline">
+            <input type="checkbox" [checked]="b.campos_obligatorios.includes(c)" (change)="alternarObligatorio(c, $any($event.target).checked)" />
+            {{ etiquetasCampo[c] }} @if (avanzados.includes(c)) {<small class="hint">&nbsp;(módulo Clientes)</small>}
+          </label>
+        }
+      }
+      @case ('perfiles') {
+        <label>
+          Perfil
+          <select [ngModel]="perfilElegido()" (ngModelChange)="perfilElegido.set($event); vistaPrevia.set(null)">
+            @for (p of perfiles; track p) {
+              <option [value]="p">{{ p }}</option>
+            }
+          </select>
+        </label>
+        <div style="display:flex;align-items:flex-end;gap:8px;">
+          <button type="button" class="btn-secondary small" [disabled]="calculandoVista()" (click)="previsualizar()">
+            {{ calculandoVista() ? 'Calculando…' : 'Ver cambios' }}
+          </button>
+        </div>
+        <span></span>
+        @if (vistaPrevia(); as v) {
+          <div class="panel full-span" style="padding:14px 18px;">
+            <p style="margin:0 0 6px;"><strong>Perfil actual:</strong> {{ v.perfil_actual }} → <strong>{{ v.perfil }}</strong></p>
+            <p style="margin:0 0 6px;"><strong>Obligatorios actuales:</strong> {{ etiquetasObligatorios(v.campos_obligatorios_actuales) }}</p>
+            <p style="margin:0 0 6px;">
+              <strong>Obligatorios con el perfil:</strong> {{ etiquetasObligatorios(v.campos_obligatorios_nuevos) }}
+              @if (!v.cambia_obligatorios) {<em>(sin cambios)</em>}
+            </p>
+            <p style="margin:0 0 6px;">
+              <strong>Catálogos sugeridos:</strong>
+              {{ v.catalogos_sugeridos.length ? v.catalogos_sugeridos.map(nombreCatalogo).join(', ') : 'ninguno' }}
+              <small class="hint">(no se cargan automáticamente: usa «Cargar valores recomendados» en cada catálogo)</small>
+            </p>
+            @if (v.requiere_confirmacion) {
+              <p class="form-error" style="margin:8px 0;">Este perfil sobrescribe tu configuración de captura actual: se pedirá confirmación.</p>
+            }
+            <p class="hint" style="margin:0 0 10px;">{{ v.nota }}</p>
+            <button type="button" class="btn-primary small" [disabled]="aplicandoPerfil() || !ctx.esAdmin" (click)="solicitarAplicar()">
+              {{ aplicandoPerfil() ? 'Aplicando…' : 'Aplicar perfil' }}
+            </button>
+          </div>
+        }
+      }
+    }
+  </fieldset>
+
+  @if (pestana() !== 'perfiles' && ctx.esAdmin) {
+    <div class="modal-actions" style="justify-content:flex-start;">
+      <button type="button" class="btn-secondary" [disabled]="!hayCambios() || guardando()" (click)="descartar()">Descartar cambios</button>
+      <button type="button" class="btn-primary" [disabled]="!hayCambios() || guardando()" (click)="guardar()">
+        {{ guardando() ? 'Guardando…' : 'Guardar' }}
+      </button>
+    </div>
+  }
+}
+
+<app-confirm-dialog
+  [visible]="conflicto()"
+  titulo="Otro usuario cambió los parámetros"
+  mensaje="Los parámetros se modificaron desde otra sesión después de que abriste esta ventana. Recarga para ver los valores actuales (tus cambios no se guardaron)."
+  textoConfirmar="Recargar"
+  (confirmar)="recargar()"
+  (cancelar)="conflicto.set(false)"
+/>
+
+<app-confirm-dialog
+  [visible]="confirmarSobrescribir()"
+  titulo="Sobrescribir configuración"
+  [mensaje]="'El perfil ' + perfilElegido() + ' reemplazará los campos obligatorios configurados. ¿Continuar?'"
+  textoConfirmar="Sobrescribir"
+  (confirmar)="aplicarPerfil(true)"
+  (cancelar)="confirmarSobrescribir.set(false)"
+/>

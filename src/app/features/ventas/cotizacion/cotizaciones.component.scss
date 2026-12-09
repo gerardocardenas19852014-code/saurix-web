@@ -21,3 +21,7 @@
   padding-top: 14px;
   margin-top: auto;
 }
+
+// Mandato 91.4 — selector de cliente + botón de alta rápida.
+.cot-cliente-fila { display: flex; gap: 6px; align-items: center; }
+.cot-cliente-fila > app-select-buscable { flex: 1 1 auto; min-width: 0; }

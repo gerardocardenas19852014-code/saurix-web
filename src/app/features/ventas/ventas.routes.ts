@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { FUNCIONES_SERVIDOR } from '../../core/config/funciones-servidor';
 
 export const VENTAS_ROUTES: Routes = [
   {
@@ -14,9 +15,23 @@ export const VENTAS_ROUTES: Routes = [
     loadComponent: () => import('./historial/historial-ventas.component').then((m) => m.HistorialVentasComponent),
   },
   {
+    // Mandato 91.4 (N.3): con el esquema clientes expuesto, Ventas usa la MISMA lista y ficha
+    // del núcleo central (una sola implementación; filtros/columnas según licencia). Sin la
+    // bandera se conserva la pantalla compatible de siempre.
     path: 'clientes',
-    loadComponent: () => import('./clientes/clientes.component').then((m) => m.ClientesComponent),
+    loadComponent: () =>
+      FUNCIONES_SERVIDOR.moduloClientes
+        ? import('../clientes/lista/clientes-lista.component').then((m) => m.ClientesListaComponent)
+        : import('./clientes/clientes.component').then((m) => m.ClientesComponent),
   },
+  ...(FUNCIONES_SERVIDOR.moduloClientes
+    ? [
+        {
+          path: 'clientes/:id',
+          loadComponent: () => import('../clientes/ficha/cliente-ficha.component').then((m) => m.ClienteFichaComponent),
+        },
+      ]
+    : []),
   {
     path: 'regimenes-fiscales',
     loadComponent: () =>

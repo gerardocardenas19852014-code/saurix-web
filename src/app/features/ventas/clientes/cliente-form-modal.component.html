@@ -126,6 +126,14 @@
         </div>
       }
 
+      @if (confirmacionDuplicado(); as aviso) {
+        <div class="aviso-duplicado" role="alert">
+          <span>{{ aviso }}</span>
+          <button type="button" class="btn-secondary" (click)="confirmacionDuplicado.set(null)">Revisar</button>
+          <button type="button" class="btn-primary" [disabled]="guardando()" (click)="confirmarDuplicado()">Guardar de todos modos</button>
+        </div>
+      }
+
       <div class="modal-actions">
         <button type="button" class="btn-secondary" (click)="cancelar()">Cancelar</button>
         <button type="submit" class="btn-primary" [disabled]="guardando()">{{ guardando() ? 'Guardando…' : 'Guardar' }}</button>

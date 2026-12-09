@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
 import { LicenciaModulosService } from '../../../core/services/licencia-modulos.service';
+import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 
 interface ModuloTile {
   ruta: string;
@@ -20,6 +21,10 @@ const MODULOS: ModuloTile[] = [
   { ruta: '/proyectos', icono: '📋', etiqueta: 'Gestión de Proyectos', clase: 'module-tile-indigo', clave: 'proyectos' },
   { ruta: '/inventario', icono: '📦', etiqueta: 'Inventario', clase: 'module-tile-accent', clave: 'inventario' },
   { ruta: '/ventas', icono: '🧾', etiqueta: 'Ventas', clase: 'module-tile-danger', clave: 'ventas' },
+  // Mandato 91.4: solo con el esquema `clientes` expuesto (bandera) y la licencia.
+  ...(FUNCIONES_SERVIDOR.moduloClientes
+    ? [{ ruta: '/clientes', icono: '👥', etiqueta: 'Clientes', clase: 'module-tile-teal', clave: 'clientes' }]
+    : []),
 ];
 
 @Component({

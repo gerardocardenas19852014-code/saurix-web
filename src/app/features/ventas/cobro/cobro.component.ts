@@ -36,6 +36,7 @@ import { nombreCompletoUsuario } from '../../seguridad/usuarios/usuario.model';
 import { Cliente } from '../clientes/cliente.model';
 import { ClienteService } from '../clientes/cliente.service';
 import { ClienteFormModalComponent } from '../clientes/cliente-form-modal.component';
+import { ClienteAltaRapidaComponent, ClienteSeleccionado } from '../../clientes/alta-rapida/cliente-alta-rapida.component';
 import { TurnoCaja } from '../turno/turno-caja.model';
 import { TurnoCajaService } from '../turno/turno-caja.service';
 import { CANALES_SUGERIDOS, folioSugeridoDespuesDe, folioSugeridoVenta, nuevaClaveOperacion, ResultadoInciertoError, VentaService } from '../venta/venta.service';
@@ -119,7 +120,7 @@ const TOPE_FILAS_POR_PRODUCTO = 20;
 @Component({
   selector: 'app-cobro',
   standalone: true,
-  imports: [NgTemplateOutlet, ReactiveFormsModule, SelectBuscableComponent, ClienteFormModalComponent, EscaneoCodigoComponent],
+  imports: [NgTemplateOutlet, ReactiveFormsModule, SelectBuscableComponent, ClienteFormModalComponent, ClienteAltaRapidaComponent, EscaneoCodigoComponent],
   templateUrl: './cobro.component.html',
   styleUrl: './cobro.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -971,7 +972,8 @@ export class CobroComponent implements OnInit, OnDestroy {
   };
 
   private etiquetaCliente(c: Cliente): string {
-    return c.esGenerico ? c.nombre : `${c.nombre} — ${c.rfc}`;
+    // Mandato 91.4: el alta rápida crea clientes sin RFC (opcional en el núcleo) — no mostrar "null".
+    return c.esGenerico || !c.rfc ? c.nombre : `${c.nombre} — ${c.rfc}`;
   }
 
   /** Etiqueta del cliente ya elegido, para que app-select-buscable (en
@@ -998,6 +1000,23 @@ export class CobroComponent implements OnInit, OnDestroy {
 
   abrirNuevoCliente(): void {
     this.modalClienteAbierto.set(true);
+  }
+
+  /** Mandato 91.4: alta rápida común (núcleo central) activa con la bandera moduloClientes. */
+  protected readonly moduloClientes = FUNCIONES_SERVIDOR.moduloClientes;
+
+  /** El alta rápida devuelve id/clave/nombre; Cobro trabaja con el modelo de
+   *  Ventas (precio, puntos), así que se relee ESE cliente por id (una fila,
+   *  vista de compatibilidad ventas.cliente bajo RLS). */
+  protected async alSeleccionarAltaRapida(s: ClienteSeleccionado): Promise<void> {
+    try {
+      const cliente = await firstValueFrom(this.data.getById<Cliente>('Cliente', s.id));
+      this.alGuardarCliente(cliente);
+      if (s.existente) this.toast.info(`Se seleccionó el cliente existente ${s.clave}.`);
+    } catch {
+      this.toast.error('El cliente se guardó, pero no se pudo seleccionar. Búscalo por su nombre.');
+      this.modalClienteAbierto.set(false);
+    }
   }
 
   alGuardarCliente(cliente: Cliente): void {

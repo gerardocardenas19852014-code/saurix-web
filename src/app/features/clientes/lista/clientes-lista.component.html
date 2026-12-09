@@ -1,0 +1,165 @@
+<div class="page-header"><h1>{{ titulo }}</h1></div>
+
+<div class="grid-toolbar">
+  <button type="button" class="toolbar-btn" title="Nuevo cliente (Alt+N)" (click)="formulario.set({ id: null })">+ Nuevo cliente</button>
+  <button type="button" class="btn-primary small" title="Buscar (Alt+B)" (click)="buscar()">🔍 Buscar</button>
+  <button type="button" class="btn-secondary small" title="Limpiar filtros (Alt+L)" (click)="limpiar()">Limpiar filtros</button>
+  <div class="toolbar-group">
+    @if (ctx.esAdmin) {
+      <button
+        type="button"
+        class="btn-secondary small toolbar-icon-button"
+        title="Exportar CSV (filtros aplicados, solo administradores)"
+        aria-label="Exportar clientes a CSV"
+        [disabled]="!haBuscado() || exportacion.activa()"
+        (click)="exportar()"
+      >
+        ⇩
+      </button>
+    }
+    <app-preferencias-columnas
+      [columnas]="columnasElegibles()"
+      [visibles]="visibles()"
+      (cambio)="cambiarColumnas($event)"
+      (restablecer)="restablecerColumnas()"
+    />
+  </div>
+</div>
+
+<form class="board-filters cl-filtros" (ngSubmit)="buscar()">
+  <button type="submit" hidden aria-hidden="true" tabindex="-1"></button>
+  <label class="board-filter-field board-filter-field-buscar">
+    Buscar (clave, nombre, RFC, teléfono o correo)
+    <input type="search" name="texto" [ngModel]="f().texto" (ngModelChange)="cambiar('texto', $event)" />
+  </label>
+  <label class="board-filter-field">
+    Estado
+    <select name="estado" [ngModel]="f().estado" (ngModelChange)="cambiar('estado', $event)">
+      <option value="activos">Activos</option>
+      <option value="inactivos">Inactivos</option>
+      <option value="todos">Todos</option>
+    </select>
+  </label>
+  @if (licClientes) {
+    <label class="board-filter-field">
+      Tipo de cliente
+      <select name="tipo" [ngModel]="f().tipo_cliente_id" (ngModelChange)="cambiar('tipo_cliente_id', $event)">
+        <option [ngValue]="null">(todos)</option>
+        @for (o of tipos(); track o.id) {<option [ngValue]="o.id">{{ o.nombre }}</option>}
+      </select>
+    </label>
+    <label class="board-filter-field">
+      Clasificación
+      <select name="clasificacion" [ngModel]="f().clasificacion_id" (ngModelChange)="cambiar('clasificacion_id', $event)">
+        <option [ngValue]="null">(todas)</option>
+        @for (o of clasificaciones(); track o.id) {<option [ngValue]="o.id">{{ o.nombre }}</option>}
+      </select>
+    </label>
+  }
+  <button type="button" class="btn-secondary small cl-mas" [attr.aria-expanded]="masFiltros()" (click)="masFiltros.set(!masFiltros())">
+    {{ masFiltros() ? '▾ Menos filtros' : '▸ Más filtros' }}
+  </button>
+  @if (masFiltros()) {
+    <div class="cl-mas-filtros">
+      <label class="board-filter-field">Clave<input type="text" name="clave" [ngModel]="f().clave" (ngModelChange)="cambiar('clave', $event)" /></label>
+      <label class="board-filter-field">Nombre<input type="text" name="nombre" [ngModel]="f().nombre" (ngModelChange)="cambiar('nombre', $event)" /></label>
+      <label class="board-filter-field">RFC<input type="text" name="rfc" [ngModel]="f().rfc" (ngModelChange)="cambiar('rfc', $event)" /></label>
+      <label class="board-filter-field">Teléfono<input type="text" name="telefono" [ngModel]="f().telefono" (ngModelChange)="cambiar('telefono', $event)" /></label>
+      <label class="board-filter-field">Correo<input type="text" name="correo" [ngModel]="f().correo" (ngModelChange)="cambiar('correo', $event)" /></label>
+      @if (licClientes) {
+        <label class="board-filter-field">
+          Origen
+          <select name="origen" [ngModel]="f().origen_id" (ngModelChange)="cambiar('origen_id', $event)">
+            <option [ngValue]="null">(todos)</option>
+            @for (o of origenes(); track o.id) {<option [ngValue]="o.id">{{ o.nombre }}</option>}
+          </select>
+        </label>
+        <label class="board-filter-field">
+          Responsable
+          <select name="responsable" [ngModel]="f().responsable_usuario_id" (ngModelChange)="cambiar('responsable_usuario_id', $event)">
+            <option [ngValue]="null">(todos)</option>
+            @for (u of usuarios(); track u.id) {<option [ngValue]="u.id">{{ u.nombre }}</option>}
+          </select>
+        </label>
+        @for (c of camposFiltrables(); track c.clave) {
+          <label class="board-filter-field">
+            {{ c.nombre }}
+            <app-campo-valor [tipo]="c.tipo" [opciones]="c.opciones" [valor]="f().campos[c.clave] ?? null" [paraFiltro]="true" (cambio)="cambiarCampoFiltro(c.clave, $event)" />
+          </label>
+        }
+      }
+    </div>
+  }
+</form>
+
+<app-progreso-exportacion [control]="exportacion" />
+
+@if (!haBuscado()) {
+  <p class="empty" style="margin-top:20px;">Presiona Buscar para consultar registros.</p>
+} @else {
+  <app-data-table
+    [tamanoPagina]="preferenciasGrid.tamanoPagina()"
+    [columnas]="columnas()"
+    [filas]="filas()"
+    [cargando]="cargando()"
+    [modoServidor]="true"
+    [paginaExterna]="pagina()"
+    [totalExterno]="total()"
+    [campoOrdenExterno]="$any(orden())"
+    [direccionOrdenExterno]="direccion()"
+    [ocultarEditarEliminar]="true"
+    accionExtra3Etiqueta="👁"
+    accionExtra3Titulo="Ver ficha"
+    [accionExtra3Icono]="true"
+    accionExtraEtiqueta="✏️"
+    accionExtraTitulo="Editar"
+    [accionExtraIcono]="true"
+    [accionExtra2EtiquetaFn]="ctx.esAdmin ? etiquetaEstado : undefined"
+    accionExtra2Titulo="Inactivar / reactivar"
+    (accionExtra3)="verFicha($event)"
+    (accionExtra)="editar($event)"
+    (accionExtra2)="alternarEstado($event)"
+    (paginaCambio)="cambiarPagina($event)"
+    (ordenCambio)="cambiarOrden($event)"
+  />
+}
+
+@if (formulario(); as fm) {
+  <app-cliente-formulario
+    [clienteId]="fm.id"
+    (guardado)="alGuardar($event)"
+    (cerrado)="formulario.set(null)"
+    (abrirCliente)="abrirClienteDesdeFormulario($event)"
+  />
+}
+
+@if (porInactivar(); as r) {
+  <div class="modal-overlay show">
+    <div class="modal-box" style="max-width:520px;">
+      <h3>Inactivar {{ r.clave }}</h3>
+      <p>
+        «{{ r.nombre }}» dejará de ofrecerse en nuevas operaciones. No se borra: sus ventas, cotizaciones, cuentas por cobrar, abonos,
+        puntos, devoluciones, documentos e historial se conservan (D-31).
+      </p>
+      <label class="edit-form" style="max-width:none;">
+        Motivo (5 a 500 caracteres)
+        <textarea rows="3" maxlength="500" [value]="motivoInactivacion()" (input)="motivoInactivacion.set($any($event.target).value)"></textarea>
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" [disabled]="procesando()" (click)="porInactivar.set(null)">Cancelar</button>
+        <button type="button" class="btn-danger" [disabled]="procesando() || motivoInactivacion().trim().length < 5" (click)="inactivar()">
+          {{ procesando() ? 'Inactivando…' : 'Inactivar' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+<app-confirm-dialog
+  [visible]="porReactivar() !== null"
+  titulo="Reactivar cliente"
+  [mensaje]="'¿Reactivar ' + (porReactivar()?.clave ?? '') + ' · ' + (porReactivar()?.nombre ?? '') + '? El servidor vuelve a revisar que su RFC no esté duplicado.'"
+  textoConfirmar="Reactivar"
+  (confirmar)="reactivar()"
+  (cancelar)="porReactivar.set(null)"
+/>

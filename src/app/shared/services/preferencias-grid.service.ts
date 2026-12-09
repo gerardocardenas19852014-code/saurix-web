@@ -75,4 +75,30 @@ export class PreferenciasGridService {
       /* localStorage no disponible; se ignora */
     }
   }
+
+  // ── Columnas visibles por pantalla (Mandato 91.4, preferencias de columnas).
+  // Igual que los anchos: una clave de localStorage por `idGrid`. Las claves
+  // guardadas que ya no existen (p.ej. un campo personalizado desactivado) se
+  // ignoran al leer: nunca provocan errores al restaurar preferencias antiguas.
+
+  leerColumnasVisibles(idGrid: string, disponibles: readonly string[], porDefecto: readonly string[]): string[] {
+    try {
+      const crudo = localStorage.getItem(`saurix.columnasGrid.${idGrid}`);
+      if (!crudo) return [...porDefecto];
+      const valor: unknown = JSON.parse(crudo);
+      if (!Array.isArray(valor)) return [...porDefecto];
+      const validas = valor.filter((c): c is string => typeof c === 'string' && disponibles.includes(c));
+      return validas.length ? validas : [...porDefecto];
+    } catch {
+      return [...porDefecto];
+    }
+  }
+
+  guardarColumnasVisibles(idGrid: string, columnas: readonly string[]): void {
+    try {
+      localStorage.setItem(`saurix.columnasGrid.${idGrid}`, JSON.stringify(columnas));
+    } catch {
+      /* localStorage no disponible; se ignora */
+    }
+  }
 }

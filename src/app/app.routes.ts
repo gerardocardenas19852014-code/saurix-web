@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/guards/auth.guard';
 import { moduloGuard } from './core/guards/modulo.guard';
+import { clientesGuard } from './features/clientes/clientes.guard';
 import { ShellComponent } from './layout/shell/shell.component';
 
 export const routes: Routes = [
@@ -64,6 +65,13 @@ export const routes: Routes = [
         path: 'ventas',
         canActivate: [moduloGuard('ventas')],
         loadChildren: () => import('./features/ventas/ventas.routes').then((m) => m.VENTAS_ROUTES),
+      },
+
+      {
+        // Mandato 91.4 — módulo Clientes (funciones avanzadas, licencia 'clientes').
+        path: 'clientes',
+        canActivate: [clientesGuard],
+        loadChildren: () => import('./features/clientes/clientes.routes').then((m) => m.CLIENTES_ROUTES),
       },
     ],
   },

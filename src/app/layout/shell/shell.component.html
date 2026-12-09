@@ -212,6 +212,39 @@
         }
       </nav>
     }
+
+    @if (moduloActivo() === 'clientes') {
+      <span class="sidebar-label">Clientes</span>
+      <nav class="sidebar-nav" aria-label="Menú de clientes">
+        <a routerLink="/clientes" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">⌂ Inicio</a>
+
+        <button type="button" class="sidebar-group-toggle" (click)="toggleGrupo('clientes', 'Proceso')">
+          <span>{{ grupoAbierto('clientes', 'Proceso') ? '▾' : '▸' }} Proceso</span>
+        </button>
+        @if (grupoAbierto('clientes', 'Proceso')) {
+          <a routerLink="/clientes/clientes" routerLinkActive="active">👥 Clientes</a>
+        }
+
+        <button type="button" class="sidebar-group-toggle" (click)="toggleGrupo('clientes', 'Catálogos')">
+          <span>{{ grupoAbierto('clientes', 'Catálogos') ? '▾' : '▸' }} Catálogos</span>
+        </button>
+        @if (grupoAbierto('clientes', 'Catálogos')) {
+          <a routerLink="/clientes/tipos-clientes" routerLinkActive="active">🏷️ Tipos de clientes</a>
+          <a routerLink="/clientes/clasificaciones" routerLinkActive="active">⭐ Clasificaciones</a>
+          <a routerLink="/clientes/origenes" routerLinkActive="active">📣 Origen del cliente</a>
+          <a routerLink="/clientes/tipos-domicilios" routerLinkActive="active">🏠 Tipos de domicilios</a>
+          <a routerLink="/clientes/tipos-contactos" routerLinkActive="active">📇 Tipos de contactos</a>
+        }
+
+        <button type="button" class="sidebar-group-toggle" (click)="toggleGrupo('clientes', 'Configuración')">
+          <span>{{ grupoAbierto('clientes', 'Configuración') ? '▾' : '▸' }} Configuración</span>
+        </button>
+        @if (grupoAbierto('clientes', 'Configuración')) {
+          <a routerLink="/clientes/parametros" routerLinkActive="active">⚙️ Parámetros generales</a>
+          <a routerLink="/clientes/campos-personalizados" routerLinkActive="active">🧩 Campos personalizados</a>
+        }
+      </nav>
+    }
   </aside>
 
   <div class="main-area">

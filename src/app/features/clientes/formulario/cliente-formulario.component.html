@@ -1,0 +1,275 @@
+<div class="modal-overlay show">
+  <div class="modal-box cf-caja" role="dialog" aria-modal="true" aria-labelledby="cf-titulo">
+    <div class="cf-encabezado">
+      <h3 id="cf-titulo">
+        {{ esNuevo() ? 'Nuevo cliente' : 'Editar cliente' }}
+        @if (clave()) {<span class="grid-badge grid-badge-neutral">{{ clave() }}</span>}
+        @if (esGenerico()) {<span class="grid-badge grid-badge-warning">Público en General</span>}
+        @if (inactivo()) {<span class="grid-badge grid-badge-muted">Inactivo</span>}
+      </h3>
+      <button type="button" class="btn-secondary small" [disabled]="verificando() || cargando()" (click)="verificarDuplicados()">
+        {{ verificando() ? 'Verificando…' : 'Verificar duplicados' }}
+      </button>
+    </div>
+
+    @if (inactivo()) {
+      <p class="form-error" style="margin:0 0 10px;">El cliente está inactivo: reactívalo para poder modificarlo.</p>
+    }
+    @if (esGenerico()) {
+      <p class="hint" style="margin:0 0 10px;">«Público en General» está protegido: su nombre, RFC y clave no se modifican.</p>
+    }
+
+    <div class="tab-bar" role="tablist">
+      <button type="button" role="tab" class="tab-btn" [class.is-active]="pestana() === 'general'" (click)="pestana.set('general')">Datos generales</button>
+      <button type="button" role="tab" class="tab-btn" [class.is-active]="pestana() === 'fiscal'" (click)="pestana.set('fiscal')">Datos fiscales</button>
+      @if (licClientes) {
+        <button type="button" role="tab" class="tab-btn" [class.is-active]="pestana() === 'domicilios'" (click)="pestana.set('domicilios')">
+          Domicilios{{ esNuevo() && domicilios().length ? ' (' + domicilios().length + ')' : '' }}
+        </button>
+        <button type="button" role="tab" class="tab-btn" [class.is-active]="pestana() === 'contactos'" (click)="pestana.set('contactos')">
+          Contactos{{ esNuevo() && contactos().length ? ' (' + contactos().length + ')' : '' }}
+        </button>
+      }
+      @if (licVentas || (licClientes && esNuevo())) {
+        <button type="button" role="tab" class="tab-btn" [class.is-active]="pestana() === 'adicionales'" (click)="pestana.set('adicionales')">Adicionales</button>
+      }
+    </div>
+
+    @if (cargando()) {
+      <p class="empty" style="padding:20px 0;">Cargando…</p>
+    } @else {
+      @let x = m();
+      <fieldset class="cf-cuerpo" [disabled]="inactivo()">
+        @switch (pestana()) {
+          @case ('general') {
+            <div class="edit-form form-grid-3col cf-grid">
+              <label>
+                Clave
+                <input type="text" readonly [value]="clave() ?? 'Automática al guardar'" />
+              </label>
+              <label class="full-span-2">
+                Nombre *
+                <input type="text" maxlength="200" autofocus [readonly]="esGenerico()" [ngModel]="x.nombre" (ngModelChange)="cambiar('nombre', $event)" />
+              </label>
+              <label>
+                Teléfono{{ requerido('telefono') ? ' *' : '' }}
+                <input type="tel" maxlength="30" placeholder="81 1234 5678 · +1 555 123 4567" [ngModel]="x.telefono" (ngModelChange)="cambiar('telefono', $event)" />
+              </label>
+              <label>
+                Correo electrónico{{ requerido('correo') ? ' *' : '' }}
+                <input type="email" maxlength="254" [ngModel]="x.correo" (ngModelChange)="cambiar('correo', $event)" />
+              </label>
+              @if (licClientes) {
+                <label>
+                  Responsable{{ requerido('responsable_usuario_id') ? ' *' : '' }}
+                  <select [ngModel]="x.responsable_usuario_id" (ngModelChange)="cambiar('responsable_usuario_id', $event)">
+                    <option [ngValue]="null">Sin responsable</option>
+                    @for (u of usuarios(); track u.id) {<option [ngValue]="u.id">{{ u.nombre }}</option>}
+                  </select>
+                </label>
+                <label>
+                  Tipo de cliente{{ requerido('tipo_cliente_id') ? ' *' : '' }}
+                  <select [ngModel]="x.tipo_cliente_id" (ngModelChange)="cambiar('tipo_cliente_id', $event)">
+                    <option [ngValue]="null">(sin tipo)</option>
+                    @for (o of tiposCliente(); track o.id) {<option [ngValue]="o.id" [disabled]="!o.activo">{{ o.nombre }}{{ o.activo ? '' : ' (inactivo)' }}</option>}
+                  </select>
+                </label>
+                <label>
+                  Clasificación{{ requerido('clasificacion_id') ? ' *' : '' }}
+                  <select [ngModel]="x.clasificacion_id" (ngModelChange)="cambiar('clasificacion_id', $event)">
+                    <option [ngValue]="null">(sin clasificación)</option>
+                    @for (o of clasificaciones(); track o.id) {<option [ngValue]="o.id" [disabled]="!o.activo">{{ o.nombre }}{{ o.activo ? '' : ' (inactivo)' }}</option>}
+                  </select>
+                </label>
+                <label>
+                  Origen{{ requerido('origen_id') ? ' *' : '' }}
+                  <select [ngModel]="x.origen_id" (ngModelChange)="cambiar('origen_id', $event)">
+                    <option [ngValue]="null">(sin origen)</option>
+                    @for (o of origenes(); track o.id) {<option [ngValue]="o.id" [disabled]="!o.activo">{{ o.nombre }}{{ o.activo ? '' : ' (inactivo)' }}</option>}
+                  </select>
+                </label>
+                @if (definicionCampos().length) {
+                  <h4 class="full-span cf-subtitulo">Información adicional</h4>
+                  @for (c of definicionCampos(); track c.clave) {
+                    <label [class.full-span]="c.tipo === 'texto_largo' || c.tipo === 'lista_multiple'">
+                      {{ c.nombre }}{{ c.obligatorio ? ' *' : '' }}
+                      <app-campo-valor [tipo]="c.tipo" [opciones]="opcionesCampo(c)" [valor]="campos()[c.clave] ?? null" (cambio)="cambiarCampo(c.clave, $event)" />
+                      @if (c.ayuda) {<small class="hint">{{ c.ayuda }}</small>}
+                    </label>
+                  }
+                }
+              }
+            </div>
+          }
+          @case ('fiscal') {
+            <div class="edit-form form-grid-4col cf-grid">
+              <label class="checkbox-inline full-span">
+                <input type="checkbox" [ngModel]="x.es_extranjero" (ngModelChange)="cambiar('es_extranjero', $event)" />
+                Cliente extranjero (sin RFC mexicano)
+              </label>
+              <label>
+                Tipo de persona{{ requerido('tipo_persona') ? ' *' : '' }}
+                <select [ngModel]="x.tipo_persona" (ngModelChange)="cambiar('tipo_persona', $event)">
+                  <option [ngValue]="null">(sin especificar)</option>
+                  <option value="fisica">Física</option>
+                  <option value="moral">Moral</option>
+                </select>
+              </label>
+              @if (!x.es_extranjero) {
+                <label>
+                  RFC{{ rfcRequerido() ? ' *' : '' }}
+                  <input type="text" maxlength="13" style="text-transform:uppercase;" [readonly]="esGenerico()" [ngModel]="x.rfc" (ngModelChange)="cambiar('rfc', $event)" />
+                </label>
+              } @else {
+                <label>
+                  Identificación fiscal extranjera
+                  <input type="text" maxlength="40" [ngModel]="x.id_fiscal_extranjero" (ngModelChange)="cambiar('id_fiscal_extranjero', $event)" />
+                </label>
+              }
+              <label class="full-span-2">
+                Nombre o razón social fiscal{{ requerido('razon_social') ? ' *' : '' }}
+                <input type="text" maxlength="300" [ngModel]="x.razon_social" (ngModelChange)="cambiar('razon_social', $event)" />
+              </label>
+              <label class="full-span-2">
+                Régimen fiscal{{ requerido('regimen_fiscal_clave') ? ' *' : '' }}
+                @if (regimenes().length) {
+                  <select [ngModel]="x.regimen_fiscal_clave" (ngModelChange)="cambiar('regimen_fiscal_clave', $event)">
+                    <option [ngValue]="null">(sin régimen)</option>
+                    @for (r of regimenes(); track r.clave) {<option [ngValue]="r.clave">{{ r.clave }} · {{ r.nombre }}</option>}
+                  </select>
+                } @else {
+                  <input type="text" readonly value="Catálogo de regímenes vacío (carga pendiente del catálogo oficial SAT, D-38)" />
+                }
+              </label>
+              <label>
+                Uso de CFDI{{ requerido('uso_cfdi_clave') ? ' *' : '' }}
+                @if (usosAplicables().length) {
+                  <select [ngModel]="x.uso_cfdi_clave" (ngModelChange)="cambiar('uso_cfdi_clave', $event)">
+                    <option value="">(sin uso)</option>
+                    @for (u of usosAplicables(); track u.clave) {<option [value]="u.clave">{{ u.clave }} · {{ u.descripcion }}</option>}
+                  </select>
+                } @else {
+                  <input type="text" maxlength="4" style="text-transform:uppercase;" placeholder="Clave, p.ej. G03" [ngModel]="x.uso_cfdi_clave" (ngModelChange)="cambiar('uso_cfdi_clave', $event)" />
+                  <small class="hint">Catálogo SAT de usos de CFDI sin cargar: el servidor solo valida el formato.</small>
+                }
+              </label>
+              <label>
+                Correo de facturación{{ requerido('correo_facturacion') ? ' *' : '' }}
+                <input type="email" maxlength="254" [ngModel]="x.correo_facturacion" (ngModelChange)="cambiar('correo_facturacion', $event)" />
+              </label>
+              <h4 class="full-span cf-subtitulo">Domicilio fiscal</h4>
+              <label class="full-span-2">Calle<input type="text" maxlength="200" [ngModel]="x.calle" (ngModelChange)="cambiar('calle', $event)" /></label>
+              <label>Número exterior<input type="text" maxlength="30" [ngModel]="x.numero_exterior" (ngModelChange)="cambiar('numero_exterior', $event)" /></label>
+              <label>Número interior<input type="text" maxlength="30" [ngModel]="x.numero_interior" (ngModelChange)="cambiar('numero_interior', $event)" /></label>
+              <label>Colonia<input type="text" maxlength="120" [ngModel]="x.colonia" (ngModelChange)="cambiar('colonia', $event)" /></label>
+              <label>
+                Código postal{{ requerido('codigo_postal') ? ' *' : '' }}
+                <input type="text" maxlength="10" [ngModel]="x.codigo_postal" (ngModelChange)="cambiar('codigo_postal', $event)" />
+              </label>
+              <label>Localidad<input type="text" maxlength="120" [ngModel]="x.localidad" (ngModelChange)="cambiar('localidad', $event)" /></label>
+              <label>Municipio<input type="text" maxlength="120" [ngModel]="x.municipio" (ngModelChange)="cambiar('municipio', $event)" /></label>
+              <label>Estado<input type="text" maxlength="120" [ngModel]="x.estado" (ngModelChange)="cambiar('estado', $event)" /></label>
+              <label>País<input type="text" maxlength="80" [ngModel]="x.pais" (ngModelChange)="cambiar('pais', $event)" /></label>
+              <p class="hint full-span" style="margin:0;">
+                Los datos fiscales son opcionales para un cliente básico; cuando se capturan, el servidor valida RFC, tipo de persona, uso de
+                CFDI y código postal. El domicilio fiscal solo se captura aquí (D-40).
+              </p>
+            </div>
+          }
+          @case ('domicilios') {
+            <div class="cf-seccion">
+              @if (esNuevo()) {
+                <app-domicilios-seccion modo="borrador" [borrador]="domicilios()" (borradorCambio)="domicilios.set($event)" (irAFiscal)="pestana.set('fiscal')" />
+              } @else {
+                <app-domicilios-seccion modo="persistente" [clienteId]="clienteId()" [soloLectura]="inactivo()" (irAFiscal)="pestana.set('fiscal')" />
+              }
+            </div>
+          }
+          @case ('contactos') {
+            <div class="cf-seccion">
+              @if (esNuevo()) {
+                <app-contactos-seccion modo="borrador" [borrador]="contactos()" (borradorCambio)="contactos.set($event)" />
+              } @else {
+                <app-contactos-seccion modo="persistente" [clienteId]="clienteId()" [soloLectura]="inactivo()" />
+              }
+            </div>
+          }
+          @case ('adicionales') {
+            <div class="edit-form form-grid-2col cf-grid">
+              @if (licVentas) {
+                <label>
+                  Lista de precios predeterminada (Ventas)
+                  <select [ngModel]="x.lista_precio_predeterminada_id" (ngModelChange)="cambiar('lista_precio_predeterminada_id', $event)">
+                    <option [ngValue]="null">(ninguna)</option>
+                    @for (l of listasPrecio(); track l.id) {<option [ngValue]="l.id">{{ l.nombre }}</option>}
+                  </select>
+                  <small class="hint">Se preselecciona en Cobro. Los puntos de lealtad se consultan en la ficha (solo lectura).</small>
+                </label>
+              }
+              @if (licClientes && esNuevo() && notasHabilitadas()) {
+                <label class="full-span">
+                  Nota inicial (opcional)
+                  <textarea rows="3" maxlength="4000" [ngModel]="nota()" (ngModelChange)="nota.set($event)"></textarea>
+                </label>
+              }
+            </div>
+          }
+        }
+      </fieldset>
+    }
+
+    @if (resultadoIncierto()) {
+      <p class="form-error" style="margin:8px 0 0;">
+        No se pudo confirmar el guardado (conexión). Reintentar usa la misma operación: si ya se registró, no se creará otro cliente.
+      </p>
+    }
+
+    <div class="modal-actions">
+      <button type="button" class="btn-secondary" [disabled]="guardando()" (click)="cerrar()">{{ inactivo() ? 'Cerrar' : 'Cancelar' }}</button>
+      @if (!inactivo()) {
+        <button type="button" class="btn-primary" title="Guardar (Ctrl+Enter)" [disabled]="guardando() || cargando()" (click)="guardar()">
+          {{ guardando() ? 'Guardando…' : resultadoIncierto() ? 'Reintentar' : 'Guardar' }}
+        </button>
+      }
+    </div>
+  </div>
+</div>
+
+@if (duplicados(); as d) {
+  <app-duplicados-dialogo
+    [resultado]="d.resultado"
+    [modo]="d.modo"
+    [puedeExcepcion]="ctx.esAdmin && !!m().rfc.trim()"
+    (abrir)="duplicados.set(null); abrirCliente.emit($event)"
+    (continuar)="continuarConDuplicado()"
+    (excepcion)="registrarExcepcion($event)"
+    (cancelar)="duplicados.set(null)"
+  />
+}
+
+<app-confirm-dialog
+  [visible]="conflicto()"
+  titulo="Otro usuario modificó este cliente"
+  mensaje="El cliente cambió después de que abriste este formulario. No se sobrescribió nada. Recarga para ver los datos actuales (tus cambios en pantalla se descartarán)."
+  textoConfirmar="Recargar datos"
+  (confirmar)="recargarTrasConflicto()"
+  (cancelar)="conflicto.set(false)"
+/>
+
+<app-confirm-dialog
+  [visible]="avisoCierre()"
+  titulo="Cambios sin guardar"
+  mensaje="Este formulario tiene cambios sin guardar. ¿Seguro que quieres cerrarlo sin guardarlos?"
+  textoConfirmar="Cerrar sin guardar"
+  (confirmar)="avisoCierre.set(false); cerrado.emit()"
+  (cancelar)="avisoCierre.set(false)"
+/>
+
+<app-confirm-dialog
+  [visible]="avisoRepetida() !== null"
+  titulo="La operación ya estaba registrada"
+  [mensaje]="'El primer intento sí guardó el cliente ' + (avisoRepetida()?.clave ?? '') + '. Los cambios que hiciste después NO se aplicaron. Abre la ficha para revisarlo y editarlo.'"
+  textoConfirmar="Abrir cliente"
+  (confirmar)="abrirCliente.emit(avisoRepetida()!.id); avisoRepetida.set(null)"
+  (cancelar)="avisoRepetida.set(null); cerrado.emit()"
+/>

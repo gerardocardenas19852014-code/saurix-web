@@ -13,6 +13,8 @@ import { Producto } from '../../inventario/productos/producto.model';
 import { Bodega } from '../../inventario/bodegas/bodega.model';
 import { Cliente } from '../clientes/cliente.model';
 import { ClienteService } from '../clientes/cliente.service';
+import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
+import { ClienteAltaRapidaComponent, ClienteSeleccionado } from '../../clientes/alta-rapida/cliente-alta-rapida.component';
 import { MetodoPago, METODOS_PAGO, Venta } from '../venta/venta.model';
 import { TurnoCajaService } from '../turno/turno-caja.service';
 import { formatMoneda, redondear } from '../ventas.util';
@@ -38,7 +40,7 @@ interface LineaUI {
 @Component({
   selector: 'app-cotizaciones',
   standalone: true,
-  imports: [ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent, SelectBuscableComponent],
+  imports: [ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent, SelectBuscableComponent, ClienteAltaRapidaComponent],
   templateUrl: './cotizaciones.component.html',
   styleUrl: './cotizaciones.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -79,7 +81,8 @@ export class CotizacionesComponent implements OnInit, OnDestroy {
   }
 
   private etiquetaCliente(c: Cliente): string {
-    return c.esGenerico ? c.nombre : `${c.nombre} — ${c.rfc}`;
+    // Mandato 91.4: el alta rápida crea clientes sin RFC (opcional en el núcleo) — no mostrar "null".
+    return c.esGenerico || !c.rfc ? c.nombre : `${c.nombre} — ${c.rfc}`;
   }
 
   /** Mismo patrón que CobroComponent.buscarClientesRemoto() (límite de 10,
@@ -153,6 +156,20 @@ export class CotizacionesComponent implements OnInit, OnDestroy {
   protected readonly modalNuevaAbierto = signal(false);
   protected readonly lineasNuevas = signal<LineaUI[]>([]);
   protected readonly clienteNuevaId = signal<number | null>(null);
+  /** Mandato 91.4 (N.1): alta rápida común, solo con el esquema clientes expuesto. */
+  protected readonly moduloClientes = FUNCIONES_SERVIDOR.moduloClientes;
+  protected readonly altaRapidaAbierta = signal(false);
+
+  protected async alSeleccionarAltaRapida(s: ClienteSeleccionado): Promise<void> {
+    this.altaRapidaAbierta.set(false);
+    try {
+      const cliente = await firstValueFrom(this.data.getById<Cliente>('Cliente', s.id));
+      this.clientesConocidos.set(cliente.id, cliente);
+      this.clienteNuevaId.set(cliente.id);
+    } catch {
+      this.toast.error('El cliente se guardó, pero no se pudo seleccionar. Búscalo por su nombre.');
+    }
+  }
   protected readonly guardandoNueva = signal(false);
 
   protected readonly cotizacionForm = this.fb.nonNullable.group({

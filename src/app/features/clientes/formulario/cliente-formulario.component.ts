@@ -1,0 +1,503 @@
+import { ChangeDetectionStrategy, Component, HostListener, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
+import { ToastService } from '../../../shared/services/toast.service';
+import { ClientesApiService } from '../servicios/clientes-api.service';
+import { esResultadoIncierto, mensajeErrorClientes } from '../servicios/clientes-errores';
+import { contextoClientes, nuevaClaveOperacion } from '../servicios/clientes-sesion';
+import { CampoValorComponent } from '../campos/campo-valor.component';
+import { DuplicadosDialogoComponent, ModoDuplicados } from '../duplicados/duplicados-dialogo.component';
+import { DomiciliosSeccionComponent } from '../ficha/domicilios-seccion.component';
+import { ContactosSeccionComponent } from '../ficha/contactos-seccion.component';
+import {
+  CampoInformacionAdicional,
+  CampoObligatorio,
+  CampoPersonalizado,
+  ContactoCaptura,
+  DatosCliente,
+  DomicilioCaptura,
+  OpcionCatalogo,
+  RegimenFiscalOpcion,
+  ResultadoDuplicados,
+  ResultadoGuardado,
+  UsoCfdiOpcion,
+  UsuarioOpcion,
+  ValorCampo,
+} from '../modelos/clientes.models';
+
+type Pestana = 'general' | 'fiscal' | 'domicilios' | 'contactos' | 'adicionales';
+
+/** Modelo plano del formulario (claves = contrato de p_datos). */
+interface Modelo {
+  nombre: string;
+  telefono: string;
+  correo: string;
+  tipo_cliente_id: number | null;
+  clasificacion_id: number | null;
+  origen_id: number | null;
+  responsable_usuario_id: number | null;
+  tipo_persona: 'fisica' | 'moral' | null;
+  rfc: string;
+  razon_social: string;
+  regimen_fiscal_clave: string | null;
+  uso_cfdi_clave: string;
+  correo_facturacion: string;
+  es_extranjero: boolean;
+  id_fiscal_extranjero: string;
+  pais: string;
+  codigo_postal: string;
+  calle: string;
+  numero_exterior: string;
+  numero_interior: string;
+  colonia: string;
+  localidad: string;
+  municipio: string;
+  estado: string;
+  lista_precio_predeterminada_id: number | null;
+}
+
+const NUCLEO: (keyof Modelo)[] = [
+  'nombre', 'telefono', 'correo', 'tipo_persona', 'rfc', 'razon_social', 'regimen_fiscal_clave', 'uso_cfdi_clave',
+  'correo_facturacion', 'es_extranjero', 'id_fiscal_extranjero', 'pais', 'codigo_postal', 'calle', 'numero_exterior',
+  'numero_interior', 'colonia', 'localidad', 'municipio', 'estado', 'lista_precio_predeterminada_id',
+];
+const AVANZADO: (keyof Modelo)[] = ['tipo_cliente_id', 'clasificacion_id', 'origen_id', 'responsable_usuario_id'];
+
+const VACIO: Modelo = {
+  nombre: '', telefono: '', correo: '', tipo_cliente_id: null, clasificacion_id: null, origen_id: null, responsable_usuario_id: null,
+  tipo_persona: null, rfc: '', razon_social: '', regimen_fiscal_clave: null, uso_cfdi_clave: '', correo_facturacion: '',
+  es_extranjero: false, id_fiscal_extranjero: '', pais: 'México', codigo_postal: '', calle: '', numero_exterior: '',
+  numero_interior: '', colonia: '', localidad: '', municipio: '', estado: '', lista_precio_predeterminada_id: null,
+};
+
+/**
+ * Mandato 91.4 (Bloques J y K) — alta y edición de un cliente.
+ *
+ * Alta: UNA llamada transaccional `fn_cliente_alta` con datos generales,
+ * fiscales, domicilios, contactos, campos y nota (todo o nada). La clave de
+ * operación (UUID) se genera al abrir, ANTES del primer intento, y se
+ * conserva en todos los reintentos: si la respuesta se pierde, reintentar
+ * devuelve el mismo cliente (`repetida`) y nunca crea otro. Si después de un
+ * resultado incierto el usuario cambió los datos, el reintento NO aplica esos
+ * cambios en silencio: se avisa y se ofrece abrir el cliente registrado.
+ *
+ * Edición: `fn_cliente_actualizar` con SOLO las claves que cambiaron y la
+ * versión leída (concurrencia optimista). Si otro usuario modificó el
+ * cliente, nada se sobrescribe: se avisa y se permite recargar. Domicilios y
+ * contactos se editan por renglón (secciones persistentes).
+ *
+ * La clave del cliente la genera el servidor; Angular nunca la calcula.
+ */
+@Component({
+  selector: 'app-cliente-formulario',
+  standalone: true,
+  imports: [FormsModule, ConfirmDialogComponent, CampoValorComponent, DuplicadosDialogoComponent, DomiciliosSeccionComponent, ContactosSeccionComponent],
+  templateUrl: './cliente-formulario.component.html',
+  styleUrl: '../clientes-comun.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class ClienteFormularioComponent implements OnInit {
+  private readonly api = inject(ClientesApiService);
+  private readonly toast = inject(ToastService);
+  protected readonly ctx = contextoClientes();
+
+  readonly clienteId = input<number | null>(null);
+  readonly guardado = output<{ id: number; clave: string; nombre: string; nuevo: boolean }>();
+  readonly cerrado = output<void>();
+  readonly abrirCliente = output<number>();
+
+  protected readonly pestana = signal<Pestana>('general');
+  protected readonly cargando = signal(true);
+  protected readonly guardando = signal(false);
+  protected readonly m = signal<Modelo>({ ...VACIO });
+  private original: Modelo = { ...VACIO };
+  protected readonly campos = signal<Record<string, ValorCampo>>({});
+  private camposOriginales: Record<string, ValorCampo> = {};
+  protected readonly definicionCampos = signal<(CampoInformacionAdicional | CampoPersonalizado)[]>([]);
+  protected readonly domicilios = signal<DomicilioCaptura[]>([]);
+  protected readonly contactos = signal<ContactoCaptura[]>([]);
+  protected readonly nota = signal('');
+
+  protected readonly clave = signal<string | null>(null);
+  protected readonly esGenerico = signal(false);
+  protected readonly inactivo = signal(false);
+  private version: string | null = null;
+
+  protected readonly tiposCliente = signal<OpcionCatalogo[]>([]);
+  protected readonly clasificaciones = signal<OpcionCatalogo[]>([]);
+  protected readonly origenes = signal<OpcionCatalogo[]>([]);
+  protected readonly usuarios = signal<UsuarioOpcion[]>([]);
+  protected readonly regimenes = signal<RegimenFiscalOpcion[]>([]);
+  protected readonly usosCfdi = signal<UsoCfdiOpcion[]>([]);
+  protected readonly listasPrecio = signal<{ id: number; nombre: string }[]>([]);
+  protected readonly obligatorios = signal<CampoObligatorio[]>(['nombre']);
+  protected readonly notasHabilitadas = signal(true);
+
+  // Idempotencia
+  private claveOperacion = nuevaClaveOperacion();
+  private huellaPrimerIntento: string | null = null;
+  protected readonly resultadoIncierto = signal(false);
+
+  // Duplicados / concurrencia / cierre
+  protected readonly duplicados = signal<{ resultado: ResultadoDuplicados; modo: ModoDuplicados } | null>(null);
+  protected readonly verificando = signal(false);
+  protected readonly conflicto = signal(false);
+  protected readonly avisoCierre = signal(false);
+  protected readonly avisoRepetida = signal<{ id: number; clave: string } | null>(null);
+
+  protected readonly esNuevo = computed(() => this.clienteId() === null);
+  protected readonly licClientes = this.ctx.licenciaClientes();
+  protected readonly licVentas = this.ctx.licenciaVentas();
+  protected readonly rfcRequerido = computed(() => this.obligatorios().includes('rfc'));
+
+  async ngOnInit(): Promise<void> {
+    try {
+      await this.cargarOpciones();
+      if (!this.esNuevo()) await this.cargarCliente();
+      else {
+        const p = await this.api.parametros().catch(() => null);
+        if (p?.responsable_predeterminado_usuario_id && this.licClientes) {
+          this.m.update((x) => ({ ...x, responsable_usuario_id: p.responsable_predeterminado_usuario_id }));
+        }
+        this.original = { ...this.m() };
+        this.aplicarPredeterminados();
+      }
+    } catch (e) {
+      this.toast.error(mensajeErrorClientes(e));
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+
+  private async cargarOpciones(): Promise<void> {
+    const p = await this.api.parametros().catch(() => null);
+    if (p) {
+      this.obligatorios.set(p.campos_obligatorios);
+      this.notasHabilitadas.set(p.notas_habilitadas);
+    }
+    const tareas: Promise<unknown>[] = [
+      this.api.regimenesFiscales().then((r) => this.regimenes.set(r)).catch(() => this.regimenes.set([])),
+      this.api.usosCfdi().then((r) => this.usosCfdi.set(r)).catch(() => this.usosCfdi.set([])),
+    ];
+    if (this.licClientes) {
+      tareas.push(
+        this.api.opcionesCatalogo('tipo_cliente').then((r) => this.tiposCliente.set(r)),
+        this.api.opcionesCatalogo('clasificacion').then((r) => this.clasificaciones.set(r)),
+        this.api.opcionesCatalogo('origen').then((r) => this.origenes.set(r)),
+        this.api.usuariosVigentes().then((r) => this.usuarios.set(r)),
+      );
+      if (this.esNuevo()) {
+        tareas.push(this.api.listarCampos(false).then((r) => this.definicionCampos.set(r.filter((c) => c.alcance !== 'prospecto' && c.visible_ficha))));
+      }
+    }
+    if (this.licVentas) tareas.push(this.api.listasPrecio().then((r) => this.listasPrecio.set(r)).catch(() => this.listasPrecio.set([])));
+    await Promise.all(tareas);
+  }
+
+  private aplicarPredeterminados(): void {
+    const valores: Record<string, ValorCampo> = {};
+    for (const c of this.definicionCampos()) {
+      const def = (c as CampoPersonalizado).valor_predeterminado;
+      if (def !== null && def !== undefined) valores[c.clave] = def;
+    }
+    this.campos.set(valores);
+    this.camposOriginales = {};
+  }
+
+  private async cargarCliente(): Promise<void> {
+    const id = this.clienteId()!;
+    const [g, f] = await Promise.all([this.api.fichaGeneral(id), this.api.fichaFiscal(id)]);
+    this.clave.set(g.clave);
+    this.esGenerico.set(g.es_generico);
+    this.inactivo.set(!g.activo);
+    this.version = g.version;
+    const df = f.domicilio_fiscal ?? ({} as Record<string, null>);
+    const modelo: Modelo = {
+      nombre: g.nombre ?? '',
+      telefono: g.telefono ?? '',
+      correo: g.correo ?? '',
+      tipo_cliente_id: g.tipo_cliente_id ?? null,
+      clasificacion_id: g.clasificacion_id ?? null,
+      origen_id: g.origen_id ?? null,
+      responsable_usuario_id: g.responsable_usuario_id ?? null,
+      tipo_persona: f.tipo_persona,
+      rfc: f.rfc ?? '',
+      razon_social: f.razon_social ?? '',
+      regimen_fiscal_clave: f.regimen_fiscal_clave,
+      uso_cfdi_clave: f.uso_cfdi_clave ?? '',
+      correo_facturacion: f.correo_facturacion ?? '',
+      es_extranjero: f.es_extranjero,
+      id_fiscal_extranjero: f.id_fiscal_extranjero ?? '',
+      pais: df.pais ?? '',
+      codigo_postal: df.codigo_postal ?? '',
+      calle: df.calle ?? '',
+      numero_exterior: df.numero_exterior ?? '',
+      numero_interior: df.numero_interior ?? '',
+      colonia: df.colonia ?? '',
+      localidad: df.localidad ?? '',
+      municipio: df.municipio ?? '',
+      estado: df.estado ?? '',
+      lista_precio_predeterminada_id: null,
+    };
+    if (this.licVentas) {
+      const v = await this.api.fichaVentas(id).catch(() => null);
+      modelo.lista_precio_predeterminada_id = v?.lista_precio_predeterminada_id ?? null;
+    }
+    // Catálogos inactivos ya asignados se muestran (históricos) pero no se ofrecen a otros.
+    if (this.licClientes) {
+      const asegurar = async (cat: 'tipo_cliente' | 'clasificacion' | 'origen', id: number | null, destino: typeof this.tiposCliente) => {
+        if (id && !destino().some((o) => o.id === id)) destino.set(await this.api.opcionesCatalogo(cat, [id]));
+      };
+      await Promise.all([
+        asegurar('tipo_cliente', modelo.tipo_cliente_id, this.tiposCliente),
+        asegurar('clasificacion', modelo.clasificacion_id, this.clasificaciones),
+        asegurar('origen', modelo.origen_id, this.origenes),
+      ]);
+      if (modelo.responsable_usuario_id && !this.usuarios().some((u) => u.id === modelo.responsable_usuario_id)) {
+        this.usuarios.set(await this.api.usuariosVigentes([modelo.responsable_usuario_id]));
+      }
+      this.definicionCampos.set(g.informacion_adicional ?? []);
+      const valores: Record<string, ValorCampo> = {};
+      for (const c of g.informacion_adicional ?? []) valores[c.clave] = c.valor ?? null;
+      this.campos.set(valores);
+      this.camposOriginales = { ...valores };
+    }
+    this.m.set(modelo);
+    this.original = { ...modelo };
+  }
+
+  // ── Edición del modelo ─────────────────────────────────────────────────
+
+  protected cambiar<K extends keyof Modelo>(campo: K, valor: Modelo[K]): void {
+    this.m.update((x) => ({ ...x, [campo]: valor }));
+  }
+
+  protected cambiarCampo(clave: string, valor: ValorCampo): void {
+    this.campos.update((c) => ({ ...c, [clave]: valor }));
+  }
+
+  protected requerido(campo: CampoObligatorio): boolean {
+    return this.obligatorios().includes(campo);
+  }
+
+  protected opcionesCampo(c: CampoInformacionAdicional | CampoPersonalizado) {
+    return c.opciones ?? [];
+  }
+
+  protected usosAplicables = computed(() => {
+    const tp = this.m().tipo_persona;
+    return this.usosCfdi().filter((u) => !tp || (tp === 'fisica' ? u.aplica_fisica : u.aplica_moral));
+  });
+
+  private huella(): string {
+    return JSON.stringify([this.m(), this.campos(), this.domicilios(), this.contactos(), this.nota()]);
+  }
+
+  protected hayCambios(): boolean {
+    return (
+      JSON.stringify(this.m()) !== JSON.stringify(this.original) ||
+      JSON.stringify(this.campos()) !== JSON.stringify(this.esNuevo() ? this.campos() : this.camposOriginales) ||
+      this.domicilios().length > 0 ||
+      this.contactos().length > 0 ||
+      !!this.nota().trim()
+    );
+  }
+
+  // ── Datos a enviar ─────────────────────────────────────────────────────
+
+  private valor(k: keyof Modelo): unknown {
+    const v = this.m()[k];
+    if (typeof v === 'string') {
+      const t = v.trim();
+      if (k === 'rfc' || k === 'uso_cfdi_clave') return t ? t.toUpperCase() : null;
+      return t || null;
+    }
+    return v;
+  }
+
+  private datosAlta(): DatosCliente {
+    const d: Record<string, unknown> = {};
+    for (const k of NUCLEO) {
+      if (k === 'lista_precio_predeterminada_id' && !this.licVentas) continue;
+      const v = this.valor(k);
+      if (v !== null && v !== '' && !(k === 'es_extranjero' && v === false)) d[k] = v;
+    }
+    d['nombre'] = this.m().nombre.trim();
+    if (this.licClientes) {
+      for (const k of AVANZADO) {
+        const v = this.valor(k);
+        if (v !== null) d[k] = v;
+      }
+      const campos = Object.fromEntries(Object.entries(this.campos()).filter(([, v]) => v !== null && v !== ''));
+      if (Object.keys(campos).length) d['campos'] = campos;
+      if (this.domicilios().length) d['domicilios'] = this.domicilios();
+      if (this.contactos().length) d['contactos'] = this.contactos();
+      if (this.nota().trim() && this.notasHabilitadas()) d['nota'] = this.nota().trim();
+    }
+    return d as DatosCliente;
+  }
+
+  /** Solo las claves que cambiaron (actualización parcial). */
+  private datosCambio(): DatosCliente {
+    const d: Record<string, unknown> = {};
+    const claves = [...NUCLEO, ...(this.licClientes ? AVANZADO : [])];
+    for (const k of claves) {
+      if (k === 'lista_precio_predeterminada_id' && !this.licVentas) continue;
+      if (JSON.stringify(this.m()[k]) !== JSON.stringify(this.original[k])) d[k] = this.valor(k);
+    }
+    if (this.licClientes) {
+      const cambios: Record<string, ValorCampo> = {};
+      for (const [k, v] of Object.entries(this.campos())) {
+        if (JSON.stringify(v ?? null) !== JSON.stringify(this.camposOriginales[k] ?? null)) cambios[k] = v === '' ? null : v;
+      }
+      if (Object.keys(cambios).length) d['campos'] = cambios;
+    }
+    return d as DatosCliente;
+  }
+
+  // ── Guardar ────────────────────────────────────────────────────────────
+
+  protected async guardar(confirmarPosible = false): Promise<void> {
+    if (this.guardando()) return; // doble clic / doble Enter
+    if (!this.m().nombre.trim()) {
+      this.pestana.set('general');
+      this.toast.advertencia('El nombre es obligatorio.');
+      return;
+    }
+    this.guardando.set(true);
+    try {
+      const r = this.esNuevo() ? await this.guardarAlta(confirmarPosible) : await this.guardarEdicion(confirmarPosible);
+      if (r) this.procesar(r);
+    } catch (e) {
+      if (this.esNuevo() && esResultadoIncierto(e)) {
+        // No se sabe si el servidor registró el alta: el reintento usa la MISMA clave.
+        this.resultadoIncierto.set(true);
+        this.toast.advertencia('No se pudo confirmar si el cliente se guardó. Presiona «Reintentar»: no se duplicará.');
+      } else {
+        this.toast.error(mensajeErrorClientes(e));
+        this.irAPestanaDelError(e);
+      }
+    } finally {
+      this.guardando.set(false);
+    }
+  }
+
+  private async guardarAlta(confirmar: boolean): Promise<ResultadoGuardado> {
+    if (this.huellaPrimerIntento === null) this.huellaPrimerIntento = this.huella();
+    return this.api.alta(this.datosAlta(), this.claveOperacion, confirmar);
+  }
+
+  private async guardarEdicion(confirmar: boolean): Promise<ResultadoGuardado | null> {
+    const datos = this.datosCambio();
+    if (!Object.keys(datos).length) {
+      this.toast.info('No hay cambios que guardar.');
+      return null;
+    }
+    return this.api.actualizar(this.clienteId()!, datos, this.version!, confirmar);
+  }
+
+  private procesar(r: ResultadoGuardado): void {
+    this.resultadoIncierto.set(false);
+    if (!r.ok) {
+      if (r.motivo === 'CONFLICTO_CONCURRENCIA') {
+        this.conflicto.set(true);
+        return;
+      }
+      if (r.coincidencias && (r.motivo === 'REQUIERE_CONFIRMACION' || r.motivo === 'DUPLICADO_CONFIRMADO')) {
+        this.duplicados.set({ resultado: r.coincidencias, modo: r.motivo });
+      }
+      return;
+    }
+    if (r.repetida && this.huellaPrimerIntento !== null && this.huella() !== this.huellaPrimerIntento) {
+      // La operación ya existía: los cambios hechos después del primer intento NO se aplicaron.
+      this.avisoRepetida.set({ id: r.id!, clave: r.clave! });
+      return;
+    }
+    const fiscales = (r.advertencias_fiscales ?? []).map((a) => (typeof a === 'string' ? a : a.mensaje)).filter(Boolean);
+    if (fiscales.length) this.toast.advertencia(`Advertencia fiscal: ${fiscales.join(' ')}`);
+    this.toast.exito(this.esNuevo() ? `Cliente ${r.clave} registrado.` : 'Cliente actualizado.');
+    this.claveOperacion = nuevaClaveOperacion();
+    this.huellaPrimerIntento = null;
+    this.guardado.emit({ id: r.id!, clave: r.clave ?? this.clave() ?? '', nombre: r.nombre ?? this.m().nombre, nuevo: this.esNuevo() });
+  }
+
+  private irAPestanaDelError(e: unknown): void {
+    const msg = (e as { message?: string })?.message ?? '';
+    if (/RFC|USO_CFDI|CODIGO_POSTAL|FISCAL|razon_social|regimen/i.test(msg)) this.pestana.set('fiscal');
+    else if (/DOMICILIO/i.test(msg)) this.pestana.set(this.esNuevo() ? 'domicilios' : 'fiscal');
+    else if (/CONTACTO/i.test(msg)) this.pestana.set('contactos');
+    else if (/CAMPO_|NOMBRE|TELEFONO|CORREO|CATALOGO|RESPONSABLE/i.test(msg)) this.pestana.set('general');
+  }
+
+  // ── Duplicados ─────────────────────────────────────────────────────────
+
+  protected async verificarDuplicados(): Promise<void> {
+    if (this.verificando()) return;
+    this.verificando.set(true);
+    try {
+      const m = this.m();
+      const r = await this.api.detectarDuplicados({
+        nombre: m.nombre.trim(),
+        rfc: m.rfc.trim(),
+        telefono: m.telefono.trim(),
+        correo: m.correo.trim(),
+        excluirId: this.clienteId(),
+        pais: m.es_extranjero ? m.pais : 'MX',
+      });
+      this.duplicados.set({ resultado: r, modo: 'VERIFICACION' });
+    } catch (e) {
+      this.toast.error(mensajeErrorClientes(e));
+    } finally {
+      this.verificando.set(false);
+    }
+  }
+
+  protected continuarConDuplicado(): void {
+    this.duplicados.set(null);
+    void this.guardar(true);
+  }
+
+  protected async registrarExcepcion(motivo: string): Promise<void> {
+    try {
+      await this.api.registrarExcepcionRfc(this.m().rfc.trim().toUpperCase(), motivo);
+      this.duplicados.set(null);
+      this.toast.exito('Excepción de RFC registrada y auditada.');
+      await this.guardar(true);
+    } catch (e) {
+      this.toast.error(mensajeErrorClientes(e));
+    }
+  }
+
+  // ── Cierre ─────────────────────────────────────────────────────────────
+
+  protected cerrar(): void {
+    if (this.guardando()) return;
+    if (this.hayCambios() && !this.inactivo()) this.avisoCierre.set(true);
+    else this.cerrado.emit();
+  }
+
+  protected async recargarTrasConflicto(): Promise<void> {
+    this.conflicto.set(false);
+    this.cargando.set(true);
+    try {
+      await this.cargarCliente();
+      this.toast.info('Se cargaron los datos actuales. Vuelve a aplicar tus cambios si aún son necesarios.');
+    } catch (e) {
+      this.toast.error(mensajeErrorClientes(e));
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+
+  @HostListener('keydown', ['$event'])
+  protected atajos(e: KeyboardEvent): void {
+    if (e.ctrlKey && e.key === 'Enter') {
+      e.preventDefault();
+      void this.guardar();
+    }
+    if (e.key === 'Escape' && !this.duplicados() && !this.avisoCierre() && !this.conflicto()) {
+      e.preventDefault();
+      this.cerrar();
+    }
+  }
+}

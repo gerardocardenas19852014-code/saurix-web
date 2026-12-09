@@ -68,13 +68,19 @@
       <div class="edit-form form-grid-2col" style="margin-bottom: 14px;">
         <label>
           Cliente
-          <app-select-buscable
-            [busquedaRemota]="buscarClientesRemoto"
-            [value]="clienteNuevaId()"
-            [etiquetaValorExterno]="etiquetaClienteNuevaSeleccionado()"
-            placeholder="Buscar cliente por nombre, RFC o teléfono…"
-            (valueChange)="clienteNuevaId.set($event ? +$event : null)"
-          />
+          <span class="cot-cliente-fila">
+            <app-select-buscable
+              [busquedaRemota]="buscarClientesRemoto"
+              [value]="clienteNuevaId()"
+              [etiquetaValorExterno]="etiquetaClienteNuevaSeleccionado()"
+              placeholder="Buscar cliente por nombre, RFC o teléfono…"
+              (valueChange)="clienteNuevaId.set($event ? +$event : null)"
+            />
+            @if (moduloClientes) {
+              <!-- Mandato 91.4 (N.1): alta rápida común. -->
+              <button type="button" class="toolbar-btn" title="Nuevo cliente (alta rápida)" aria-label="Nuevo cliente" (click)="altaRapidaAbierta.set(true)">+</button>
+            }
+          </span>
         </label>
         <label>
           Vigente hasta (opcional)
@@ -254,3 +260,7 @@
   (confirmar)="confirmarCancelar()"
   (cancelar)="cotizacionACancelar.set(null)"
 />
+
+@if (altaRapidaAbierta()) {
+  <app-cliente-alta-rapida (seleccionado)="alSeleccionarAltaRapida($event)" (cancelado)="altaRapidaAbierta.set(false)" />
+}

@@ -1,0 +1,10 @@
+// Mandato 91.4 — filtros del listado de Clientes (aprovecha todo el ancho).
+.cl-filtros { align-items: flex-end; }
+.cl-filtros .board-filter-field { flex: 1 1 160px; max-width: 260px; }
+.cl-filtros .board-filter-field-buscar { flex: 2 1 280px; max-width: none; }
+.cl-mas { align-self: flex-end; margin-bottom: 2px; }
+.cl-mas-filtros { display: flex; flex-wrap: wrap; gap: 14px; flex: 1 1 100%; }
+.cl-filtros select, .cl-filtros input[type='text'] { width: 100%; }
+@media (max-width: 640px) {
+  .cl-filtros .board-filter-field, .cl-filtros .board-filter-field-buscar { flex: 1 1 100%; max-width: none; }
+}

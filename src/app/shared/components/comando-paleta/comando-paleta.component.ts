@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
 import { LicenciaModulosService } from '../../../core/services/licencia-modulos.service';
 import { DESTINOS, DestinoPaleta } from '../../utils/navegacion-destinos.util';
+import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 
 /** Mandato 91.2.2 · H.3 — módulo vendible al que pertenece una ruta (mismo criterio que
  *  moduloGuard en app.routes.ts). Rutas fuera de estos prefijos no se gatean por licencia. */
@@ -11,6 +12,7 @@ const MODULO_POR_PREFIJO: ReadonlyArray<[string, string]> = [
   ['/proyectos', 'proyectos'],
   ['/inventario', 'inventario'],
   ['/ventas', 'ventas'],
+  ['/clientes', 'clientes'],
 ];
 
 /** Paleta de comandos (Ctrl/Cmd+K) para saltar de una pantalla a otra sin
@@ -54,6 +56,7 @@ export class ComandoPaletaComponent {
 
   private autorizado(d: DestinoPaleta): boolean {
     if (d.ruta.startsWith('/seguridad/empresas') && !this.auth.usuarioActual()?.esSuperadmin) return false;
+    if (d.ruta.startsWith('/clientes') && !FUNCIONES_SERVIDOR.moduloClientes) return false;
     const modulo = MODULO_POR_PREFIJO.find(([prefijo]) => d.ruta === prefijo || d.ruta.startsWith(prefijo + '/'));
     return !modulo || this.licencias.habilitado(modulo[1]);
   }
