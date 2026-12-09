@@ -40,9 +40,6 @@ testem.log
 /typings
 __screenshots__/
 
-# Local environment overrides
-/src/environments/environment.local.ts
-
 # System files
 .DS_Store
 Thumbs.db

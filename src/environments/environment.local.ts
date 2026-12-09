@@ -1,0 +1,22 @@
+/**
+ * Mandato 91.4 — configuración LOCAL AISLADA (solo pruebas del módulo Clientes).
+ *
+ * Apunta a la pasarela local (127.0.0.1:54321) que reenvía a PostgREST REAL
+ * sobre una réplica local de la base. NUNCA a PRODUCCIÓN ni a STAGING:
+ * scripts/verificar-entorno.mjs detiene el build si esta URL no es local.
+ * La llave es un marcador: la pasarela local no la usa.
+ */
+export const environment = {
+  production: false,
+  apiUrl: '',
+  /** Habilita el módulo Clientes (esquema `clientes` expuesto) — solo aquí. */
+  moduloClientes: true,
+  conexiones: [
+    {
+      clave: 'local',
+      nombre: 'Saurix (LOCAL aislado)',
+      supabaseUrl: 'http://127.0.0.1:54321',
+      supabaseKey: 'local-sin-llave',
+    },
+  ],
+};
