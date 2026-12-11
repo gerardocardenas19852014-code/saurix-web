@@ -4,6 +4,8 @@ export const environment = {
   /** Mandato 91.4.1 — módulo Clientes habilitado (esquema `clientes` expuesto, R-1 cerrado).
    *  Aplica a todas las empresas con Ventas; las funciones avanzadas exigen además la licencia `clientes`. */
   moduloClientes: true,
+  /** Mandato 91.4.2 — catálogo geográfico central (esquema `geografia` expuesto, D-72 / A-07). */
+  catalogoGeografico: true,
   // Proyectos de Supabase disponibles (ver core/services/conexion.ts).
   // Hoy uno solo: todos los clientes ahí, separados por empresa. Para darle
   // a un cliente su propia base, agrega otra entrada con su proyecto.
