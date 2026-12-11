@@ -235,7 +235,13 @@ export class SolicitudesAltaComponent implements OnInit, OnDestroy {
       if (x.ok === false && x.motivo === 'CONFLICTO_CONCURRENCIA') {
         this.toast.advertencia('Otro administrador modificó la solicitud. Se recargó la búsqueda.');
       } else {
-        this.toast.exito(`Solicitud #${d.id}: ${ETIQUETA_SOLICITUD[x.situacion as SituacionSolicitud] ?? x.situacion}.`);
+        const v = x.vinculacion;
+        const vinc = v
+          ? ` Domicilios vinculados: ${v.domicilios + v.fiscales}` +
+            (v.requieren_revision ? `; ${v.requieren_revision} requieren revisión (se conservan provisionales)` : '') +
+            (v.inactivos ? `; ${v.inactivos} inactivos sin cambios` : '') + '.'
+          : '';
+        this.toast.exito(`Solicitud #${d.id}: ${ETIQUETA_SOLICITUD[x.situacion as SituacionSolicitud] ?? x.situacion}.${vinc}`);
         this.api.invalidarCache();
       }
       this.resolucion.set(null);

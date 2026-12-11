@@ -19,6 +19,20 @@ export const DESTINOS: DestinoPaleta[] = [
   { label: 'Usuarios', grupo: 'Seguridad', ruta: '/seguridad/usuarios', icono: '👥' },
   { label: 'Empresas', grupo: 'Seguridad', ruta: '/seguridad/empresas', icono: '🏢' },
 
+  // Mandato 91.4.3 — módulo interno Catálogos generales (solo administradores de Saurix).
+  { label: 'Inicio', grupo: 'Catálogos generales', ruta: '/catalogos-generales', icono: '⌂' },
+  { label: 'Países', grupo: 'Catálogos generales', ruta: '/catalogos-generales/paises', icono: '🌎' },
+  { label: 'Estados', grupo: 'Catálogos generales', ruta: '/catalogos-generales/estados', icono: '🗺️' },
+  { label: 'Municipios', grupo: 'Catálogos generales', ruta: '/catalogos-generales/municipios', icono: '🏛️' },
+  { label: 'Ciudades', grupo: 'Catálogos generales', ruta: '/catalogos-generales/ciudades', icono: '🏙️' },
+  { label: 'Localidades', grupo: 'Catálogos generales', ruta: '/catalogos-generales/localidades', icono: '📍' },
+  { label: 'Códigos postales', grupo: 'Catálogos generales', ruta: '/catalogos-generales/codigos-postales', icono: '📮' },
+  { label: 'Asentamientos', grupo: 'Catálogos generales', ruta: '/catalogos-generales/asentamientos', icono: '🏘️' },
+  { label: 'Tipos de asentamiento', grupo: 'Catálogos generales', ruta: '/catalogos-generales/tipos-asentamiento', icono: '🏷️' },
+  { label: 'Tipos de vialidad', grupo: 'Catálogos generales', ruta: '/catalogos-generales/tipos-vialidad', icono: '🛣️' },
+  { label: 'Solicitudes de alta', grupo: 'Catálogos generales', ruta: '/catalogos-generales/solicitudes-alta', icono: '📨' },
+  { label: 'Actualización de catálogos', grupo: 'Catálogos generales', ruta: '/catalogos-generales/actualizacion', icono: '⬆️' },
+
 
   { label: 'Inicio', grupo: 'WikiDocs', ruta: '/wikidocs', icono: '⌂' },
   { label: 'Documentos', grupo: 'WikiDocs', ruta: '/wikidocs/documentos', icono: '📚' },

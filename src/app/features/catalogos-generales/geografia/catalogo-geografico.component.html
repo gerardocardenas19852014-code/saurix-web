@@ -2,11 +2,21 @@
 <div class="page-header">
   <h1>{{ ruta.titulo }}</h1>
 </div>
-<p class="hint" style="margin:-6px 0 12px;">{{ ruta.descripcion }} Catálogo global compartido por todas las empresas.</p>
+<p class="hint" style="margin:-6px 0 12px;">
+  {{ ruta.descripcion }} Catálogo global compartido por todas las empresas.
+  @if (ruta.catalogo === 'estado' || ruta.catalogo === 'municipio' || ruta.catalogo === 'localidad') {
+    <br /><span class="geo-atribucion">Registros oficiales — Fuente: INEGI, Catálogo Único de Claves Geoestadísticas.</span>
+  }
+</p>
 
 <div class="grid-toolbar">
   @if (ruta.permiteAlta) {
     <button type="button" class="toolbar-btn" title="Nuevo registro complementario (Alt+N)" (click)="nuevo()">+ Nuevo complementario</button>
+  }
+  @if (ruta.catalogo === 'tipo_asentamiento') {
+    <button type="button" class="btn-secondary small" title="Cargar los tipos de asentamiento predeterminados de Saurix (no sobrescribe ni reactiva)" [disabled]="cargandoPredeterminados()" (click)="confirmarPredeterminados.set(true)">
+      {{ cargandoPredeterminados() ? 'Cargando…' : '⭳ Cargar valores predeterminados' }}
+    </button>
   }
   <button type="button" class="btn-primary small" title="Buscar (Alt+B)" (click)="buscar()">🔍 Buscar</button>
   <button type="button" class="btn-secondary small" title="Limpiar filtros (Alt+L)" (click)="limpiar()">Limpiar filtros</button>
@@ -68,11 +78,30 @@
   <div class="modal-overlay show">
     <div class="modal-box" style="max-width:620px;">
       <h3>{{ d.nombre }} <span class="grid-badge" [class.grid-badge-muted]="d.origen === 'oficial'" [class.grid-badge-warning]="d.origen !== 'oficial'">{{ d.origen === 'oficial' ? 'Oficial' : 'Complementario' }}</span></h3>
+      @let p = procedencia();
       <dl class="geo-detalle">
         @for (c of ruta.columnas; track c.campo) {
           <dt>{{ c.etiqueta }}</dt><dd>{{ d[c.campo] ?? '—' }}</dd>
         }
-        <dt>Procedencia</dt><dd>{{ d['procedencia'] ?? (d.origen === 'oficial' ? 'Datos base (script 92)' : 'Registro complementario de Saurix') }}</dd>
+        <dt>Vigencia</dt><dd>{{ etiquetaSituacion[d.situacion] ?? d.situacion }}</dd>
+        @if (p?.clave_oficial) {<dt>Clave oficial</dt><dd>{{ p?.clave_oficial }}</dd>}
+        @if (p?.clave_interna) {<dt>Clave interna Saurix</dt><dd>{{ p?.clave_interna }}</dd>}
+        <dt>Fuente</dt>
+        <dd>
+          @if (cargandoProcedencia()) {
+            Consultando procedencia…
+          } @else if (p?.version; as v) {
+            {{ v.descripcion ?? v.fuente }}
+          } @else {
+            {{ d.origen === 'oficial' ? 'Datos base de Saurix (script 92)' : 'Registro complementario de Saurix' }}
+          }
+        </dd>
+        @if (p?.version; as v) {
+          <dt>Versión</dt>
+          <dd>#{{ v.id }}{{ v.fecha_oficial ? ' · fecha oficial ' + (v.fecha_oficial | date: 'dd/MM/yyyy') : '' }}{{ v.fecha_aplicacion ? ' · aplicada ' + (v.fecha_aplicacion | date: 'dd/MM/yyyy HH:mm') : '' }}</dd>
+          @if (v.url_fuente) {<dt>Enlace oficial</dt><dd><a [href]="v.url_fuente" target="_blank" rel="noopener noreferrer">{{ v.url_fuente }}</a></dd>}
+        }
+        @if (esInegi(p)) {<dt>Atribución</dt><dd>Fuente: INEGI, Catálogo Único de Claves Geoestadísticas.</dd>}
         @if (d['justificacion']) {<dt>Motivo / evidencia</dt><dd>{{ d['justificacion'] }}</dd>}
         @if (d['fuente_detalle']) {<dt>Fuente</dt><dd>{{ d['fuente_detalle'] }}</dd>}
         @if (d['solicitud_id']) {<dt>Solicitud de alta</dt><dd>#{{ d['solicitud_id'] }}</dd>}
@@ -80,7 +109,7 @@
         @if (d.fecha_modificacion) {<dt>Modificado</dt><dd>{{ d.fecha_modificacion | date: 'dd/MM/yyyy HH:mm' }}</dd>}
       </dl>
       @if (d.origen === 'oficial') {
-        <p class="hint">Los registros oficiales no se editan: se actualizan con una nueva versión del catálogo oficial (Actualización de catálogos).</p>
+        <p class="hint">Registro oficial de solo lectura: no se edita aquí; cambia únicamente con una nueva versión del catálogo oficial (Actualización de catálogos).</p>
       }
       <div class="modal-actions">
         <button type="button" class="btn-secondary" (click)="detalle.set(null)">Cerrar</button>
@@ -174,3 +203,32 @@
   (confirmar)="cambiarSituacion()"
   (cancelar)="porCambiarSituacion.set(null)"
 />
+
+<app-confirm-dialog
+  [visible]="confirmarPredeterminados()"
+  titulo="Cargar valores predeterminados"
+  mensaje="Se darán de alta como COMPLEMENTARIOS (clave interna SAU-TA-01…16, no claves SEPOMEX): Colonia, Fraccionamiento, Barrio, Ejido, Pueblo, Ranchería, Residencial, Unidad habitacional, Conjunto habitacional, Zona industrial, Parque industrial, Congregación, Hacienda, Rancho, Comunidad y Otro. No se sobrescriben los existentes ni se reactivan los inactivos. ¿Continuar?"
+  textoConfirmar="Cargar"
+  (confirmar)="cargarPredeterminados()"
+  (cancelar)="confirmarPredeterminados.set(false)"
+/>
+
+@if (resultadoPredeterminados(); as r) {
+  <div class="modal-overlay show">
+    <div class="modal-box" style="max-width:560px;">
+      <h3>Valores predeterminados</h3>
+      <div class="geo-cifras">
+        <div class="geo-cifra"><strong>{{ r.nuevos }}</strong><span>nuevos</span></div>
+        <div class="geo-cifra"><strong>{{ r.existentes }}</strong><span>ya existían</span></div>
+        <div class="geo-cifra"><strong>{{ r.omitidos }}</strong><span>omitidos (inactivos)</span></div>
+        <div class="geo-cifra"><strong>{{ r.errores }}</strong><span>errores</span></div>
+      </div>
+      <ul class="geo-lista-resultado">
+        @for (x of r.detalle; track x.nombre) {<li><span>{{ x.nombre }}</span><span class="hint">{{ x.resultado }}</span></li>}
+      </ul>
+      <div class="modal-actions">
+        <button type="button" class="btn-primary" (click)="resultadoPredeterminados.set(null)">Cerrar</button>
+      </div>
+    </div>
+  </div>
+}

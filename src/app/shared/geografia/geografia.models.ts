@@ -265,6 +265,7 @@ export interface ResumenValidacion {
   duplicados_en_archivo?: number;
   complementarios_equivalentes?: number;
   sin_estado?: number;
+  sin_municipio?: number;
   estados?: number;
   municipios?: number;
   codigos_postales?: number;
@@ -279,4 +280,47 @@ export interface ResultadoAplicar {
   afectados?: number;
   retirados?: number;
   sin_cambios?: boolean;
+}
+
+// ── Mandato 91.4.3 ────────────────────────────────────────────────────────────────────
+
+/** Versión oficial de procedencia de un registro (geografia.fn_admin_detalle). */
+export interface VersionProcedencia {
+  id: number;
+  fuente: FuenteCatalogo;
+  descripcion: string | null;
+  url_fuente: string | null;
+  fecha_oficial: string | null;
+  fecha_aplicacion: string | null;
+  sha256: string | null;
+}
+
+/** Detalle de solo lectura de un registro de catálogo, con su versión de procedencia. */
+export interface DetalleAdminGeo {
+  id: number;
+  clave_oficial?: string | null;
+  clave_interna?: string | null;
+  nombre?: string | null;
+  origen?: OrigenRegistro;
+  situacion: string;
+  version: VersionProcedencia | null;
+  [columna: string]: unknown;
+}
+
+/** Resultado de geografia.fn_tipos_asentamiento_predeterminados (D-73). */
+export interface ResultadoPredeterminados {
+  ok: boolean;
+  nuevos: number;
+  existentes: number;
+  omitidos: number;
+  errores: number;
+  detalle: { nombre: string; resultado: string }[];
+}
+
+/** Resultado de la vinculación automática de domicilios al resolver una solicitud (D-74). */
+export interface ResultadoVinculacion {
+  domicilios: number;
+  fiscales: number;
+  requieren_revision: number;
+  inactivos: number;
 }

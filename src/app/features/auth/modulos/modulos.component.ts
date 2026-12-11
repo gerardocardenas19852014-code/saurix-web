@@ -12,6 +12,9 @@ interface ModuloTile {
   /** Clave de licencia (ver licencia-modulos.service.ts). Ausente = módulo
    *  base, no se gatea (Seguridad, Panel de control). */
   clave?: string;
+  /** Mandato 91.4.3: módulo administrativo INTERNO (no comercial). Solo administradores de Saurix;
+   *  nunca depende de licencias de la empresa. */
+  interno?: boolean;
 }
 
 const MODULOS: ModuloTile[] = [
@@ -24,6 +27,10 @@ const MODULOS: ModuloTile[] = [
   // Mandato 91.4: solo con el esquema `clientes` expuesto (bandera) y la licencia.
   ...(FUNCIONES_SERVIDOR.moduloClientes
     ? [{ ruta: '/clientes', icono: '👥', etiqueta: 'Clientes', clase: 'module-tile-teal', clave: 'clientes' }]
+    : []),
+  // Mandato 91.4.3 (D-79/D-80): catálogos transversales de Saurix (geografía hoy).
+  ...(FUNCIONES_SERVIDOR.catalogoGeografico
+    ? [{ ruta: '/catalogos-generales', icono: '🗃️', etiqueta: 'Catálogos generales', clase: 'module-tile-slate', interno: true }]
     : []),
 ];
 
@@ -43,7 +50,9 @@ export class ModulosComponent {
   /** Solo los módulos que la empresa en sesión tiene contratados (los
    *  módulos base, sin "clave", siempre se muestran). */
   protected readonly modulos = computed(() =>
-    MODULOS.filter((m) => !m.clave || this.licencia.habilitado(m.clave)),
+    MODULOS.filter((m) =>
+      m.interno ? this.auth.usuarioActual()?.esSuperadmin === true : !m.clave || this.licencia.habilitado(m.clave),
+    ),
   );
 
   salir(): void {

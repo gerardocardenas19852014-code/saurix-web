@@ -57,6 +57,10 @@ export class ComandoPaletaComponent {
   private autorizado(d: DestinoPaleta): boolean {
     if (d.ruta.startsWith('/seguridad/empresas') && !this.auth.usuarioActual()?.esSuperadmin) return false;
     if (d.ruta.startsWith('/clientes') && !FUNCIONES_SERVIDOR.moduloClientes) return false;
+    // Mandato 91.4.3: módulo interno, solo administradores de Saurix (no depende de licencias).
+    if (d.ruta.startsWith('/catalogos-generales')) {
+      return FUNCIONES_SERVIDOR.catalogoGeografico && this.auth.usuarioActual()?.esSuperadmin === true;
+    }
     const modulo = MODULO_POR_PREFIJO.find(([prefijo]) => d.ruta === prefijo || d.ruta.startsWith(prefijo + '/'));
     return !modulo || this.licencias.habilitado(modulo[1]);
   }

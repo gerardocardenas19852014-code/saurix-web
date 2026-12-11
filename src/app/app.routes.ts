@@ -68,6 +68,13 @@ export const routes: Routes = [
       },
 
       {
+        // Mandato 91.4.3 — módulo INTERNO Catálogos generales (no comercial; solo administradores de Saurix).
+        path: 'catalogos-generales',
+        loadChildren: () =>
+          import('./features/catalogos-generales/catalogos-generales.routes').then((m) => m.CATALOGOS_GENERALES_ROUTES),
+      },
+
+      {
         // Mandato 91.4 — módulo Clientes (funciones avanzadas, licencia 'clientes').
         path: 'clientes',
         canActivate: [clientesGuard],

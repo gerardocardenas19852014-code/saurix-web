@@ -8,6 +8,7 @@ import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/c
 import { DESTINOS } from '../../shared/utils/navegacion-destinos.util';
 import { DataClientService, FILTRO_BUSQUEDA } from '../../core/services/data-client.service';
 import { FUNCIONES_SERVIDOR } from '../../core/config/funciones-servidor';
+import { GRUPOS_CATALOGOS_GENERALES } from '../../features/catalogos-generales/catalogos-generales.menu';
 import { LicenciaModulosService } from '../../core/services/licencia-modulos.service';
 import { SupabaseService } from '../../core/services/supabase.service';
 import { MiPerfilComponent } from '../../shared/components/mi-perfil/mi-perfil.component';
@@ -297,6 +298,7 @@ export class ShellComponent implements OnDestroy {
     '/ventas/cobro',
     '/ventas/clientes',
     '/clientes/',
+    '/catalogos-generales/',
   ];
   protected readonly contenidoAncho = computed(() =>
     ShellComponent.RUTAS_ANCHO_COMPLETO.some((ruta) => this.urlActual().startsWith(ruta)),
@@ -358,8 +360,8 @@ export class ShellComponent implements OnDestroy {
    *  el menú siempre se ve, como antes. */
   protected readonly menuMovilAbierto = signal(false);
 
-  /** Mandato 91.4.2 — Seguridad › Catálogos generales (esquema `geografia` disponible). */
-  protected readonly catalogoGeografico = FUNCIONES_SERVIDOR.catalogoGeografico;
+  /** Mandato 91.4.3 — menú del módulo interno Catálogos generales (misma fuente que su Inicio). */
+  protected readonly gruposCatalogosGenerales = GRUPOS_CATALOGOS_GENERALES;
 
   toggleMenuMovil(): void {
     this.menuMovilAbierto.update((v) => !v);
@@ -391,6 +393,7 @@ export class ShellComponent implements OnDestroy {
     | 'inventario'
     | 'ventas'
     | 'clientes'
+    | 'catalogos-generales'
     | null
   >(() => {
     const url = this.urlActual();
@@ -401,6 +404,7 @@ export class ShellComponent implements OnDestroy {
     if (url.startsWith('/inventario')) return 'inventario';
     if (url.startsWith('/ventas')) return 'ventas';
     if (url.startsWith('/clientes')) return 'clientes';
+    if (url.startsWith('/catalogos-generales')) return 'catalogos-generales';
     return null;
   });
 

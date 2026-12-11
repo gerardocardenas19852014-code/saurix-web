@@ -1,0 +1,229 @@
+<div class="page-header">
+  <h1>Actualización de catálogos</h1>
+</div>
+<p class="hint" style="margin:-6px 0 12px;">
+  Importación manual y versionada de catálogos oficiales. Nada se importa al seleccionar el archivo: se analiza en este equipo,
+  se carga por lotes, se compara con la versión vigente y solo se aplica al confirmar. Los registros referenciados nunca se eliminan.
+</p>
+
+@let def = fuente();
+@let paso_ = pasoActual();
+<ol class="geo-stepper" aria-label="Pasos de la importación">
+  @for (t of pasos; track t; let i = $index) {
+    <li [class.actual]="paso_ === i + 1" [class.hecho]="paso_ > i + 1"><span>{{ i + 1 }}</span>{{ t }}</li>
+  }
+</ol>
+
+<div class="geo-pasos">
+  <!-- 1 · Fuente -->
+  <section class="geo-paso" [class.activo]="paso_ === 1">
+    <h3>1 · Fuente</h3>
+    <label>
+      Catálogo oficial
+      <select [ngModel]="def.fuente" (ngModelChange)="elegirFuente($event)" [disabled]="ocupado() || paso_ >= 3">
+        @for (f of fuentes; track f.fuente) {<option [value]="f.fuente">{{ f.nombre }}{{ f.autorizacion === 'bloqueada' ? ' — bloqueada' : '' }}</option>}
+      </select>
+    </label>
+    <dl class="geo-detalle">
+      <dt>Organismo</dt><dd>{{ def.organismo }}</dd>
+      <dt>Versión vigente</dt>
+      <dd>
+        @if (versionVigente(); as v) {
+          #{{ v.id }} · {{ v['fecha_oficial'] ? ($any(v['fecha_oficial']) | date: 'dd/MM/yyyy') : 'sin fecha oficial' }} · aplicada {{ $any(v['fecha_aplicacion']) | date: 'dd/MM/yyyy' }}
+        } @else {
+          Sin versión aplicada
+        }
+      </dd>
+      <dt>Autorización</dt>
+      <dd>
+        @if (def.autorizacion === 'bloqueada') {
+          <span class="grid-badge grid-badge-warning">Fuente bloqueada: pendiente de autorización de reutilización</span>
+        } @else {
+          <span class="grid-badge grid-badge-success">Reutilización permitida</span>
+        }
+      </dd>
+      <dt>Condiciones</dt><dd>{{ def.licencia }}</dd>
+      <dt>Descarga oficial</dt><dd><a [href]="def.descarga" target="_blank" rel="noopener noreferrer">{{ def.descarga }}</a></dd>
+      @if (def.atribucion) {<dt>Atribución</dt><dd>{{ def.atribucion }}</dd>}
+    </dl>
+    <ol class="geo-instrucciones">
+      @for (i of def.instrucciones; track i) {<li>{{ i }}</li>}
+    </ol>
+  </section>
+
+  <!-- 2 · Archivo -->
+  <section class="geo-paso" [class.activo]="paso_ === 2">
+    <h3>2 · Archivo</h3>
+    @if (def.autorizacion === 'bloqueada') {
+      <p class="geo-alerta">Fuente bloqueada: pendiente de autorización de reutilización. El servidor rechaza su importación.</p>
+    } @else {
+      <small class="hint">Formato esperado: {{ def.formato }}</small>
+      <label>Archivo<input type="file" [accept]="def.separador === '|' ? '.txt' : '.csv'" (change)="elegirArchivo($event)" [disabled]="ocupado() || paso_ >= 3" /></label>
+      @if (archivo(); as a) {
+        <dl class="geo-detalle">
+          <dt>Seleccionado</dt><dd>{{ a.name }}</dd>
+          <dt>Tamaño</dt><dd>{{ a.size / 1048576 | number: '1.1-1' }} MB</dd>
+          <dt>Codificación</dt><dd>{{ def.codificacion === 'latin1' ? 'ISO-8859-1 (Latin-1)' : 'UTF-8' }}</dd>
+        </dl>
+      }
+      <label>Fecha oficial de la versión (opcional)<input type="date" [ngModel]="fechaOficial()" (ngModelChange)="fechaOficial.set($event)" [disabled]="ocupado() || paso_ >= 3" /></label>
+      @if (porEstado()) {
+        <label>
+          Alcance del archivo
+          <select [ngModel]="alcance()" (ngModelChange)="alcance.set($event)" [disabled]="ocupado() || paso_ >= 3">
+            <option value="nacional">Nacional (retira lo que ya no aparezca en todo el país)</option>
+            <option value="parcial">Parcial (solo afecta los estados incluidos)</option>
+          </select>
+        </label>
+      }
+      @if (archivo() && paso_ === 2) {
+        <button type="button" class="btn-primary small" [disabled]="ocupado()" (click)="analizar()">Analizar archivo</button>
+      }
+    }
+  </section>
+
+  <!-- 3 · Validar -->
+  <section class="geo-paso" [class.activo]="paso_ === 3">
+    <h3>3 · Validar</h3>
+    @if (analisis(); as a) {
+      <div class="geo-cifras">
+        <div class="geo-cifra"><strong>{{ a.filas | number }}</strong><span>registros</span></div>
+        <div class="geo-cifra"><strong>{{ a.filas - a.totalErrores | number }}</strong><span>válidos</span></div>
+        <div class="geo-cifra"><strong>{{ a.totalErrores | number }}</strong><span>con error</span></div>
+        @if (a.estados.length) {<div class="geo-cifra"><strong>{{ a.estados.length }}</strong><span>estados</span></div>}
+      </div>
+      <small class="hint" style="overflow-wrap:anywhere;">SHA-256: {{ a.sha256 }}</small>
+      @if (a.columnasFaltantes.length) {<p class="geo-alerta">Faltan columnas: {{ a.columnasFaltantes.join(', ') }}. ¿Elegiste la fuente correcta?</p>}
+      @if (a.errores.length) {
+        <p class="geo-alerta">Corrige el archivo antes de continuar. Primeros errores:</p>
+        <ul style="margin:0;padding-left:18px;font-size:12.5px;">
+          @for (e of a.errores; track e.linea) {<li>Línea {{ e.linea }}: {{ e.motivo }}</li>}
+        </ul>
+      }
+      <details>
+        <summary class="hint">Vista previa (primeras filas)</summary>
+        <table class="geo-tabla-mini">
+          <thead><tr>@for (c of columnasVista(); track c) {<th>{{ c }}</th>}</tr></thead>
+          <tbody>
+            @for (f of a.vistaPrevia; track $index) {
+              <tr>@for (c of columnasVista(); track c) {<td>{{ f[c] }}</td>}</tr>
+            }
+          </tbody>
+        </table>
+      </details>
+      @if (paso() === 'analizado') {
+        <button type="button" class="btn-primary small" [disabled]="!analisisValido() || ocupado()" (click)="cargar()">Cargar al servidor y comparar</button>
+      }
+    } @else {
+      <p class="hint">Elige el archivo y pulsa «Analizar archivo».</p>
+    }
+    @if (paso() === 'cargando' || (ocupado() && progresoTexto())) {
+      <div class="geo-barra" role="progressbar" [attr.aria-valuenow]="progreso()" aria-valuemin="0" aria-valuemax="100"><div [style.width.%]="progreso()"></div></div>
+      <small class="hint">{{ progresoTexto() }} ({{ progreso() }} %)</small>
+      @if (ocupado()) {<button type="button" class="btn-secondary small" (click)="cancelarProceso()">Pausar / cancelar</button>}
+    }
+  </section>
+
+  <!-- 4 · Confirmar -->
+  <section class="geo-paso" [class.activo]="paso_ === 4">
+    <h3>4 · Confirmar</h3>
+    @if (resumen(); as r) {
+      <div class="geo-cifras">
+        <div class="geo-cifra"><strong>{{ r.nuevos ?? 0 | number }}</strong><span>nuevos</span></div>
+        <div class="geo-cifra"><strong>{{ r.sin_cambios ?? 0 | number }}</strong><span>existentes sin cambios</span></div>
+        <div class="geo-cifra"><strong>{{ r.cambios_nombre ?? 0 | number }}</strong><span>cambios</span></div>
+        @if (r.reactivados !== undefined) {<div class="geo-cifra"><strong>{{ r.reactivados | number }}</strong><span>reactivados</span></div>}
+        @if (r.retirados !== undefined) {<div class="geo-cifra"><strong>{{ r.retirados | number }}</strong><span>se retirarían</span></div>}
+        @if (r.duplicados_en_archivo !== undefined) {<div class="geo-cifra"><strong>{{ r.duplicados_en_archivo | number }}</strong><span>duplicados</span></div>}
+        @if (r.sin_municipio !== undefined) {<div class="geo-cifra"><strong>{{ r.sin_municipio | number }}</strong><span>incompatibles (sin municipio)</span></div>}
+        @if (r.sin_estado !== undefined) {<div class="geo-cifra"><strong>{{ r.sin_estado | number }}</strong><span>incompatibles (sin estado)</span></div>}
+        <div class="geo-cifra"><strong>{{ r.errores | number }}</strong><span>errores</span></div>
+        @if (r.complementarios_equivalentes !== undefined) {<div class="geo-cifra"><strong>{{ r.complementarios_equivalentes | number }}</strong><span>complementarios equivalentes</span></div>}
+      </div>
+      @if (r.errores > 0) {
+        <p class="geo-alerta">La versión tiene errores o incompatibilidades: no se puede aplicar. Corrige el archivo o cancela la versión.</p>
+      }
+      @if ((r.complementarios_equivalentes ?? 0) > 0) {
+        <p class="hint">Hay registros complementarios que ahora aparecen como oficiales: revísalos e inactívalos si corresponde.</p>
+      }
+      @if (paso() === 'validada' && r.errores === 0) {
+        <label class="board-filter-checkbox"><input type="checkbox" [ngModel]="entendido()" (ngModelChange)="entendido.set($event)" /> Revisé los cambios y quiero aplicarlos</label>
+      }
+      @if (paso() === 'validada') {
+        <span style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn-secondary small" (click)="confirmarCancelar.set(true)">Cancelar versión</button>
+          <button type="button" class="btn-primary small" [disabled]="ocupado() || r.errores > 0 || !entendido()" (click)="confirmarAplicar.set(true)">Aplicar versión</button>
+        </span>
+      }
+      @if (paso() === 'aplicando') {
+        <div class="geo-barra" role="progressbar" [attr.aria-valuenow]="progreso()" aria-valuemin="0" aria-valuemax="100"><div [style.width.%]="progreso()"></div></div>
+        <small class="hint">{{ progresoTexto() }} ({{ progreso() }} %)</small>
+        <button type="button" class="btn-secondary small" (click)="cancelarProceso()">Pausar</button>
+      }
+    } @else {
+      <p class="hint">Aquí verás qué cambiaría antes de aplicar.</p>
+    }
+  </section>
+
+  <!-- 5 · Resultado -->
+  <section class="geo-paso" [class.activo]="paso_ === 5">
+    <h3>5 · Resultado</h3>
+    @if (resultado(); as x) {
+      <div class="geo-cifras">
+        <div class="geo-cifra"><strong>{{ x.procesados | number }}</strong><span>procesados</span></div>
+        <div class="geo-cifra"><strong>{{ x.afectados | number }}</strong><span>incorporados o actualizados</span></div>
+        <div class="geo-cifra"><strong>{{ x.procesados - x.afectados | number }}</strong><span>omitidos (sin cambios)</span></div>
+        <div class="geo-cifra"><strong>{{ x.retirados | number }}</strong><span>retirados lógicamente</span></div>
+        <div class="geo-cifra"><strong>{{ x.errores | number }}</strong><span>errores</span></div>
+      </div>
+      <dl class="geo-detalle">
+        <dt>Versión final</dt><dd>#{{ x.version }} · {{ x.fuente }}</dd>
+        <dt>Fecha</dt><dd>{{ x.fecha | date: 'dd/MM/yyyy HH:mm' }}</dd>
+        <dt>Responsable</dt><dd>{{ x.usuario }}</dd>
+      </dl>
+      <button type="button" class="btn-secondary small" (click)="reiniciar()">Importar otro archivo</button>
+    } @else if (paso() === 'terminado') {
+      <p>Este mismo archivo (SHA-256) ya estaba aplicado: no hubo cambios.</p>
+      <button type="button" class="btn-secondary small" (click)="reiniciar()">Importar otro archivo</button>
+    } @else {
+      <p class="hint">Disponible al terminar la aplicación. El historial conserva todas las versiones.</p>
+    }
+  </section>
+</div>
+
+<div class="grid-toolbar" style="margin-top:18px;">
+  <button type="button" class="btn-secondary small" (click)="verHistorial()">🕘 Ver historial de versiones</button>
+</div>
+@if (historial(); as h) {
+  <table class="geo-tabla-mini" style="margin-top:8px;">
+    <thead><tr><th>#</th><th>Fuente</th><th>Descripción</th><th>Fecha oficial</th><th>Alcance</th><th>Filas</th><th>Estado</th><th>Aplicada</th><th>SHA-256</th></tr></thead>
+    <tbody>
+      @for (v of h; track v.id) {
+        <tr>
+          <td>{{ v.id }}</td><td>{{ v['fuente'] }}</td><td>{{ v.nombre }}</td><td>{{ v['fecha_oficial'] ?? '—' }}</td><td>{{ v['alcance'] }}</td>
+          <td>{{ v['registros_archivo'] }}</td><td>{{ v.situacion }}</td><td>{{ $any(v['fecha_aplicacion']) | date: 'dd/MM/yyyy HH:mm' }}</td>
+          <td title="{{ v['sha256'] }}">{{ $any(v['sha256']).slice(0, 12) }}…</td>
+        </tr>
+      } @empty {
+        <tr><td colspan="9">Sin versiones registradas.</td></tr>
+      }
+    </tbody>
+  </table>
+}
+
+<app-confirm-dialog
+  [visible]="confirmarAplicar()"
+  titulo="Aplicar versión"
+  mensaje="Se aplicarán los cambios mostrados. Los registros que ya no aparezcan se retiran lógicamente (no se eliminan) y los domicilios existentes no se modifican. ¿Continuar?"
+  textoConfirmar="Aplicar"
+  (confirmar)="aplicar()"
+  (cancelar)="confirmarAplicar.set(false)"
+/>
+<app-confirm-dialog
+  [visible]="confirmarCancelar()"
+  titulo="Cancelar versión"
+  mensaje="Se descartan las filas cargadas de esta versión. El catálogo vigente no cambia."
+  textoConfirmar="Cancelar versión"
+  (confirmar)="cancelarVersion()"
+  (cancelar)="confirmarCancelar.set(false)"
+/>

@@ -19,7 +19,18 @@ export interface DefinicionFuente {
   /** Solo estas columnas viajan al servidor. */
   columnasEnvio: string[];
   validar: (f: Record<string, string>) => string | null;
+  /** 91.4.3 (D-77): descarga oficial directa, formato esperado e instrucciones paso a paso. */
+  descarga: string;
+  formato: string;
+  instrucciones: string[];
+  /** Condiciones de reutilización verificadas. 'bloqueada' = el servidor rechaza la importación. */
+  autorizacion: 'libre' | 'bloqueada';
+  licencia: string;
+  atribucion?: string;
 }
+
+const LICENCIA_INEGI = 'Términos de libre uso de la información del INEGI: uso comercial permitido citando la fuente.';
+const ATRIBUCION_INEGI = 'Fuente: INEGI, Catálogo Único de Claves Geoestadísticas.';
 
 export const FUENTES: DefinicionFuente[] = [
   {
@@ -33,6 +44,16 @@ export const FUENTES: DefinicionFuente[] = [
     columnas: ['CVE_ENT', 'NOM_ENT', 'NOM_ABR'],
     columnasEnvio: ['CVE_ENT', 'NOM_ENT', 'NOM_ABR'],
     validar: (f) => (/^[0-9]{2}$/.test(f['CVE_ENT'] ?? '') && f['NOM_ENT'] ? null : 'CVE_ENT (2 dígitos) y NOM_ENT obligatorios'),
+    descarga: 'https://www.inegi.org.mx/contenidos/app/ageeml/catun_entidad.zip',
+    formato: 'CSV UTF-8 con encabezados (CVE_ENT, NOM_ENT, NOM_ABR…) · 32 filas',
+    instrucciones: [
+      'Descarga catun_entidad.zip desde el enlace oficial.',
+      'Descomprime el ZIP y elige el archivo AGEEML_…_utf.csv (versión UTF-8).',
+      'Captura la fecha de la versión (aparece en el nombre del archivo o en el sitio del INEGI).',
+    ],
+    autorizacion: 'libre',
+    licencia: LICENCIA_INEGI,
+    atribucion: ATRIBUCION_INEGI,
   },
   {
     fuente: 'INEGI_AGEM',
@@ -46,6 +67,16 @@ export const FUENTES: DefinicionFuente[] = [
     columnasEnvio: ['CVE_ENT', 'CVE_MUN', 'NOM_MUN'],
     validar: (f) =>
       /^[0-9]{2}$/.test(f['CVE_ENT'] ?? '') && /^[0-9]{3}$/.test(f['CVE_MUN'] ?? '') && f['NOM_MUN'] ? null : 'CVE_ENT, CVE_MUN y NOM_MUN obligatorios',
+    descarga: 'https://www.inegi.org.mx/contenidos/app/ageeml/catun_municipio.zip',
+    formato: 'CSV UTF-8 con encabezados (CVE_ENT, CVE_MUN, NOM_MUN…) · ~2 478 filas',
+    instrucciones: [
+      'Importa primero las entidades federativas (los municipios dependen de ellas).',
+      'Descarga catun_municipio.zip desde el enlace oficial.',
+      'Descomprime el ZIP y elige el archivo AGEEML_…_utf8.csv (versión UTF-8).',
+    ],
+    autorizacion: 'libre',
+    licencia: LICENCIA_INEGI,
+    atribucion: ATRIBUCION_INEGI,
   },
   {
     fuente: 'INEGI_LOC',
@@ -62,6 +93,18 @@ export const FUENTES: DefinicionFuente[] = [
       (f['NOM_LOC'] ?? '').trim() && ['U', 'R', ''].includes(f['AMBITO'] ?? '')
         ? null
         : 'CVE_ENT, CVE_MUN, CVE_LOC, NOM_LOC o AMBITO con formato no válido',
+    descarga: 'https://www.inegi.org.mx/contenidos/app/ageeml/catun_localidad.zip',
+    formato: 'CSV ISO-8859-1 (Latin-1) con encabezados (CVEGEO, CVE_ENT, CVE_MUN, CVE_LOC, NOM_LOC, AMBITO…) · ~296 814 filas, ~56 MB',
+    instrucciones: [
+      'Importa antes entidades y municipios (cada localidad debe tener su municipio vigente).',
+      'Descarga catun_localidad.zip (≈ 91 MB) desde el enlace oficial.',
+      'Descomprime el ZIP y elige el archivo AGEEML_…csv (NO el .txt, .xlsx, .dbf ni .kml).',
+      'Deja el alcance en «Nacional». El archivo se procesa por trozos en tu equipo y se envía en lotes de 2 000 filas.',
+      'La aplicación se hace por bloques de 2 000 localidades; puedes pausar y reanudar sin duplicar registros.',
+    ],
+    autorizacion: 'libre',
+    licencia: LICENCIA_INEGI,
+    atribucion: ATRIBUCION_INEGI,
   },
   {
     fuente: 'SEPOMEX_CP',
@@ -78,6 +121,11 @@ export const FUENTES: DefinicionFuente[] = [
       /^[0-9]{1,6}$/.test(f['id_asenta_cpcons'] ?? '') && (f['d_asenta'] ?? '').trim()
         ? null
         : 'd_codigo, c_estado, c_mnpio, id_asenta_cpcons o d_asenta con formato no válido',
+    descarga: 'https://www.correosdemexico.gob.mx/SSLServicios/ConsultaCP/CodigoPostal_Exportar.aspx',
+    formato: 'TXT delimitado por «|», ISO-8859-1, con una línea de leyenda previa',
+    instrucciones: ['Fuente bloqueada: pendiente de autorización de reutilización de Correos de México (D-67).'],
+    autorizacion: 'bloqueada',
+    licencia: 'Correos de México indica que el catálogo no puede comercializarse total o parcialmente. Importación bloqueada en el servidor hasta contar con autorización.',
   },
 ];
 

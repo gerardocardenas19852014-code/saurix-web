@@ -123,7 +123,14 @@
             <label class="full-span">Observaciones (aclaraciones){{ r.accion === 'en_revision' ? '' : ' — opcional' }}<input type="text" maxlength="1000" [ngModel]="r.observaciones" (ngModelChange)="cambiarResolucion('observaciones', $event)" /></label>
           </div>
           @if (r.accion === 'aprobar') {
-            <p class="hint">El nuevo asentamiento queda como COMPLEMENTARIO (no oficial) y disponible para todas las empresas. Los domicilios provisionales no se modifican automáticamente.</p>
+            <p class="hint">El nuevo asentamiento queda como COMPLEMENTARIO (no oficial) y disponible para todas las empresas.</p>
+          }
+          @if (r.accion === 'aprobar' || r.accion === 'vincular' || r.accion === 'duplicada') {
+            <p class="hint">
+              Al confirmar, los domicilios provisionales de la empresa solicitante que coincidan (mismo municipio y código postal) se
+              vinculan automáticamente con el asentamiento. Solo cambian sus referencias geográficas; calle, números, referencias y
+              ubicación GPS se conservan. Los que no coincidan o estén inactivos quedan provisionales para revisión.
+            </p>
           }
           <div class="modal-actions" style="justify-content:flex-start;">
             <button type="button" class="btn-secondary small" (click)="resolucion.set(null)">Volver</button>

@@ -1,8 +1,9 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 import { ToastService } from '../../../shared/services/toast.service';
+import { AuthService } from '../../../core/services/auth.service';
 import { GeografiaApiService } from '../../../shared/geografia/geografia-api.service';
 import { mensajeErrorGeo } from '../../../shared/geografia/geografia-errores';
 import { FilaAdminGeo, ResultadoCargaIniciar, ResumenValidacion } from '../../../shared/geografia/geografia.models';
@@ -11,7 +12,20 @@ import { AnalisisArchivo, DefinicionFuente, FUENTES, analizarArchivo, enviarPorL
 type Paso = 'archivo' | 'analizado' | 'cargando' | 'validada' | 'aplicando' | 'terminado';
 const TAMANO_LOTE = 2000;
 
+/** Resultado final mostrado en el paso 5 (91.4.3 F). */
+interface ResultadoImportacion {
+  version: number;
+  fuente: string;
+  procesados: number;
+  afectados: number;
+  retirados: number;
+  errores: number;
+  fecha: Date;
+  usuario: string;
+}
+
 /**
+ * Mandato 91.4.3 (Bloque F, D-77) — asistente de 5 pasos: 1 Fuente · 2 Archivo · 3 Validar · 4 Confirmar · 5 Resultado.
  * Mandato 91.4.2 (Bloque M, D-56) — actualización MANUAL y versionada de catálogos oficiales.
  * Flujo: elegir fuente y archivo → análisis local por trozos (SHA-256, formato, vista previa; no se envía
  * nada) → carga por lotes reanudable e idempotente → comparación con la versión vigente → aplicación
@@ -30,7 +44,24 @@ const TAMANO_LOTE = 2000;
 export class ActualizacionCatalogosComponent implements OnInit, OnDestroy {
   private readonly api = inject(GeografiaApiService);
   private readonly toast = inject(ToastService);
+  private readonly auth = inject(AuthService);
   protected readonly fuentes = FUENTES;
+  /** Versiones registradas (todas las fuentes), para mostrar la versión vigente de la fuente elegida. */
+  private readonly versiones = signal<FilaAdminGeo[]>([]);
+  protected readonly versionVigente = computed(
+    () => this.versiones().find((v) => v['fuente'] === this.fuente().fuente && v.situacion === 'aplicada') ?? null,
+  );
+  protected readonly resultado = signal<ResultadoImportacion | null>(null);
+  protected readonly entendido = signal(false);
+  /** Paso visible del asistente (1 a 5). */
+  protected readonly pasoActual = computed<number>(() => {
+    const p = this.paso();
+    if (p === 'terminado') return 5;
+    if (p === 'validada' || p === 'aplicando') return 4;
+    if (p === 'analizado' || p === 'cargando') return 3;
+    return this.archivo() ? 2 : 1;
+  });
+  protected readonly pasos = ['Fuente', 'Archivo', 'Validar', 'Confirmar', 'Resultado'];
 
   protected readonly fuente = signal<DefinicionFuente>(FUENTES[0]);
   protected readonly alcance = signal<'nacional' | 'parcial'>('nacional');
@@ -50,6 +81,17 @@ export class ActualizacionCatalogosComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     document.documentElement.setAttribute('data-wide', 'grid');
+    void this.cargarVersiones();
+  }
+
+  /** Una consulta pequeña (≤ 50 versiones), no un catálogo: solo metadatos de importaciones. */
+  private async cargarVersiones(): Promise<void> {
+    try {
+      const r = await this.api.adminBuscar('version', {}, 'fecha', true, 0, 50);
+      this.versiones.set(r.filas);
+    } catch {
+      this.versiones.set([]);
+    }
   }
 
   ngOnDestroy(): void {
@@ -63,6 +105,8 @@ export class ActualizacionCatalogosComponent implements OnInit, OnDestroy {
   }
 
   protected reiniciar(): void {
+    this.resultado.set(null);
+    this.entendido.set(false);
     this.archivo.set(null);
     this.analisis.set(null);
     this.version.set(null);
@@ -176,25 +220,39 @@ export class ActualizacionCatalogosComponent implements OnInit, OnDestroy {
     this.paso.set('aplicando');
     try {
       let r = await this.api.cargaAplicar(v.id, null);
+      let afectados = r.afectados ?? 0;
       if (r.estado !== 'aplicada' && r.pendientes) {
-        // SEPOMEX: un estado por llamada (cada uno atómico y dentro del tiempo límite de la API).
+        // SEPOMEX: un estado por llamada; INEGI_LOC: bloques de ≤ 2 000 filas (91.4.3). Cada unidad es atómica,
+        // cabe en el tiempo límite de la API y no se repite si se reanuda.
         const total = r.pendientes.length;
         let hechos = 0;
         for (const e of r.pendientes) {
           if (this.cancelado) throw new Error('CANCELADO');
-          await this.api.cargaAplicar(v.id, e);
+          const u = await this.api.cargaAplicar(v.id, e);
+          afectados += u.afectados ?? 0;
           hechos++;
           this.progreso.set(Math.round((hechos / total) * 100));
-          this.progresoTexto.set(`Estados aplicados: ${hechos} de ${total}`);
+          this.progresoTexto.set(`Bloques aplicados: ${hechos} de ${total}`);
         }
         r = await this.api.cargaAplicar(v.id, null);
       }
       this.api.invalidarCache();
-      this.toast.exito(`Versión aplicada${r.retirados ? ` (${r.retirados} registros retirados lógicamente)` : ''}.`);
+      this.resultado.set({
+        version: v.id,
+        fuente: this.fuente().nombre,
+        procesados: this.resumen()?.filas ?? this.analisis()?.filas ?? 0,
+        afectados,
+        retirados: r.retirados ?? 0,
+        errores: this.resumen()?.errores ?? 0,
+        fecha: new Date(),
+        usuario: this.auth.usuarioActual()?.nombreUsuario ?? '',
+      });
+      void this.cargarVersiones();
+      this.toast.exito(`Versión #${v.id} aplicada.`);
       this.paso.set('terminado');
     } catch (e) {
       if ((e as Error).message === 'CANCELADO') {
-        this.toast.advertencia('Aplicación pausada. Los estados ya aplicados quedan completos; pulsa Aplicar para continuar con los pendientes.');
+        this.toast.advertencia('Aplicación pausada. Los bloques ya aplicados quedan completos; pulsa Aplicar para continuar con los pendientes.');
         this.paso.set('validada');
       } else {
         this.toast.error(mensajeErrorGeo(e));

@@ -12,7 +12,7 @@ import { ExportacionLotes } from '../../../shared/utils/exportacion-lotes';
 import { ControlConsulta, huellaConsulta } from '../../../shared/utils/control-consulta';
 import { GeografiaApiService } from '../../../shared/geografia/geografia-api.service';
 import { mensajeErrorGeo } from '../../../shared/geografia/geografia-errores';
-import { FilaAdminGeo, FiltrosAdminGeo, OpcionGeo, PaisGeo, TipoGeo } from '../../../shared/geografia/geografia.models';
+import { DetalleAdminGeo, FilaAdminGeo, FiltrosAdminGeo, OpcionGeo, PaisGeo, ResultadoPredeterminados, TipoGeo } from '../../../shared/geografia/geografia.models';
 import { CATALOGOS_GEOGRAFICOS, CampoFormularioGeo, DatosRutaGeo } from './catalogos-geograficos.config';
 
 type Orden = 'nombre' | 'clave' | 'fecha' | 'situacion';
@@ -27,7 +27,7 @@ const FILTROS_VACIOS: FiltrosEdicion = { texto: '', situacion: 'vigente', origen
 const ETIQUETA_SITUACION: Record<string, string> = { vigente: 'Vigente', pendiente: 'Pendiente', rechazado: 'Rechazado', retirado: 'Inactivo / retirado' };
 
 /**
- * Mandato 91.4.2 (Bloque E, D-52/D-53) — Seguridad › Catálogos generales. UNA ventana para los nueve
+ * Mandato 91.4.2 (Bloque E, D-52/D-53) — Catálogos generales (módulo interno desde 91.4.3, D-79/D-82). UNA ventana para los nueve
  * catálogos geográficos globales, configurada por la ruta. Solo administradores de Saurix (el servidor
  * lo exige en cada RPC; la ruta además la oculta).
  * SAURIX-CAT-001: inicia vacía, consulta solo con Buscar/Enter, filtros en edición separados de los
@@ -219,8 +219,48 @@ export class CatalogoGeograficoComponent implements OnInit, OnDestroy {
 
   // ── Detalle, alta y edición de complementarios ────────────────────────────────────
 
-  protected ver(f: FilaAdminGeo): void {
+  /** Procedencia del registro abierto (fuente, clave oficial, vigencia y versión; 91.4.3 C.4). Bajo demanda. */
+  protected readonly procedencia = signal<DetalleAdminGeo | null>(null);
+  protected readonly cargandoProcedencia = signal(false);
+
+  protected async ver(f: FilaAdminGeo): Promise<void> {
     this.detalle.set(f);
+    this.procedencia.set(null);
+    this.cargandoProcedencia.set(true);
+    try {
+      const d = await this.api.adminDetalle(this.ruta.catalogo, f.id);
+      if (this.detalle()?.id === f.id) this.procedencia.set(d);
+    } catch {
+      /* el detalle básico sigue visible; la procedencia es complementaria */
+    } finally {
+      this.cargandoProcedencia.set(false);
+    }
+  }
+
+  protected esInegi(d: DetalleAdminGeo | null): boolean {
+    return !!d?.version?.fuente?.startsWith('INEGI');
+  }
+
+  // ── Tipos de asentamiento predeterminados (D-73) ─────────────────────────────────
+  protected readonly confirmarPredeterminados = signal(false);
+  protected readonly resultadoPredeterminados = signal<ResultadoPredeterminados | null>(null);
+  protected readonly cargandoPredeterminados = signal(false);
+
+  protected async cargarPredeterminados(): Promise<void> {
+    this.confirmarPredeterminados.set(false);
+    if (this.cargandoPredeterminados()) return;
+    this.cargandoPredeterminados.set(true);
+    try {
+      const r = await this.api.tiposAsentamientoPredeterminados();
+      this.resultadoPredeterminados.set(r);
+      this.tiposAsentamiento.set([]);
+      this.api.invalidarCache();
+      if (this.haBuscado()) await this.cargar(true);
+    } catch (e) {
+      this.toast.error(mensajeErrorGeo(e));
+    } finally {
+      this.cargandoPredeterminados.set(false);
+    }
   }
 
   protected version(f: FilaAdminGeo): string {

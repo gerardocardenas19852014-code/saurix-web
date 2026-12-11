@@ -22,34 +22,28 @@
         <a routerLink="/seguridad/usuarios" routerLinkActive="active">👥 Usuarios</a>
         @if (auth.usuarioActual()?.esSuperadmin) {
           <a routerLink="/seguridad/empresas" routerLinkActive="active">🏢 Empresas</a>
-          <!-- Mandato 91.4.2 (D-52): catálogos geográficos globales, solo administradores de Saurix. -->
-          @if (catalogoGeografico) {
-            <button type="button" class="sidebar-group-toggle" (click)="toggleGrupo('seguridad', 'Catálogos generales')">
-              <span>{{ grupoAbierto('seguridad', 'Catálogos generales') ? '▾' : '▸' }} Catálogos generales</span>
-            </button>
-            @if (grupoAbierto('seguridad', 'Catálogos generales')) {
-              <a routerLink="/seguridad/catalogos/paises" routerLinkActive="active">🌎 Países</a>
-              <a routerLink="/seguridad/catalogos/estados" routerLinkActive="active">🗺️ Estados</a>
-              <a routerLink="/seguridad/catalogos/municipios" routerLinkActive="active">🏛️ Municipios</a>
-              <a routerLink="/seguridad/catalogos/ciudades" routerLinkActive="active">🏙️ Ciudades</a>
-              <a routerLink="/seguridad/catalogos/localidades" routerLinkActive="active">📍 Localidades</a>
-              <a routerLink="/seguridad/catalogos/codigos-postales" routerLinkActive="active">📮 Códigos postales</a>
-              <a routerLink="/seguridad/catalogos/asentamientos" routerLinkActive="active">🏘️ Asentamientos</a>
-              <a routerLink="/seguridad/catalogos/tipos-asentamiento" routerLinkActive="active">🏷️ Tipos de asentamiento</a>
-              <a routerLink="/seguridad/catalogos/tipos-vialidad" routerLinkActive="active">🛣️ Tipos de vialidad</a>
-            }
-            <button type="button" class="sidebar-group-toggle" (click)="toggleGrupo('seguridad', 'Administración de catálogos')">
-              <span>{{ grupoAbierto('seguridad', 'Administración de catálogos') ? '▾' : '▸' }} Administración de catálogos</span>
-            </button>
-            @if (grupoAbierto('seguridad', 'Administración de catálogos')) {
-              <a routerLink="/seguridad/catalogos/solicitudes-alta" routerLinkActive="active">📨 Solicitudes de alta</a>
-              <a routerLink="/seguridad/catalogos/actualizacion" routerLinkActive="active">⬆️ Actualización de catálogos</a>
+        }
+      </nav>
+    }
+
+
+    @if (moduloActivo() === 'catalogos-generales') {
+      <!-- Mandato 91.4.3 (D-79): módulo interno; mismas opciones que su Inicio (catalogos-generales.menu.ts). -->
+      <span class="sidebar-label">Catálogos generales</span>
+      <nav class="sidebar-nav" aria-label="Menú de catálogos generales">
+        <a routerLink="/catalogos-generales" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">⌂ Inicio</a>
+        @for (grupo of gruposCatalogosGenerales; track grupo.titulo) {
+          <button type="button" class="sidebar-group-toggle" (click)="toggleGrupo('catalogos-generales', grupo.titulo)">
+            <span>{{ grupoAbierto('catalogos-generales', grupo.titulo) ? '▾' : '▸' }} {{ grupo.titulo }}</span>
+          </button>
+          @if (grupoAbierto('catalogos-generales', grupo.titulo)) {
+            @for (enlace of grupo.enlaces; track enlace.ruta) {
+              <a [routerLink]="'/catalogos-generales/' + enlace.ruta" routerLinkActive="active">{{ enlace.icono }} {{ enlace.titulo }}</a>
             }
           }
         }
       </nav>
     }
-
 
     @if (moduloActivo() === 'wikidocs') {
       <span class="sidebar-label">WikiDocs</span>

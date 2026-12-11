@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { AuthService } from '../../../core/services/auth.service';
 import { RouterLink } from '@angular/router';
-import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 
 /** Mismo criterio de color que los demás Inicios de módulo: una de las clases .module-tile-*
  *  definidas en styles.scss, una por grupo. */
@@ -41,30 +40,6 @@ const GRUPOS: GrupoModulo[] = [
   },
 ];
 
-const GRUPOS_GEOGRAFIA: GrupoModulo[] = [
-  {
-    titulo: 'Catálogos generales',
-    enlaces: [
-      { ruta: 'catalogos/paises', icono: '🌎', color: 'teal', titulo: 'Países', descripcion: 'ISO 3166-1 y formato de código postal.' },
-      { ruta: 'catalogos/estados', icono: '🗺️', color: 'teal', titulo: 'Estados', descripcion: 'Entidades federativas (INEGI).' },
-      { ruta: 'catalogos/municipios', icono: '🏛️', color: 'teal', titulo: 'Municipios', descripcion: 'Municipios y alcaldías (INEGI).' },
-      { ruta: 'catalogos/ciudades', icono: '🏙️', color: 'teal', titulo: 'Ciudades', descripcion: 'Ciudades del catálogo postal.' },
-      { ruta: 'catalogos/localidades', icono: '📍', color: 'teal', titulo: 'Localidades', descripcion: 'Localidades geográficas (INEGI).' },
-      { ruta: 'catalogos/codigos-postales', icono: '📮', color: 'teal', titulo: 'Códigos postales', descripcion: 'Códigos postales y sus asentamientos.' },
-      { ruta: 'catalogos/asentamientos', icono: '🏘️', color: 'teal', titulo: 'Asentamientos', descripcion: 'Colonias, fraccionamientos, ejidos…' },
-      { ruta: 'catalogos/tipos-asentamiento', icono: '🏷️', color: 'teal', titulo: 'Tipos de asentamiento', descripcion: 'Colonia, fraccionamiento, ejido…' },
-      { ruta: 'catalogos/tipos-vialidad', icono: '🛣️', color: 'teal', titulo: 'Tipos de vialidad', descripcion: 'Calle, avenida, privada, carretera…' },
-    ],
-  },
-  {
-    titulo: 'Administración de catálogos',
-    enlaces: [
-      { ruta: 'catalogos/solicitudes-alta', icono: '📨', color: 'slate', titulo: 'Solicitudes de alta', descripcion: 'Asentamientos que las empresas no encontraron.' },
-      { ruta: 'catalogos/actualizacion', icono: '⬆️', color: 'slate', titulo: 'Actualización de catálogos', descripcion: 'Importación manual y versionada de catálogos oficiales.' },
-    ],
-  },
-];
-
 @Component({
   selector: 'app-seguridad-landing',
   standalone: true,
@@ -93,8 +68,6 @@ export class SeguridadLandingComponent {
               },
             ],
           },
-          // Mandato 91.4.2 (D-52): catálogos geográficos globales, solo administradores de Saurix.
-          ...(FUNCIONES_SERVIDOR.catalogoGeografico ? GRUPOS_GEOGRAFIA : []),
         ]
       : GRUPOS;
 }

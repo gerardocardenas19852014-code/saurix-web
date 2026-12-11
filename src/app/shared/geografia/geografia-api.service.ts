@@ -4,6 +4,7 @@ import { SupabaseService } from '../../core/services/supabase.service';
 import {
   AccionSolicitud,
   CatalogoGeo,
+  DetalleAdminGeo,
   ConsultaCp,
   AsentamientoSugerido,
   FiltrosAdminGeo,
@@ -13,6 +14,8 @@ import {
   PaginaAdminGeo,
   PaisGeo,
   ResultadoAplicar,
+  ResultadoPredeterminados,
+  ResultadoVinculacion,
   ResultadoCargaIniciar,
   ResultadoSolicitud,
   ResumenValidacion,
@@ -109,7 +112,12 @@ export class GeografiaApiService {
     return this.rpc<ResultadoSolicitud>('fn_solicitud_crear', { p_datos: datos });
   }
 
-  resolverSolicitud(id: number, accion: AccionSolicitud, datos: Record<string, unknown>, version: string | null): Promise<ResultadoSolicitud & { version?: string }> {
+  resolverSolicitud(
+    id: number,
+    accion: AccionSolicitud,
+    datos: Record<string, unknown>,
+    version: string | null,
+  ): Promise<ResultadoSolicitud & { version?: string; vinculacion?: ResultadoVinculacion | null }> {
     return this.rpc('fn_solicitud_resolver', { p_id: id, p_accion: accion, p_datos: datos, p_version: version });
   }
 
@@ -134,6 +142,18 @@ export class GeografiaApiService {
 
   adminGuardar(catalogo: CatalogoGeo, id: number | null, datos: Record<string, unknown>, version: string | null): Promise<{ ok: boolean; id?: number; motivo?: string }> {
     return this.rpc('fn_admin_guardar', { p_catalogo: catalogo, p_id: id, p_datos: datos, p_version: version });
+  }
+
+  /** 91.4.3 (C.4): detalle de solo lectura con fuente, clave oficial, vigencia y versión de procedencia. */
+  adminDetalle(catalogo: CatalogoGeo, id: number): Promise<DetalleAdminGeo> {
+    return this.rpc('fn_admin_detalle', { p_catalogo: catalogo, p_id: id });
+  }
+
+  /** 91.4.3 (D-73): carga explícita e idempotente de tipos de asentamiento predeterminados. */
+  async tiposAsentamientoPredeterminados(): Promise<ResultadoPredeterminados> {
+    const r = await this.rpc<ResultadoPredeterminados>('fn_tipos_asentamiento_predeterminados', {});
+    this.cache.delete('asentamiento');
+    return r;
   }
 
   cargaIniciar(meta: MetaCarga): Promise<ResultadoCargaIniciar> {
