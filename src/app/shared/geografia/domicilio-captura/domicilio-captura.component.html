@@ -1,21 +1,35 @@
 @let v = valor();
 <div class="dc" [attr.data-contexto]="contexto()">
-  <!-- 1. Identificación -->
-  <fieldset class="dc-seccion" [disabled]="soloLectura()">
+  <!-- 1. Identificación: solo si el módulo proyecta campos (tipo, etiqueta, principal…) -->
+  <fieldset class="dc-seccion dc-ident" [disabled]="soloLectura()">
     <legend>Identificación</legend>
+    <div class="dc-grid"><ng-content select="[identificacion]" /></div>
+  </fieldset>
+
+  <!-- 2. Ubicación postal -->
+  <fieldset class="dc-seccion" [disabled]="soloLectura()">
+    <legend>Ubicación postal</legend>
     <div class="dc-grid">
-      <ng-content select="[identificacion]" />
       <label>
         País
         @if (paises().length) {
-          <select [name]="id + '-pais'" autocomplete="off" [ngModel]="pais()?.id ?? null" (ngModelChange)="elegirPais($event)">
+          <select [attr.name]="id + '-pais'" autocomplete="off" [ngModel]="pais()?.id ?? null" (ngModelChange)="elegirPais($event)">
             @if (!pais()) {<option [ngValue]="null">{{ v.pais || '(selecciona)' }}</option>}
             @for (p of paises(); track p.id) {<option [ngValue]="p.id">{{ p.nombre }}</option>}
           </select>
         } @else {
-          <input type="text" maxlength="80" [name]="id + '-pais'" autocomplete="country-name" [ngModel]="v.pais" (ngModelChange)="cambiar('pais', $event)" />
+          <input type="text" maxlength="80" [attr.name]="id + '-pais'" autocomplete="country-name" [ngModel]="v.pais" (ngModelChange)="cambiar('pais', $event)" />
         }
       </label>
+      @if (conCatalogo() && !catalogoNoDisponible()) {
+        <div class="dc-modo" role="radiogroup" aria-label="Método de búsqueda de la ubicación">
+          <span class="dc-modo-etiqueta">Buscar la colonia</span>
+          <span class="dc-modo-botones">
+            <button type="button" role="radio" [attr.aria-checked]="modo() === 'cp'" [class.activo]="modo() === 'cp'" (click)="cambiarModo('cp')">Por código postal</button>
+            <button type="button" role="radio" [attr.aria-checked]="modo() === 'municipio'" [class.activo]="modo() === 'municipio'" (click)="cambiarModo('municipio')">Por municipio</button>
+          </span>
+        </div>
+      }
     </div>
     @if (confirmarPais(); as p) {
       <div class="dc-aviso" role="alertdialog">
@@ -26,82 +40,105 @@
         </span>
       </div>
     }
-  </fieldset>
 
-  <!-- 2. Ubicación postal -->
-  <fieldset class="dc-seccion" [disabled]="soloLectura()">
-    <legend>Ubicación postal</legend>
     @if (conCatalogo() && !catalogoNoDisponible()) {
-      <div class="dc-grid">
-        <label class="dc-cp">
-          Código postal{{ requerido('codigo_postal') ? ' *' : '' }}
-          <span class="dc-cp-fila">
-            <input
-              type="text" inputmode="numeric" maxlength="5" placeholder="5 dígitos" [name]="id + '-cp'" autocomplete="postal-code"
-              [ngModel]="cpEnEdicion()" (ngModelChange)="editarCp($event)" (keydown.enter)="$event.preventDefault(); buscarCp()"
-            />
-            <button type="button" class="btn-primary small" [disabled]="buscandoCp()" (click)="buscarCp()">{{ buscandoCp() ? '…' : '🔍 Buscar' }}</button>
-          </span>
-        </label>
-        <label>
-          Estado
-          <select [name]="id + '-estado'" autocomplete="off" [ngModel]="v.estado_id" (ngModelChange)="elegirEstado($event)" [disabled]="vinculado()">
-            <option [ngValue]="null">{{ v.estado && !v.estado_id ? v.estado + ' (texto)' : '(selecciona)' }}</option>
-            @for (e of estados(); track e.id) {<option [ngValue]="e.id">{{ e.nombre }}</option>}
-          </select>
-        </label>
-        <label>
-          Municipio / alcaldía
-          <select [name]="id + '-municipio'" autocomplete="off" [ngModel]="v.municipio_id" (ngModelChange)="elegirMunicipio($event)" [disabled]="vinculado() || !v.estado_id">
-            <option [ngValue]="null">{{ v.municipio && !v.municipio_id ? v.municipio + ' (texto)' : '(selecciona)' }}</option>
-            @for (m of municipios(); track m.id) {<option [ngValue]="m.id">{{ m.nombre }}</option>}
-          </select>
-        </label>
-        <label>
-          Ciudad
-          <input type="text" readonly [name]="id + '-ciudad'" autocomplete="off" [value]="v.ciudad ?? ''" placeholder="Según la colonia" />
-        </label>
-        <label class="dc-colonia">
-          {{ etiquetaColonia() }}
-          <span class="dc-colonia-valor">
-            <input type="text" readonly [name]="id + '-colonia'" autocomplete="off" [value]="v.colonia ?? ''" [placeholder]="vinculado() ? '' : 'Busca el código postal'" />
-            @if (vinculado()) {<button type="button" class="btn-secondary small" title="Elegir otra colonia del mismo código postal" (click)="cambiarSeleccion()">Cambiar</button>}
-          </span>
-          @if (vinculado()) {
-            <small class="hint">Del catálogo geográfico</small>
-          } @else if (provisional()) {
-            <small class="dc-badge dc-badge-pendiente">Asentamiento pendiente de validación{{ v.solicitud_situacion && v.solicitud_situacion !== 'pendiente' ? ' · ' + v.solicitud_situacion.replace('_', ' ') : '' }}</small>
-            @if (v.solicitud_situacion === 'aprobada') {
-              <small class="hint">Tu solicitud fue aprobada: busca el código postal y elige la colonia para vincular el domicilio.</small>
-            }
-          } @else if (v.colonia) {
-            <small class="hint">Capturada en texto libre (sin vínculo con el catálogo).</small>
+      @if (modo() === 'cp') {
+        <!-- Método 1: código postal → estado, municipio y colonia -->
+        <div class="dc-grid dc-fila">
+          <label class="dc-cp">
+            Código postal{{ requerido('codigo_postal') ? ' *' : '' }}
+            <span class="dc-cp-fila">
+              <input
+                type="text" inputmode="numeric" maxlength="5" placeholder="5 dígitos" [attr.name]="id + '-cp'" autocomplete="postal-code"
+                [ngModel]="cpEnEdicion()" (ngModelChange)="editarCp($event)" (keydown.enter)="$event.preventDefault(); buscarCp()"
+              />
+              <button type="button" class="btn-primary small" [disabled]="buscandoCp()" (click)="buscarCp()">{{ buscandoCp() ? '…' : '🔍 Buscar' }}</button>
+            </span>
+          </label>
+          <label>
+            Estado
+            <select [attr.name]="id + '-estado'" autocomplete="off" [ngModel]="v.estado_id" (ngModelChange)="elegirEstado($event)" [disabled]="vinculado()">
+              <option [ngValue]="null">{{ v.estado && !v.estado_id ? v.estado + ' (texto)' : '(selecciona)' }}</option>
+              @for (e of estados(); track e.id) {<option [ngValue]="e.id">{{ e.nombre }}</option>}
+            </select>
+          </label>
+          <label>
+            Municipio / alcaldía
+            <select [attr.name]="id + '-municipio'" autocomplete="off" [ngModel]="v.municipio_id" (ngModelChange)="elegirMunicipio($event)" [disabled]="vinculado() || !v.estado_id">
+              <option [ngValue]="null">{{ v.municipio && !v.municipio_id ? v.municipio + ' (texto)' : '(selecciona)' }}</option>
+              @for (m of municipios(); track m.id) {<option [ngValue]="m.id">{{ m.nombre }}</option>}
+            </select>
+          </label>
+          <ng-container *ngTemplateOutlet="coloniaElegida" />
+        </div>
+      } @else {
+        <!-- Método 2: estado → municipio → nombre de la colonia (Buscar / Enter) -->
+        <div class="dc-grid dc-fila">
+          <label>
+            Estado
+            <select [attr.name]="id + '-estado-m'" autocomplete="off" [ngModel]="v.estado_id" (ngModelChange)="elegirEstado($event)">
+              <option [ngValue]="null">(selecciona)</option>
+              @for (e of estados(); track e.id) {<option [ngValue]="e.id">{{ e.nombre }}</option>}
+            </select>
+          </label>
+          <label>
+            Municipio / alcaldía
+            <select [attr.name]="id + '-municipio-m'" autocomplete="off" [ngModel]="v.municipio_id" (ngModelChange)="elegirMunicipio($event)" [disabled]="!v.estado_id">
+              <option [ngValue]="null">(selecciona)</option>
+              @for (m of municipios(); track m.id) {<option [ngValue]="m.id">{{ m.nombre }}</option>}
+            </select>
+          </label>
+          <label class="dc-ancho">
+            Nombre de la colonia o asentamiento
+            <span class="dc-cp-fila">
+              <input
+                type="search" maxlength="120" [attr.name]="id + '-nombre-asentamiento'" autocomplete="saurix-nombre-asentamiento" [disabled]="!v.municipio_id"
+                [placeholder]="v.municipio_id ? 'Al menos 3 letras' : 'Elige estado y municipio'" [ngModel]="textoColonia()" (ngModelChange)="textoColonia.set($event)"
+                (keydown.enter)="$event.preventDefault(); buscarColonia()"
+              />
+              <button type="button" class="btn-primary small" [disabled]="buscandoColonia() || !v.municipio_id" (click)="buscarColonia()">{{ buscandoColonia() ? '…' : '🔍 Buscar' }}</button>
+            </span>
+          </label>
+        </div>
+        @if (vinculado() || provisional()) {
+          <div class="dc-grid dc-fila">
+            <label>Código postal<input type="text" readonly [attr.name]="id + '-cp-m'" autocomplete="off" [value]="v.codigo_postal ?? ''" /></label>
+            <ng-container *ngTemplateOutlet="coloniaElegida" />
+          </div>
+        }
+        @if (sugerencias(); as lista) {
+          @if (lista.length) {
+            <div class="dc-combinaciones" role="region" aria-label="Asentamientos encontrados">
+              <div class="dc-comb-encabezado"><strong>{{ lista.length }}{{ lista.length >= limiteSugerencias ? '+' : '' }} coincidencias</strong> — elige la tuya (se completa el código postal):</div>
+              <ul>
+                @for (s of lista; track s.asentamiento_id) {
+                  <li>
+                    <button type="button" (click)="elegirSugerencia(s)">
+                      <span class="dc-comb-nombre">{{ s.nombre }}</span>
+                      <small>{{ s.tipo_asentamiento ?? '' }} · C.P. {{ s.codigo_postal }}{{ s.ciudad ? ' · ' + s.ciudad : '' }}</small>
+                    </button>
+                  </li>
+                }
+              </ul>
+              @if (lista.length >= limiteSugerencias) {<small class="hint">Hay más resultados: escribe más letras para acotar.</small>}
+            </div>
+          } @else if (sinResultadosColonia()) {
+            <p class="dc-aviso">No hay colonias con «{{ sinResultadosColonia() }}» en {{ v.municipio }}. Si existe, usa «Solicitar alta de colonia o asentamiento».</p>
           }
-        </label>
-        <label class="dc-localidad">
-          Localidad (INEGI)
-          <input
-            type="search" maxlength="150" [name]="id + '-localidad'" autocomplete="off" [disabled]="!v.municipio_id"
-            [placeholder]="v.municipio_id ? 'Escribe 3 letras (opcional)' : 'Elige el municipio'" [ngModel]="v.localidad" (ngModelChange)="escribirLocalidad($event)"
-          />
-          @if (localidadesSug().length) {
-            <ul class="dc-sugerencias dc-sug-flotante">
-              @for (l of localidadesSug(); track l.id) {
-                <li><button type="button" (click)="elegirLocalidad(l)">{{ l.nombre }} <small>{{ l.ambito === 'U' ? 'Urbana' : l.ambito === 'R' ? 'Rural' : '' }}{{ l.clave ? ' · ' + l.clave : '' }}</small></button></li>
-              }
-            </ul>
-          }
-          @if (v.localidad && !v.localidad_id && v.municipio_id) {<small class="hint">Elige una localidad de la lista para vincularla.</small>}
-        </label>
-      </div>
+        }
+      }
 
-      @if (consultaCp(); as r) {
+      @if (avisoCpEstado(); as aviso) {
+        <p class="dc-aviso" role="alert">{{ aviso }}</p>
+      }
+
+      @if (modo() === 'cp' && consultaCp(); as r) {
         @if (r.total > 1) {
           <div class="dc-combinaciones" role="region" aria-label="Asentamientos del código postal">
             <div class="dc-comb-encabezado">
               <strong>{{ r.total }} asentamientos con el C.P. {{ r.codigo }}</strong> — elige el tuyo:
               @if (r.total > 8) {
-                <input type="search" placeholder="Filtrar…" aria-label="Filtrar asentamientos" [ngModel]="filtroCombinaciones()" (ngModelChange)="filtroCombinaciones.set($event)" />
+                <input type="search" placeholder="Filtrar…" aria-label="Filtrar asentamientos" [attr.name]="id + '-filtro-comb'" autocomplete="off" [ngModel]="filtroCombinaciones()" (ngModelChange)="filtroCombinaciones.set($event)" />
               }
             </div>
             <ul>
@@ -120,53 +157,35 @@
           </div>
         } @else if (r.total === 0) {
           <p class="dc-aviso">
-            El código postal {{ r.codigo }} no se encuentra registrado en Saurix (puede existir aunque todavía no esté en el catálogo).
-            Elige estado y municipio, busca la colonia o usa «Mi colonia o asentamiento no aparece» para solicitar su alta y guardar el domicilio como provisional.
+            El código postal {{ r.codigo }} todavía no tiene colonias registradas en Saurix. Elige estado y municipio y busca «Por municipio»,
+            o usa «Solicitar alta de colonia o asentamiento» para guardar el domicilio como provisional.
           </p>
         }
       }
 
       <div class="dc-enlaces">
-        <button type="button" class="btn-link" (click)="busquedaAlterna.set(!busquedaAlterna())">
-          {{ busquedaAlterna() ? '▾' : '▸' }} ¿No conoces el código postal? Buscar por municipio
-        </button>
-        <button type="button" class="btn-link" (click)="abrirSolicitud()">Mi colonia o asentamiento no aparece</button>
+        <button type="button" class="btn-link" (click)="abrirSolicitud()">➕ Solicitar alta de colonia o asentamiento</button>
+        <small class="hint">Úsalo solo si la colonia no existe en Saurix. No pierdes la captura: el domicilio se guarda como provisional.</small>
       </div>
-
-      @if (busquedaAlterna()) {
-        <div class="dc-alterna">
-          <label>
-            Colonia (escribe al menos 3 letras)
-            <input type="search" [name]="id + '-buscar-colonia'" autocomplete="off" [disabled]="!v.municipio_id" [placeholder]="v.municipio_id ? '' : 'Elige estado y municipio'" [ngModel]="textoColonia()" (ngModelChange)="escribirColonia($event)" />
-          </label>
-          @if (buscandoColonia()) {<small class="hint">Buscando…</small>}
-          @if (sugerencias().length) {
-            <ul class="dc-sugerencias">
-              @for (s of sugerencias(); track s.asentamiento_id) {
-                <li><button type="button" (click)="elegirSugerencia(s)">{{ s.nombre }} <small>{{ s.tipo_asentamiento ?? '' }} · C.P. {{ s.codigo_postal }}{{ s.ciudad ? ' · ' + s.ciudad : '' }}</small></button></li>
-              }
-            </ul>
-          }
-        </div>
-      }
 
       @if (solicitud(); as s) {
         <div class="dc-solicitud">
-          <strong>Solicitar alta de asentamiento</strong>
-          <p class="hint">La solicitud es revisada por Saurix y no incluye datos de tu cliente. Mientras tanto el domicilio se guarda como provisional.</p>
+          <strong>Solicitar alta de colonia o asentamiento</strong>
+          <p class="hint">La revisa el administrador de Saurix y no incluye datos de tu cliente. Mientras tanto el domicilio se guarda como provisional.</p>
           <div class="dc-grid">
-            <label>Nombre *<input type="text" maxlength="150" [ngModel]="s.nombre" (ngModelChange)="cambiarSolicitud('nombre', $event)" /></label>
+            <label>Nombre *<input type="text" maxlength="150" [attr.name]="id + '-sol-nombre'" autocomplete="saurix-solicitud-nombre" [ngModel]="s.nombre" (ngModelChange)="cambiarSolicitud('nombre', $event)" /></label>
             <label>
               Tipo de asentamiento
-              <select [ngModel]="s.tipo_asentamiento_id" (ngModelChange)="cambiarSolicitud('tipo_asentamiento_id', $event)">
+              <select [attr.name]="id + '-sol-tipo'" autocomplete="off" [ngModel]="s.tipo_asentamiento_id" (ngModelChange)="cambiarSolicitud('tipo_asentamiento_id', $event)">
                 <option [ngValue]="null">(no sé)</option>
                 @for (t of tiposAsentamiento(); track t.id) {<option [ngValue]="t.id">{{ t.nombre }}</option>}
               </select>
             </label>
-            <label>Ciudad (si aplica)<input type="text" maxlength="150" [ngModel]="s.ciudad_localidad" (ngModelChange)="cambiarSolicitud('ciudad_localidad', $event)" /></label>
-            <label class="dc-ancho">Referencia o justificación<input type="text" maxlength="500" placeholder="p.ej. fraccionamiento nuevo, entregado en 2026" [ngModel]="s.justificacion" (ngModelChange)="cambiarSolicitud('justificacion', $event)" /></label>
+            <label>Código postal *<input type="text" inputmode="numeric" maxlength="5" [attr.name]="id + '-sol-cp'" autocomplete="off" [ngModel]="cpEnEdicion()" (ngModelChange)="editarCp($event)" /></label>
+            <label>Ciudad (si aplica)<input type="text" maxlength="150" [attr.name]="id + '-sol-ciudad'" autocomplete="saurix-solicitud-ciudad" [ngModel]="s.ciudad_localidad" (ngModelChange)="cambiarSolicitud('ciudad_localidad', $event)" /></label>
+            <label class="dc-completo">Referencia o justificación<input type="text" maxlength="500" [attr.name]="id + '-sol-just'" autocomplete="off" placeholder="p.ej. fraccionamiento nuevo, entregado en 2026" [ngModel]="s.justificacion" (ngModelChange)="cambiarSolicitud('justificacion', $event)" /></label>
           </div>
-          <p class="hint">C.P. {{ cpEnEdicion() }}{{ v.localidad_id ? ' · ' + v.localidad : '' }} · {{ v.municipio }}, {{ v.estado }}</p>
+          <p class="hint">{{ v.municipio ?? '(sin municipio)' }}, {{ v.estado ?? '(sin estado)' }}{{ v.localidad_id ? ' · ' + v.localidad : '' }}</p>
           <span class="dc-acciones">
             <button type="button" class="btn-secondary small" (click)="solicitud.set(null)">Cancelar</button>
             <button type="button" class="btn-primary small" [disabled]="enviandoSolicitud()" (click)="enviarSolicitud()">
@@ -177,35 +196,34 @@
       }
     } @else {
       <!-- Otros países (o catálogo no disponible): captura estructurada en texto -->
-      <div class="dc-grid">
+      <div class="dc-grid dc-fila">
         <label>
           Código postal{{ requerido('codigo_postal') ? ' *' : '' }}
-          <input type="text" maxlength="12" [name]="id + '-cp'" autocomplete="postal-code" [placeholder]="pais()?.cp_ejemplo ? 'p.ej. ' + pais()!.cp_ejemplo : ''" [ngModel]="v.codigo_postal" (ngModelChange)="cambiar('codigo_postal', ($event || '').toUpperCase())" />
+          <input type="text" maxlength="12" [attr.name]="id + '-cp'" autocomplete="postal-code" [placeholder]="pais()?.cp_ejemplo ? 'p.ej. ' + pais()!.cp_ejemplo : ''" [ngModel]="v.codigo_postal" (ngModelChange)="cambiar('codigo_postal', ($event || '').toUpperCase())" />
           @if (v.codigo_postal && !cpValido(v.codigo_postal)) {<small class="form-error">Formato de código postal no válido para {{ pais()?.nombre ?? 'el país' }}.</small>}
         </label>
         @if (estados().length) {
-          <!-- País con estados/municipios en el catálogo, pero sin catálogo postal: se eligen del catálogo. -->
           <label>
             Estado
-            <select [name]="id + '-estado'" autocomplete="off" [ngModel]="v.estado_id" (ngModelChange)="elegirEstado($event)">
+            <select [attr.name]="id + '-estado'" autocomplete="off" [ngModel]="v.estado_id" (ngModelChange)="elegirEstado($event)">
               <option [ngValue]="null">{{ v.estado && !v.estado_id ? v.estado + ' (texto)' : '(selecciona)' }}</option>
               @for (e of estados(); track e.id) {<option [ngValue]="e.id">{{ e.nombre }}</option>}
             </select>
           </label>
           <label>
             Municipio / alcaldía
-            <select [name]="id + '-municipio'" autocomplete="off" [ngModel]="v.municipio_id" (ngModelChange)="elegirMunicipio($event)" [disabled]="!v.estado_id">
+            <select [attr.name]="id + '-municipio'" autocomplete="off" [ngModel]="v.municipio_id" (ngModelChange)="elegirMunicipio($event)" [disabled]="!v.estado_id">
               <option [ngValue]="null">{{ v.municipio && !v.municipio_id ? v.municipio + ' (texto)' : '(selecciona)' }}</option>
               @for (m of municipios(); track m.id) {<option [ngValue]="m.id">{{ m.nombre }}</option>}
             </select>
           </label>
         } @else {
-          <label>Estado / provincia / región<input type="text" maxlength="120" [name]="id + '-estado'" autocomplete="address-level1" [ngModel]="v.estado" (ngModelChange)="cambiarTextoLibre('estado', $event)" /></label>
-          <label>Municipio / condado<input type="text" maxlength="120" [name]="id + '-municipio'" autocomplete="off" [ngModel]="v.municipio" (ngModelChange)="cambiarTextoLibre('municipio', $event)" /></label>
+          <label>Estado / provincia / región<input type="text" maxlength="120" [attr.name]="id + '-estado'" autocomplete="address-level1" [ngModel]="v.estado" (ngModelChange)="cambiarTextoLibre('estado', $event)" /></label>
+          <label>Municipio / condado<input type="text" maxlength="120" [attr.name]="id + '-municipio'" autocomplete="off" [ngModel]="v.municipio" (ngModelChange)="cambiarTextoLibre('municipio', $event)" /></label>
         }
-        <label>Ciudad<input type="text" maxlength="150" [name]="id + '-ciudad'" autocomplete="address-level2" [ngModel]="v.ciudad" (ngModelChange)="cambiarTextoLibre('ciudad', $event)" /></label>
-        <label>{{ etiquetaColonia() }}<input type="text" maxlength="120" [name]="id + '-colonia'" autocomplete="off" [ngModel]="v.colonia" (ngModelChange)="cambiarTextoLibre('colonia', $event)" /></label>
-        <label>Localidad<input type="text" maxlength="150" [name]="id + '-localidad'" autocomplete="off" [ngModel]="v.localidad" (ngModelChange)="cambiarTextoLibre('localidad', $event)" /></label>
+        <label>{{ etiquetaColonia() }}<input type="text" maxlength="120" [attr.name]="id + '-colonia'" autocomplete="off" [ngModel]="v.colonia" (ngModelChange)="cambiarTextoLibre('colonia', $event)" /></label>
+        <label>Ciudad<input type="text" maxlength="150" [attr.name]="id + '-ciudad'" autocomplete="address-level2" [ngModel]="v.ciudad" (ngModelChange)="cambiarTextoLibre('ciudad', $event)" /></label>
+        <label>Localidad<input type="text" maxlength="150" [attr.name]="id + '-localidad'" autocomplete="off" [ngModel]="v.localidad" (ngModelChange)="cambiarTextoLibre('localidad', $event)" /></label>
       </div>
       @if (catalogoNoDisponible()) {
         <p class="hint">Catálogo geográfico no disponible: se captura en texto libre y el servidor valida el formato.</p>
@@ -218,26 +236,62 @@
   <!-- 3. Dirección -->
   <fieldset class="dc-seccion" [disabled]="soloLectura()">
     <legend>Dirección</legend>
-    <div class="dc-grid">
+    <div class="dc-grid dc-grid-direccion">
       <label>
         Tipo de vialidad
-        <select [name]="id + '-vialidad'" autocomplete="off" [ngModel]="v.tipo_vialidad_id" (ngModelChange)="cambiar('tipo_vialidad_id', $event)">
+        <select [attr.name]="id + '-vialidad'" autocomplete="off" [ngModel]="v.tipo_vialidad_id" (ngModelChange)="cambiar('tipo_vialidad_id', $event)">
           <option [ngValue]="null">(sin especificar)</option>
           @for (t of tiposVialidad(); track t.id) {<option [ngValue]="t.id">{{ t.nombre }}</option>}
         </select>
       </label>
-      <label class="dc-ancho">Nombre de la vialidad (calle){{ requerido('calle') ? ' *' : '' }}<input type="text" maxlength="200" [name]="id + '-calle'" autocomplete="address-line1" [ngModel]="v.calle" (ngModelChange)="cambiar('calle', $event)" /></label>
-      <label>Número exterior<input type="text" maxlength="30" [name]="id + '-ext'" autocomplete="off" [ngModel]="v.numero_exterior" (ngModelChange)="cambiar('numero_exterior', $event)" /></label>
-      <label>Número interior<input type="text" maxlength="30" [name]="id + '-int'" autocomplete="off" [ngModel]="v.numero_interior" (ngModelChange)="cambiar('numero_interior', $event)" /></label>
+      <label class="dc-calle">Calle{{ requerido('calle') ? ' *' : '' }}<input type="text" maxlength="200" [attr.name]="id + '-calle'" autocomplete="address-line1" [ngModel]="v.calle" (ngModelChange)="cambiar('calle', $event)" /></label>
+      <label>Número exterior<input type="text" maxlength="30" [attr.name]="id + '-ext'" autocomplete="off" [ngModel]="v.numero_exterior" (ngModelChange)="cambiar('numero_exterior', $event)" /></label>
+      <label>Número interior<input type="text" maxlength="30" [attr.name]="id + '-int'" autocomplete="off" [ngModel]="v.numero_interior" (ngModelChange)="cambiar('numero_interior', $event)" /></label>
       @if (conReferencias()) {
-        <label class="dc-completo">Referencias<input type="text" maxlength="500" [name]="id + '-ref'" autocomplete="off" placeholder="Entre calles, color de fachada, portón…" [ngModel]="v.referencias" (ngModelChange)="cambiar('referencias', $event)" /></label>
+        <label class="dc-completo">Referencias<input type="text" maxlength="500" [attr.name]="id + '-ref'" autocomplete="off" placeholder="Entre calles, color de fachada, portón…" [ngModel]="v.referencias" (ngModelChange)="cambiar('referencias', $event)" /></label>
       }
     </div>
   </fieldset>
 
-  <!-- 4. Geolocalización (opcional, bajo demanda) -->
+  <!-- 4. Información geográfica adicional (desplegable; ciudad derivada, localidad INEGI opcional) -->
+  @if (conCatalogo() && !catalogoNoDisponible()) {
+    <fieldset class="dc-seccion dc-plegable" [disabled]="soloLectura()">
+      <legend>
+        <button type="button" class="btn-link" [attr.aria-expanded]="adicionalAbierta()" (click)="adicionalAbierta.set(!adicionalAbierta())">
+          {{ adicionalAbierta() ? '▾' : '▸' }} Información geográfica adicional
+        </button>
+        <span class="dc-estado-geo">{{ resumenAdicional() }}</span>
+      </legend>
+      @if (adicionalAbierta()) {
+        <div class="dc-grid">
+          <label>
+            Ciudad
+            <input type="text" readonly [attr.name]="id + '-ciudad'" autocomplete="off" [value]="v.ciudad ?? ''" placeholder="Se deriva de la colonia" />
+            <small class="hint">Se completa sola cuando la colonia tiene ciudad registrada.</small>
+          </label>
+          <label class="dc-localidad dc-ancho">
+            Localidad INEGI (opcional)
+            <input
+              type="search" maxlength="150" [attr.name]="id + '-localidad'" autocomplete="saurix-localidad" [disabled]="!v.municipio_id"
+              [placeholder]="v.municipio_id ? 'Escribe 3 letras' : 'Elige el municipio'" [ngModel]="v.localidad" (ngModelChange)="escribirLocalidad($event)"
+            />
+            @if (localidadesSug().length) {
+              <ul class="dc-sugerencias dc-sug-flotante">
+                @for (l of localidadesSug(); track l.id) {
+                  <li><button type="button" (click)="elegirLocalidad(l)">{{ l.nombre }} <small>{{ l.ambito === 'U' ? 'Urbana' : l.ambito === 'R' ? 'Rural' : '' }}{{ l.clave ? ' · ' + l.clave : '' }}</small></button></li>
+                }
+              </ul>
+            }
+            @if (v.localidad && !v.localidad_id && v.municipio_id) {<small class="hint">Elige una localidad de la lista para vincularla.</small>}
+          </label>
+        </div>
+      }
+    </fieldset>
+  }
+
+  <!-- 5. Geolocalización (opcional, bajo demanda) -->
   @if (geolocalizacion()) {
-    <fieldset class="dc-seccion dc-geo">
+    <fieldset class="dc-seccion dc-plegable dc-geo">
       <legend>
         <button type="button" class="btn-link" [attr.aria-expanded]="geoAbierta()" (click)="geoAbierta.set(!geoAbierta())">
           {{ geoAbierta() ? '▾' : '▸' }} Geolocalización
@@ -272,32 +326,32 @@
             <button type="button" class="btn-secondary small" [disabled]="obteniendoUbicacion()" (click)="obtenerUbicacion()">
               {{ obteniendoUbicacion() ? 'Obteniendo…' : '📡 Obtener mi ubicación' }}
             </button>
-            @if (hayUbicacion()) {<button type="button" class="btn-secondary small" (click)="quitarUbicacion()">✕ Quitar ubicación</button>}
+            @if (hayUbicacion()) {<button type="button" class="btn-secondary small" (click)="quitarUbicacion()">✕ Eliminar ubicación</button>}
           </div>
           @if (ubicacionPendiente(); as u) {
             <div class="dc-aviso" role="alertdialog">
               <span>
                 Ubicación del dispositivo: <strong>{{ u.latitud | number: '1.6-6' }}, {{ u.longitud | number: '1.6-6' }}</strong> (±{{ u.precision | number: '1.0-0' }} m).
                 @if (u.precision > 100) {<strong> Precisión baja.</strong>}
-                Asóciala solo si estás en el domicilio.
+                Es la ubicación de este dispositivo: asóciala solo si estás en el domicilio.
               </span>
               <span class="dc-acciones">
                 <button type="button" class="btn-secondary small" (click)="ubicacionPendiente.set(null)">Descartar</button>
-                <button type="button" class="btn-primary small" (click)="asociarUbicacion()">Asociar al domicilio</button>
+                <button type="button" class="btn-primary small" (click)="asociarUbicacion()">Confirmar como ubicación del domicilio</button>
               </span>
             </div>
           }
           <div class="dc-grid dc-manual">
-            <label>Latitud<input type="text" inputmode="decimal" placeholder="25.540100" [name]="id + '-lat'" autocomplete="off" [ngModel]="latManual()" (ngModelChange)="pegarCoordenadas($event)" /></label>
-            <label>Longitud<input type="text" inputmode="decimal" placeholder="-100.946800" [name]="id + '-lng'" autocomplete="off" [ngModel]="lngManual()" (ngModelChange)="lngManual.set($event)" /></label>
+            <label>Latitud<input type="text" inputmode="decimal" placeholder="25.540100" [attr.name]="id + '-lat'" autocomplete="off" [ngModel]="latManual()" (ngModelChange)="pegarCoordenadas($event)" /></label>
+            <label>Longitud<input type="text" inputmode="decimal" placeholder="-100.946800" [attr.name]="id + '-lng'" autocomplete="off" [ngModel]="lngManual()" (ngModelChange)="lngManual.set($event)" /></label>
             <span class="dc-manual-boton"><button type="button" class="btn-secondary small" (click)="aplicarManual()">Capturar coordenadas</button></span>
           </div>
           <small class="hint">Puedes pegar «latitud, longitud» en Latitud. La ubicación es opcional y no se rastrea: solo se toma cuando la pides.</small>
         }
         <div class="dc-geo-acciones">
-          <button type="button" class="btn-secondary small" (click)="abrirMapa()">🗺️ {{ hayUbicacion() ? 'Ver mapa' : 'Buscar dirección en Google Maps' }}</button>
+          <button type="button" class="btn-secondary small" (click)="abrirMapa()">🗺️ {{ hayUbicacion() ? 'Abrir en Google Maps' : 'Buscar dirección en Google Maps' }}</button>
           <button type="button" class="btn-secondary small" (click)="comoLlegar()">🧭 Cómo llegar</button>
-          @if (hayUbicacion()) {<button type="button" class="btn-secondary small" (click)="copiarUbicacion()">📋 Copiar ubicación</button>}
+          @if (hayUbicacion()) {<button type="button" class="btn-secondary small" (click)="copiarUbicacion()">📋 Copiar coordenadas</button>}
           <button type="button" class="btn-secondary small" (click)="copiarDireccion()">📋 Copiar dirección</button>
         </div>
         @if (!hayUbicacion()) {<small class="hint">La búsqueda por dirección en Google Maps es aproximada.</small>}
@@ -305,3 +359,24 @@
     </fieldset>
   }
 </div>
+
+<ng-template #coloniaElegida>
+  @let v = valor();
+  <label class="dc-colonia">
+    {{ etiquetaColonia() }}
+    <span class="dc-colonia-valor">
+      <input type="text" readonly [attr.name]="id + '-colonia'" autocomplete="off" [value]="v.colonia ?? ''" [placeholder]="modo() === 'cp' ? 'Busca el código postal' : ''" />
+      @if (vinculado() && modo() === 'cp') {<button type="button" class="btn-secondary small" title="Elegir otra colonia del mismo código postal" (click)="cambiarSeleccion()">Cambiar</button>}
+    </span>
+    @if (vinculado()) {
+      <small class="hint">Del catálogo geográfico{{ v.ciudad ? ' · ' + v.ciudad : '' }}</small>
+    } @else if (provisional()) {
+      <small class="dc-badge dc-badge-pendiente">Asentamiento pendiente de validación{{ v.solicitud_situacion && v.solicitud_situacion !== 'pendiente' ? ' · ' + v.solicitud_situacion.replace('_', ' ') : '' }}</small>
+      @if (v.solicitud_situacion === 'aprobada') {
+        <small class="hint">Tu solicitud fue aprobada: busca de nuevo la colonia para vincular el domicilio.</small>
+      }
+    } @else if (v.colonia) {
+      <small class="hint">Capturada en texto libre (sin vínculo con el catálogo).</small>
+    }
+  </label>
+</ng-template>

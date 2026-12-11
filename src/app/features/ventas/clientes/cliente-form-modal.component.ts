@@ -9,6 +9,13 @@ import { SelectBuscableComponent, OpcionBuscable } from '../../../shared/compone
 import { TipoListaPrecio } from '../../inventario/tipos-lista-precio/tipo-lista-precio.model';
 import { Cliente } from './cliente.model';
 import { RegimenFiscal } from '../regimenes-fiscales/regimen-fiscal.model';
+import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
+import { DomicilioCapturaComponent } from '../../../shared/geografia/domicilio-captura/domicilio-captura.component';
+import { DOMICILIO_GEO_VACIO, DomicilioGeo } from '../../../shared/geografia/geografia.models';
+
+/** Columnas del núcleo que la vista de compatibilidad `ventas.cliente` no expone (91.4.3.1 · D-78). */
+const COLUMNAS_GEO = 'pais,pais_id,codigo_postal,estado,estado_id,municipio,municipio_id,ciudad,ciudad_id,localidad,localidad_id,colonia,asentamiento_id,solicitud_alta_id,tipo_vialidad_id,calle,numero_exterior,numero_interior,fecha_modificacion,fecha_creacion';
+const LLAVES_ID_GEO = ['pais_id', 'estado_id', 'municipio_id', 'ciudad_id', 'localidad_id', 'asentamiento_id', 'solicitud_alta_id', 'tipo_vialidad_id'] as const;
 
 interface CoincidenciaVentas {
   nombre: string;
@@ -52,7 +59,7 @@ interface ResultadoGuardarVentas {
 @Component({
   selector: 'app-cliente-form-modal',
   standalone: true,
-  imports: [ReactiveFormsModule, SelectBuscableComponent],
+  imports: [ReactiveFormsModule, SelectBuscableComponent, DomicilioCapturaComponent],
   templateUrl: './cliente-form-modal.component.html',
   styleUrl: './cliente-form-modal.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -95,6 +102,15 @@ export class ClienteFormModalComponent {
    *  los reintentos de la MISMA captura (si la respuesta se perdió, el servidor devuelve el
    *  cliente ya creado en lugar de crear otro). Se descarta al abrir el modal de nuevo. */
   private claveOperacion: string | null = null;
+
+  /** 91.4.3.1 (D-78): con el catálogo geográfico activo, el domicilio fiscal se captura con el componente
+   *  universal (misma fuente única del núcleo). No requiere licencia de Clientes: basta la de Ventas. */
+  protected readonly usarComponenteGeo = FUNCIONES_SERVIDOR.catalogoGeografico;
+  protected readonly geo = signal<DomicilioGeo>({ ...DOMICILIO_GEO_VACIO });
+  /** true cuando ya se leyeron los vínculos geográficos del cliente en edición (o es un alta). Mientras sea
+   *  false NO se envían ids geográficos, para no borrar vínculos existentes por una lectura fallida. */
+  protected readonly geoCargado = signal(false);
+  private lecturaGeo = 0;
 
   private readonly data = inject(DataClientService);
   private readonly sb = inject(SupabaseService).cliente;
@@ -205,6 +221,7 @@ export class ClienteFormModalComponent {
       }
 
       if (!this.form.controls.esExtranjero.value) this.form.controls.pais.disable();
+      this.prepararGeo(cliente);
 
       // Cambio 9: si el cliente que se está editando ya tiene algún dato
       // fiscal/domicilio capturado, se abre la sección sola -- nunca se
@@ -235,6 +252,42 @@ export class ClienteFormModalComponent {
   }
 
   private catalogosCargados = false;
+
+  /** Domicilio para el componente universal: texto de la vista + vínculos leídos del núcleo (una fila). */
+  private prepararGeo(cliente: Cliente | null): void {
+    if (!this.usarComponenteGeo) return;
+    const t = (v: string | null | undefined) => (v && v.trim() ? v : null);
+    this.geo.set({
+      ...DOMICILIO_GEO_VACIO,
+      pais: t(cliente?.pais) ?? 'México', codigo_postal: t(cliente?.codigoPostal), estado: t(cliente?.estado), municipio: t(cliente?.municipio),
+      localidad: t(cliente?.localidad), colonia: t(cliente?.colonia), calle: t(cliente?.calle), numero_exterior: t(cliente?.numeroExterior),
+      numero_interior: t(cliente?.numeroInterior),
+    });
+    const lectura = ++this.lecturaGeo;
+    if (!cliente) {
+      this.geoCargado.set(true);
+      return;
+    }
+    this.geoCargado.set(false);
+    void (async () => {
+      const { data, error } = await this.sb.schema('clientes').from('cliente').select(COLUMNAS_GEO).eq('id', cliente.id).maybeSingle();
+      if (lectura !== this.lecturaGeo) return; // se abrió otro cliente
+      if (error || !data) {
+        // Sin vínculos legibles: el domicilio se muestra en texto y se guarda sin tocar los ids existentes.
+        console.warn('[ventas/clientes] no se leyeron los vínculos geográficos:', error?.message);
+        return;
+      }
+      const d = data as Record<string, unknown>;
+      const geo: DomicilioGeo = { ...this.geo() };
+      for (const k of Object.keys(DOMICILIO_GEO_VACIO) as (keyof DomicilioGeo)[]) if (k in d) (geo as unknown as Record<string, unknown>)[k] = d[k] ?? null;
+      this.geo.set(geo);
+      this.geoCargado.set(true);
+    })();
+  }
+
+  protected cambiarGeo(v: DomicilioGeo): void {
+    this.geo.set(v);
+  }
 
   private cargarCatalogos(): void {
     // Carga única (por instancia) de los catálogos del formulario.
@@ -298,6 +351,19 @@ export class ClienteFormModalComponent {
       lista_precio_predeterminada_id: valor.listaPrecioPredeterminadaId ? Number(valor.listaPrecioPredeterminadaId) : null,
       activo: valor.activo,
     };
+    if (this.usarComponenteGeo) {
+      const g = this.geo();
+      const tg = (v: string | null | undefined) => (v ?? '').trim() || null;
+      Object.assign(datos, {
+        pais: tg(g.pais) ?? 'México', codigo_postal: tg(g.codigo_postal), colonia: tg(g.colonia), calle: tg(g.calle),
+        numero_exterior: tg(g.numero_exterior), numero_interior: tg(g.numero_interior), estado: tg(g.estado), municipio: tg(g.municipio),
+        localidad: tg(g.localidad),
+      });
+      if (this.geoCargado()) {
+        Object.assign(datos, { ciudad: tg(g.ciudad) });
+        for (const k of LLAVES_ID_GEO) (datos as Record<string, unknown>)[k] = g[k] ?? null;
+      }
+    }
     const edicion = this.clienteEnEdicion();
     if (!edicion && !this.claveOperacion) this.claveOperacion = crypto.randomUUID();
 

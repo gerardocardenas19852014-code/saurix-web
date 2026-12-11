@@ -93,6 +93,7 @@
         @if (a.estados.length) {<div class="geo-cifra"><strong>{{ a.estados.length }}</strong><span>estados</span></div>}
       </div>
       <small class="hint" style="overflow-wrap:anywhere;">SHA-256: {{ a.sha256 }}</small>
+      @for (av of a.avisos; track av) {<p class="geo-alerta">{{ av }}</p>}
       @if (a.columnasFaltantes.length) {<p class="geo-alerta">Faltan columnas: {{ a.columnasFaltantes.join(', ') }}. ¿Elegiste la fuente correcta?</p>}
       @if (a.errores.length) {
         <p class="geo-alerta">Corrige el archivo antes de continuar. Primeros errores:</p>

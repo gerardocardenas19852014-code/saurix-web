@@ -79,50 +79,58 @@
             <app-select-buscable [opciones]="opcionesRegimenFiscal()" formControlName="regimenFiscalClave" placeholder="Buscar régimen…" />
           </label>
 
-          <label>
-            País
-            <input type="text" formControlName="pais" />
-          </label>
+          @if (usarComponenteGeo) {
+            <div class="full-span">
+              <h4 class="cfm-subtitulo">Domicilio fiscal</h4>
+              <app-domicilio-captura contexto="fiscal" [conReferencias]="false" [valor]="geo()" (valorCambio)="cambiarGeo($event)" />
+              @if (clienteEnEdicion() && !geoCargado()) {<small class="hint">Leyendo vínculos geográficos del cliente…</small>}
+            </div>
+          } @else {
+            <label>
+              País
+              <input type="text" formControlName="pais" />
+            </label>
 
-          <label>
-            Estado
-            <input type="text" formControlName="estado" />
-          </label>
+            <label>
+              Estado
+              <input type="text" formControlName="estado" />
+            </label>
 
-          <label>
-            Municipio
-            <input type="text" formControlName="municipio" />
-          </label>
+            <label>
+              Municipio
+              <input type="text" formControlName="municipio" />
+            </label>
 
-          <label>
-            Localidad
-            <input type="text" formControlName="localidad" />
-          </label>
+            <label>
+              Localidad
+              <input type="text" formControlName="localidad" />
+            </label>
 
-          <label>
-            Código postal
-            <input type="text" formControlName="codigoPostal" />
-          </label>
+            <label>
+              Código postal
+              <input type="text" formControlName="codigoPostal" />
+            </label>
 
-          <label>
-            Colonia
-            <input type="text" formControlName="colonia" />
-          </label>
+            <label>
+              Colonia
+              <input type="text" formControlName="colonia" />
+            </label>
 
-          <label>
-            Calle
-            <input type="text" formControlName="calle" />
-          </label>
+            <label>
+              Calle
+              <input type="text" formControlName="calle" />
+            </label>
 
-          <label>
-            Número exterior
-            <input type="text" formControlName="numeroExterior" />
-          </label>
+            <label>
+              Número exterior
+              <input type="text" formControlName="numeroExterior" />
+            </label>
 
-          <label>
-            Número interior (opcional)
-            <input type="text" formControlName="numeroInterior" />
-          </label>
+            <label>
+              Número interior (opcional)
+              <input type="text" formControlName="numeroInterior" />
+            </label>
+          }
         </div>
       }
 

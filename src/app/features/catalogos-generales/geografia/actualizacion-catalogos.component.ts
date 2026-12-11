@@ -211,6 +211,22 @@ export class ActualizacionCatalogosComponent implements OnInit, OnDestroy {
 
   // ── 3. Aplicación confirmada ─────────────────────────────────────────────────────
 
+  /** 91.4.3.1 (H): cada unidad es atómica e idempotente; ante un fallo transitorio (p. ej. tiempo límite)
+   *  se reintenta hasta 2 veces antes de pausar. Los errores de permisos o de datos no se reintentan. */
+  private async aplicarUnidadConReintento(versionId: number, unidad: string) {
+    for (let intento = 0; ; intento++) {
+      try {
+        return await this.api.cargaAplicar(versionId, unidad);
+      } catch (e) {
+        const msg = `${(e as { code?: string }).code ?? ''} ${(e as Error).message ?? ''}`;
+        const transitorio = /57014|timeout|fetch|network|503|502|504|PGRST00/i.test(msg) && !/42501|SIN_PERMISO/.test(msg);
+        if (!transitorio || intento >= 2 || this.cancelado) throw e;
+        this.progresoTexto.set(`Reintentando el bloque ${unidad} (${intento + 1}/2)…`);
+        await new Promise((r) => setTimeout(r, 1500 * (intento + 1)));
+      }
+    }
+  }
+
   protected async aplicar(): Promise<void> {
     this.confirmarAplicar.set(false);
     const v = this.version();
@@ -228,7 +244,7 @@ export class ActualizacionCatalogosComponent implements OnInit, OnDestroy {
         let hechos = 0;
         for (const e of r.pendientes) {
           if (this.cancelado) throw new Error('CANCELADO');
-          const u = await this.api.cargaAplicar(v.id, e);
+          const u = await this.aplicarUnidadConReintento(v.id, e);
           afectados += u.afectados ?? 0;
           hechos++;
           this.progreso.set(Math.round((hechos / total) * 100));
@@ -237,11 +253,15 @@ export class ActualizacionCatalogosComponent implements OnInit, OnDestroy {
         r = await this.api.cargaAplicar(v.id, null);
       }
       this.api.invalidarCache();
+      // 91.4.3.1: totales de la VERSIÓN completa (incluye lo aplicado antes de una pausa o interrupción),
+      // no solo lo de esta sesión.
+      const res = this.resumen();
+      const afectadosVersion = res ? (res.nuevos ?? 0) + (res.cambios_nombre ?? 0) + (res.reactivados ?? 0) : afectados;
       this.resultado.set({
         version: v.id,
         fuente: this.fuente().nombre,
-        procesados: this.resumen()?.filas ?? this.analisis()?.filas ?? 0,
-        afectados,
+        procesados: res?.filas ?? this.analisis()?.filas ?? 0,
+        afectados: r.estado === 'aplicada' ? Math.max(afectadosVersion, afectados) : afectados,
         retirados: r.retirados ?? 0,
         errores: this.resumen()?.errores ?? 0,
         fecha: new Date(),

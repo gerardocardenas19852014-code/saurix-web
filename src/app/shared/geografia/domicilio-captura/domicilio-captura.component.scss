@@ -70,3 +70,31 @@
 .dc-localidad { position: relative; }
 .dc-sug-flotante { position: absolute; top: 100%; left: 0; right: 0; z-index: 5; grid-template-columns: 1fr !important; max-height: 220px;
   background: var(--paper-raised); border: 1px solid var(--line); border-radius: 8px; padding: 4px; box-shadow: 0 6px 18px rgba(0,0,0,.12); }
+
+// 91.4.3.1 — rediseño compacto: Identificación solo si hay campos proyectados; selector de método; plegables.
+.dc-ident:not(:has([identificacion])) { display: none; }
+.dc-fila { margin-top: 10px; }
+.dc-modo { grid-column: span 3; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-soft); min-width: 0; }
+.dc-modo-botones { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; width: fit-content; max-width: 100%; }
+.dc-modo-botones button { font: inherit; font-size: 13.5px; padding: 8px 14px; min-height: 38px; border: none; background: var(--paper-raised); color: var(--text-strong); cursor: pointer; }
+.dc-modo-botones button + button { border-left: 1px solid var(--line); }
+.dc-modo-botones button.activo { background: var(--heading-navy, #1f3a5f); color: #fff; font-weight: 600; }
+.dc-modo-botones button:focus-visible { outline: 2px solid var(--technical, #1f4e79); outline-offset: -2px; }
+.dc-enlaces { align-items: center; }
+.dc-grid-direccion { grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr) minmax(0, .8fr) minmax(0, .8fr); }
+.dc-plegable legend .btn-link { font-family: 'Montserrat', sans-serif; font-weight: 600; color: var(--heading-navy); text-decoration: none; }
+.dc-plegable:not(:has(.dc-grid, .dc-geo-acciones, .dc-aviso)) { padding-bottom: 4px; }
+@media (max-width: 1024px) {
+  .dc-modo { grid-column: span 2; }
+  .dc-grid-direccion { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .dc-modo { grid-column: 1 / -1; }
+  .dc-grid-direccion { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dc-calle { grid-column: 1 / -1; }
+}
+@media (max-width: 480px) {
+  .dc-grid-direccion { grid-template-columns: 1fr 1fr; }
+  .dc-modo-botones { width: 100%; }
+  .dc-modo-botones button { flex: 1 1 50%; padding: 8px 6px; }
+}
