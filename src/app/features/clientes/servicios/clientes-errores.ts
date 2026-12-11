@@ -6,7 +6,10 @@
  * comprensibles; si el código no está en la tabla se muestra el detalle que
  * mandó el servidor (nunca se inventa un motivo).
  */
+import { MENSAJES_GEO } from '../../../shared/geografia/geografia-errores';
+
 const MENSAJES: Record<string, string> = {
+  ...MENSAJES_GEO,
   SIN_SESION: 'Tu sesión terminó. Vuelve a iniciar sesión.',
   USUARIO_INACTIVO: 'Tu usuario está inactivo o fuera de vigencia.',
   EMPRESA_INACTIVA: 'La empresa está inactiva.',

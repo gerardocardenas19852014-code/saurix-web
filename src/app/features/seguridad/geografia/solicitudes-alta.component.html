@@ -1,0 +1,145 @@
+@let f = enEdicion();
+<div class="page-header">
+  <h1>Solicitudes de alta</h1>
+</div>
+<p class="hint" style="margin:-6px 0 12px;">
+  Asentamientos que las empresas no encontraron en el catálogo. Las solicitudes no contienen datos de clientes. Sin notificaciones automáticas: consulta con Buscar.
+</p>
+
+<div class="grid-toolbar">
+  <button type="button" class="btn-primary small" title="Buscar (Alt+B)" (click)="buscar()">🔍 Buscar</button>
+  <button type="button" class="btn-secondary small" title="Limpiar filtros (Alt+L)" (click)="limpiar()">Limpiar filtros</button>
+  <div class="grid-filter" style="flex-wrap:wrap;gap:8px;">
+    <input type="search" placeholder="Nombre del asentamiento…" aria-label="Nombre" [value]="f.texto" (input)="editarFiltro('texto', $any($event.target).value)" (keyup.enter)="buscar()" />
+    <select aria-label="Situación" [ngModel]="f.situacion" (ngModelChange)="editarFiltro('situacion', $event)">
+      <option value="">Todas</option>
+      @for (s of ['pendiente', 'en_revision', 'aprobada', 'rechazada', 'duplicada']; track s) {<option [value]="s">{{ etiquetaDe(s) }}</option>}
+    </select>
+    <select aria-label="Empresa" [ngModel]="f.empresa_id" (ngModelChange)="editarFiltro('empresa_id', $event)">
+      <option [ngValue]="null">Todas las empresas</option>
+      @for (e of empresas(); track e.id) {<option [ngValue]="e.id">{{ e.nombre }}</option>}
+    </select>
+    <select aria-label="Estado" [ngModel]="f.estado_id" (ngModelChange)="editarFiltro('estado_id', $event)">
+      <option [ngValue]="null">Todos los estados</option>
+      @for (e of estados(); track e.id) {<option [ngValue]="e.id">{{ e.nombre }}</option>}
+    </select>
+    <input type="text" inputmode="numeric" maxlength="5" placeholder="C.P." aria-label="Código postal" style="max-width:100px;" [value]="f.codigo_postal" (input)="editarFiltro('codigo_postal', $any($event.target).value)" (keyup.enter)="buscar()" />
+    <label class="board-filter-field" style="margin:0;">Desde <input type="date" [value]="f.fecha_desde" (input)="editarFiltro('fecha_desde', $any($event.target).value)" /></label>
+    <label class="board-filter-field" style="margin:0;">Hasta <input type="date" [value]="f.fecha_hasta" (input)="editarFiltro('fecha_hasta', $any($event.target).value)" /></label>
+  </div>
+</div>
+
+@if (!haBuscado()) {
+  <p class="empty" style="margin-top:20px;">Presiona Buscar para consultar registros.</p>
+} @else {
+  <app-data-table
+    [tamanoPagina]="preferenciasGrid.tamanoPagina()"
+    [columnas]="columnas()"
+    [filas]="filas()"
+    [cargando]="cargando()"
+    [modoServidor]="true"
+    [paginaExterna]="pagina()"
+    [totalExterno]="total()"
+    campoOrdenExterno="fecha_creacion"
+    [direccionOrdenExterno]="direccion()"
+    [soloLectura]="false"
+    [ocultarEditarEliminar]="true"
+    accionExtraEtiqueta="🔎"
+    accionExtraTitulo="Ver y resolver"
+    [accionExtraIcono]="true"
+    (accionExtra)="detalle.set($event)"
+    (paginaCambio)="cambiarPagina($event)"
+    (ordenCambio)="cambiarOrden($any($event))"
+  />
+}
+
+@if (detalle(); as d) {
+  <div class="modal-overlay show">
+    <div class="modal-box" style="max-width:680px;">
+      <h3>Solicitud #{{ d.id }} · {{ d.nombre }}</h3>
+      <dl class="geo-detalle">
+        <dt>Situación</dt><dd>{{ etiquetaDe(d.situacion) }}</dd>
+        <dt>Tipo</dt><dd>{{ d['tipo_asentamiento'] ?? '(no indicado)' }}</dd>
+        <dt>Ubicación</dt><dd>C.P. {{ d['codigo_postal'] }} · {{ d['municipio'] }}, {{ d['estado'] }}</dd>
+        <dt>Localidad (INEGI)</dt><dd>{{ d['localidad'] ?? '—' }}</dd>
+        <dt>Ciudad indicada</dt><dd>{{ d['ciudad_localidad'] ?? '—' }}</dd>
+        <dt>Justificación</dt><dd>{{ d['justificacion'] ?? '—' }}</dd>
+        <dt>Empresa</dt><dd>{{ nombreEmpresa(d['empresa_id']) }}</dd>
+        <dt>Fecha</dt><dd>{{ d.fecha_creacion | date: 'dd/MM/yyyy HH:mm' }}</dd>
+        @if (d['observaciones']) {<dt>Observaciones</dt><dd>{{ d['observaciones'] }}</dd>}
+        @if (d['resolucion']) {<dt>Resolución</dt><dd>{{ d['resolucion'] }}</dd>}
+        @if (d['asentamiento_id']) {<dt>Asentamiento</dt><dd>#{{ d['asentamiento_id'] }}</dd>}
+        @if (d['fecha_resolucion']) {<dt>Resuelta</dt><dd>{{ $any(d['fecha_resolucion']) | date: 'dd/MM/yyyy HH:mm' }}</dd>}
+      </dl>
+
+      @if (resolucion(); as r) {
+        <div class="geo-paso activo">
+          <h3>
+            @switch (r.accion) {
+              @case ('aprobar') { Aprobar: crear asentamiento complementario }
+              @case ('rechazar') { Rechazar solicitud }
+              @case ('vincular') { Vincular con un asentamiento existente }
+              @case ('duplicada') { Marcar como duplicada }
+              @default { Pasar a revisión / solicitar aclaración }
+            }
+          </h3>
+          <div class="edit-form form-grid-2col" style="max-width:none;">
+            @if (r.accion === 'aprobar') {
+              <label>Nombre definitivo<input type="text" maxlength="150" [ngModel]="r.nombre" (ngModelChange)="cambiarResolucion('nombre', $event)" /></label>
+              <label>
+                Tipo de asentamiento
+                <select [ngModel]="r.tipo_asentamiento_id" (ngModelChange)="cambiarResolucion('tipo_asentamiento_id', $event)">
+                  <option [ngValue]="null">(sin especificar)</option>
+                  @for (t of tipos(); track t.id) {<option [ngValue]="t.id">{{ t.nombre }}</option>}
+                </select>
+              </label>
+            }
+            @if (r.accion === 'aprobar') {
+              <label>
+                Ciudad (opcional)
+                <select [ngModel]="r.ciudad_id" (ngModelChange)="cambiarResolucion('ciudad_id', $event)">
+                  <option [ngValue]="null">(sin ciudad)</option>
+                  @for (c of ciudades(); track c.id) {<option [ngValue]="c.id">{{ c.nombre }}</option>}
+                </select>
+              </label>
+            }
+            @if (r.accion === 'vincular' || r.accion === 'duplicada') {
+              <label class="full-span">
+                Asentamiento vigente (mismo municipio y C.P.)
+                <select [ngModel]="r.asentamiento_id" (ngModelChange)="cambiarResolucion('asentamiento_id', $event)">
+                  <option [ngValue]="null">{{ candidatos().length ? '(elige)' : '(sin asentamientos en ese municipio y C.P.)' }}</option>
+                  @for (c of candidatos(); track c.asentamiento_id) {<option [ngValue]="c.asentamiento_id">{{ c.nombre }} · {{ c.tipo_asentamiento ?? '' }} ({{ c.origen }})</option>}
+                </select>
+              </label>
+            }
+            @if (r.accion !== 'en_revision') {
+              <label class="full-span">
+                Motivo / resolución{{ r.accion === 'rechazar' || r.accion === 'duplicada' ? ' *' : '' }}
+                <input type="text" maxlength="500" [ngModel]="r.resolucion" (ngModelChange)="cambiarResolucion('resolucion', $event)" />
+              </label>
+            }
+            <label class="full-span">Observaciones (aclaraciones){{ r.accion === 'en_revision' ? '' : ' — opcional' }}<input type="text" maxlength="1000" [ngModel]="r.observaciones" (ngModelChange)="cambiarResolucion('observaciones', $event)" /></label>
+          </div>
+          @if (r.accion === 'aprobar') {
+            <p class="hint">El nuevo asentamiento queda como COMPLEMENTARIO (no oficial) y disponible para todas las empresas. Los domicilios provisionales no se modifican automáticamente.</p>
+          }
+          <div class="modal-actions" style="justify-content:flex-start;">
+            <button type="button" class="btn-secondary small" (click)="resolucion.set(null)">Volver</button>
+            <button type="button" class="btn-primary small" [disabled]="guardando()" (click)="confirmarResolucion()">{{ guardando() ? 'Guardando…' : 'Confirmar' }}</button>
+          </div>
+        </div>
+      } @else {
+        <div class="modal-actions" style="flex-wrap:wrap;">
+          <button type="button" class="btn-secondary" (click)="detalle.set(null)">Cerrar</button>
+          @if (abierta(d)) {
+            <button type="button" class="btn-secondary" (click)="iniciarResolucion('en_revision')">En revisión</button>
+            <button type="button" class="btn-secondary" (click)="iniciarResolucion('rechazar')">Rechazar</button>
+            <button type="button" class="btn-secondary" (click)="iniciarResolucion('duplicada')">Duplicada</button>
+            <button type="button" class="btn-secondary" (click)="iniciarResolucion('vincular')">Vincular</button>
+            <button type="button" class="btn-primary" (click)="iniciarResolucion('aprobar')">Aprobar</button>
+          }
+        </div>
+      }
+    </div>
+  </div>
+}

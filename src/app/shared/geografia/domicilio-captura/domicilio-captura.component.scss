@@ -1,0 +1,72 @@
+// Mandato 91.4.2 — componente universal de domicilios: compacto, aprovecha el ancho y se apila en móvil.
+:host { display: block; min-width: 0; }
+.dc { display: flex; flex-direction: column; gap: 10px; }
+.dc-seccion { border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px 12px; margin: 0; min-width: 0; }
+.dc-seccion legend { font-family: 'Montserrat', sans-serif; font-size: 12.5px; font-weight: 600; color: var(--heading-navy); padding: 0 6px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.dc-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 16px; }
+.dc-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-soft); min-width: 0; }
+.dc-grid input, .dc-grid select, .dc-alterna input {
+  font-family: 'Montserrat', sans-serif; font-size: 14.5px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--paper-raised); color: var(--text-strong); width: 100%; box-sizing: border-box; min-height: 38px;
+}
+.dc-grid input[readonly] { background: var(--paper); }
+.dc-ancho { grid-column: span 2; }
+.dc-completo { grid-column: 1 / -1; }
+.dc-colonia { grid-column: span 2; }
+.dc-cp-fila, .dc-colonia-valor { display: flex; gap: 6px; align-items: stretch; }
+.dc-cp-fila input { flex: 1 1 auto; min-width: 0; }
+.dc-colonia-valor input { flex: 1 1 auto; min-width: 0; }
+.dc-cp-fila button, .dc-colonia-valor button { flex-shrink: 0; white-space: nowrap; }
+.dc-enlaces { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 8px; }
+.btn-link { background: none; border: none; padding: 4px 0; color: var(--technical, #1f4e79); cursor: pointer; font: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: 2px; min-height: 32px; }
+.dc-combinaciones { margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: var(--paper); }
+.dc-comb-encabezado { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: 13px; margin-bottom: 6px; }
+.dc-comb-encabezado input { padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; min-width: 180px; }
+.dc-combinaciones ul, .dc-sugerencias { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px; max-height: 260px; overflow-y: auto; }
+.dc-combinaciones li button, .dc-sugerencias li button {
+  width: 100%; text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 7px 10px; border: 1px solid var(--line);
+  border-radius: 8px; background: var(--paper-raised); cursor: pointer; font: inherit; color: var(--text-strong); min-height: 44px;
+}
+.dc-combinaciones li button:hover, .dc-sugerencias li button:hover, .dc-combinaciones li button:focus-visible { background: var(--accent-soft); border-color: var(--technical, #1f4e79); }
+.dc-comb-nombre { font-weight: 600; font-size: 13.5px; }
+.dc-combinaciones small, .dc-sugerencias small { color: var(--ink-soft); font-size: 12px; }
+.dc-alterna { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; max-width: 640px; }
+.dc-alterna label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-soft); }
+.dc-solicitud { margin-top: 10px; border: 1px dashed var(--technical, #1f4e79); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.dc-solicitud p { margin: 0; }
+.dc-aviso { margin: 8px 0 0; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 14px; padding: 8px 12px; border-radius: 8px; background: #fff7e0; border: 1px solid #f0d58c; color: #6b4e00; font-size: 13px; }
+.dc-acciones { display: flex; gap: 6px; flex-wrap: wrap; }
+.dc-badge { display: inline-block; font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--heading-navy); width: fit-content; }
+.dc-badge-pendiente { background: #fff1cc; color: #7a5600; }
+.dc-estado-geo { font-weight: 400; font-size: 12.5px; color: var(--ink-soft); }
+.dc-con-ubicacion { color: #1d6b3a; }
+.dc-geo-acciones { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.dc-geo-acciones button { min-height: 38px; }
+.dc-coords { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: 6px 0; font-size: 13.5px; }
+.dc-manual { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; max-width: 640px; margin-top: 4px; }
+.dc-manual-boton { display: flex; align-items: flex-end; }
+.hint { font-size: 12px; }
+@media (max-width: 1024px) {
+  .dc-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .dc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dc-ancho, .dc-colonia { grid-column: 1 / -1; }
+}
+@media (max-width: 480px) {
+  .dc-grid, .dc-manual { grid-template-columns: 1fr; }
+  .dc-seccion { padding: 6px 10px 10px; }
+  .dc-combinaciones ul, .dc-sugerencias { grid-template-columns: 1fr; }
+}
+
+// Campos que proyecta el módulo en «Identificación» (tipo, etiqueta, principal): mismo aspecto.
+:host ::ng-deep .dc-grid > [identificacion] { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-soft); min-width: 0; }
+:host ::ng-deep .dc-grid > [identificacion] input:not([type=checkbox]), :host ::ng-deep .dc-grid > [identificacion] select {
+  font-family: 'Montserrat', sans-serif; font-size: 14.5px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--paper-raised); color: var(--text-strong); width: 100%; box-sizing: border-box; min-height: 38px;
+}
+
+// Localidad: sugerencias bajo el campo, sin empujar el formulario.
+.dc-localidad { position: relative; }
+.dc-sug-flotante { position: absolute; top: 100%; left: 0; right: 0; z-index: 5; grid-template-columns: 1fr !important; max-height: 220px;
+  background: var(--paper-raised); border: 1px solid var(--line); border-radius: 8px; padding: 4px; box-shadow: 0 6px 18px rgba(0,0,0,.12); }

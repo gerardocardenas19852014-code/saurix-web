@@ -1,3 +1,4 @@
+import { OrigenUbicacion, SituacionSolicitud } from '../../../shared/geografia/geografia.models';
 /**
  * Mandato 91.4 — Modelos del módulo Clientes.
  *
@@ -203,6 +204,23 @@ export interface DomicilioCaptura {
   latitud?: number | null;
   longitud?: number | null;
   es_principal?: boolean;
+  // Mandato 91.4.2 — vínculo con el catálogo geográfico central y geolocalización (script 91).
+  pais_id?: number | null;
+  estado_id?: number | null;
+  municipio_id?: number | null;
+  ciudad?: string | null;
+  ciudad_id?: number | null;
+  localidad_id?: number | null;
+  asentamiento_id?: number | null;
+  solicitud_alta_id?: number | null;
+  tipo_vialidad_id?: number | null;
+  precision_metros?: number | null;
+  origen_ubicacion?: OrigenUbicacion | null;
+  /** Solo lectura (servidor). */
+  asentamiento_provisional?: boolean;
+  solicitud_situacion?: SituacionSolicitud | null;
+  fecha_geolocalizacion?: string | null;
+  tipo_vialidad?: string | null;
 }
 
 export interface ContactoCaptura {
@@ -339,6 +357,19 @@ export interface DomicilioFiscal {
   codigo_postal: string | null;
   numero_exterior: string | null;
   numero_interior: string | null;
+  // Mandato 91.4.2 (script 91): vínculo geográfico del domicilio fiscal (sin geolocalización).
+  pais_id?: number | null;
+  estado_id?: number | null;
+  municipio_id?: number | null;
+  ciudad?: string | null;
+  ciudad_id?: number | null;
+  localidad_id?: number | null;
+  asentamiento_id?: number | null;
+  tipo_vialidad_id?: number | null;
+  tipo_vialidad?: string | null;
+  solicitud_alta_id?: number | null;
+  asentamiento_provisional?: boolean;
+  solicitud_situacion?: SituacionSolicitud | null;
 }
 
 export interface FichaFiscal {

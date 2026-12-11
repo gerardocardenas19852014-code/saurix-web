@@ -11,6 +11,8 @@ export const environment = {
   apiUrl: '',
   /** Habilita el módulo Clientes (esquema `clientes` expuesto) — solo aquí. */
   moduloClientes: true,
+  /** Mandato 91.4.2 — catálogo geográfico central (réplica local). */
+  catalogoGeografico: true,
   conexiones: [
     {
       clave: 'local',

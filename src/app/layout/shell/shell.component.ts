@@ -358,6 +358,9 @@ export class ShellComponent implements OnDestroy {
    *  el menú siempre se ve, como antes. */
   protected readonly menuMovilAbierto = signal(false);
 
+  /** Mandato 91.4.2 — Seguridad › Catálogos generales (esquema `geografia` disponible). */
+  protected readonly catalogoGeografico = FUNCIONES_SERVIDOR.catalogoGeografico;
+
   toggleMenuMovil(): void {
     this.menuMovilAbierto.update((v) => !v);
   }

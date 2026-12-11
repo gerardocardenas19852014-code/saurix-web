@@ -1,0 +1,176 @@
+@let f = enEdicion();
+<div class="page-header">
+  <h1>{{ ruta.titulo }}</h1>
+</div>
+<p class="hint" style="margin:-6px 0 12px;">{{ ruta.descripcion }} Catálogo global compartido por todas las empresas.</p>
+
+<div class="grid-toolbar">
+  @if (ruta.permiteAlta) {
+    <button type="button" class="toolbar-btn" title="Nuevo registro complementario (Alt+N)" (click)="nuevo()">+ Nuevo complementario</button>
+  }
+  <button type="button" class="btn-primary small" title="Buscar (Alt+B)" (click)="buscar()">🔍 Buscar</button>
+  <button type="button" class="btn-secondary small" title="Limpiar filtros (Alt+L)" (click)="limpiar()">Limpiar filtros</button>
+  <div class="toolbar-group">
+    <button type="button" class="btn-secondary small toolbar-icon-button" title="Exportar CSV (filtros aplicados)" aria-label="Exportar a CSV" [disabled]="!haBuscado() || exportacion.activa()" (click)="exportar()">⇩</button>
+    <app-preferencias-columnas [columnas]="columnasElegibles" [visibles]="visibles()" (cambio)="cambiarColumnas($event)" (restablecer)="restablecerColumnas()" />
+  </div>
+  <div class="grid-filter" style="flex-wrap:wrap;gap:8px;">
+    <input type="search" [placeholder]="'Buscar ' + ruta.singular + '…'" aria-label="Texto a buscar" [value]="f.texto" (input)="editarFiltro('texto', $any($event.target).value)" (keyup.enter)="buscar()" />
+    @if (ruta.filtroEstado) {
+      <select aria-label="Estado" [ngModel]="f.estado_id" (ngModelChange)="editarFiltro('estado_id', $event)" (keyup.enter)="buscar()">
+        <option [ngValue]="null">Todos los estados</option>
+        @for (e of estados(); track e.id) {<option [ngValue]="e.id">{{ e.nombre }}</option>}
+      </select>
+    }
+    @if (ruta.filtroCp) {
+      <input type="text" inputmode="numeric" maxlength="5" placeholder="C.P." aria-label="Código postal" style="max-width:110px;" [value]="f.codigo_postal" (input)="editarFiltro('codigo_postal', $any($event.target).value)" (keyup.enter)="buscar()" />
+    }
+    <select aria-label="Situación" [ngModel]="f.situacion" (ngModelChange)="editarFiltro('situacion', $event)">
+      <option value="">Todas las situaciones</option>
+      <option value="vigente">Vigentes</option>
+      <option value="retirado">Inactivos / retirados</option>
+    </select>
+    <select aria-label="Origen" [ngModel]="f.origen" (ngModelChange)="editarFiltro('origen', $event)">
+      <option value="">Oficiales y complementarios</option>
+      <option value="oficial">Oficiales</option>
+      <option value="complementario">Complementarios</option>
+    </select>
+  </div>
+</div>
+
+<app-progreso-exportacion [control]="exportacion" />
+
+@if (!haBuscado()) {
+  <p class="empty" style="margin-top:20px;">Presiona Buscar para consultar registros.</p>
+} @else {
+  <app-data-table
+    [tamanoPagina]="preferenciasGrid.tamanoPagina()"
+    [columnas]="columnas()"
+    [filas]="filas()"
+    [cargando]="cargando()"
+    [modoServidor]="true"
+    [paginaExterna]="pagina()"
+    [totalExterno]="total()"
+    [campoOrdenExterno]="$any(campoOrden())"
+    [direccionOrdenExterno]="direccion()"
+    [soloLectura]="false"
+    [ocultarEditarEliminar]="true"
+    accionExtraEtiqueta="🔎"
+    accionExtraTitulo="Ver detalle y procedencia"
+    [accionExtraIcono]="true"
+    (accionExtra)="ver($event)"
+    (paginaCambio)="cambiarPagina($event)"
+    (ordenCambio)="cambiarOrden($any($event))"
+  />
+}
+
+@if (detalle(); as d) {
+  <div class="modal-overlay show">
+    <div class="modal-box" style="max-width:620px;">
+      <h3>{{ d.nombre }} <span class="grid-badge" [class.grid-badge-muted]="d.origen === 'oficial'" [class.grid-badge-warning]="d.origen !== 'oficial'">{{ d.origen === 'oficial' ? 'Oficial' : 'Complementario' }}</span></h3>
+      <dl class="geo-detalle">
+        @for (c of ruta.columnas; track c.campo) {
+          <dt>{{ c.etiqueta }}</dt><dd>{{ d[c.campo] ?? '—' }}</dd>
+        }
+        <dt>Procedencia</dt><dd>{{ d['procedencia'] ?? (d.origen === 'oficial' ? 'Datos base (script 92)' : 'Registro complementario de Saurix') }}</dd>
+        @if (d['justificacion']) {<dt>Motivo / evidencia</dt><dd>{{ d['justificacion'] }}</dd>}
+        @if (d['fuente_detalle']) {<dt>Fuente</dt><dd>{{ d['fuente_detalle'] }}</dd>}
+        @if (d['solicitud_id']) {<dt>Solicitud de alta</dt><dd>#{{ d['solicitud_id'] }}</dd>}
+        <dt>Registrado</dt><dd>{{ d.fecha_creacion | date: 'dd/MM/yyyy HH:mm' }}{{ d['creado_por'] ? ' · usuario #' + d['creado_por'] : '' }}</dd>
+        @if (d.fecha_modificacion) {<dt>Modificado</dt><dd>{{ d.fecha_modificacion | date: 'dd/MM/yyyy HH:mm' }}</dd>}
+      </dl>
+      @if (d.origen === 'oficial') {
+        <p class="hint">Los registros oficiales no se editan: se actualizan con una nueva versión del catálogo oficial (Actualización de catálogos).</p>
+      }
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" (click)="detalle.set(null)">Cerrar</button>
+        @if (d.origen === 'complementario' && ruta.formulario.length) {
+          <button type="button" class="btn-secondary" (click)="porCambiarSituacion.set(d)">{{ d.situacion === 'vigente' ? '🚫 Inactivar' : '✅ Reactivar' }}</button>
+          @if (d.situacion === 'vigente') {<button type="button" class="btn-primary" (click)="editar(d)">✏️ Editar</button>}
+        }
+      </div>
+    </div>
+  </div>
+}
+
+@if (formulario(); as fm) {
+  <div class="modal-overlay show">
+    <form class="modal-box" style="max-width:640px;" (ngSubmit)="guardar()">
+      <h3>{{ fm.id ? 'Editar ' + ruta.singular + ' complementario' : 'Nuevo ' + ruta.singular + ' complementario' }}</h3>
+      <p class="hint">Los registros complementarios no se presentan como oficiales y quedan identificados con su usuario y fecha.</p>
+      <div class="edit-form form-grid-2col" style="margin-bottom:18px;max-width:none;">
+        @for (c of ruta.formulario; track c.clave) {
+          @if (visibleEnFormulario(c)) {
+            <label [class.full-span]="c.clave === 'justificacion' || c.clave === 'fuente_detalle'">
+              {{ c.etiqueta }}{{ c.obligatorio ? ' *' : '' }}
+              @switch (c.tipo) {
+                @case ('estado') {
+                  <select [name]="c.clave" [ngModel]="fm.datos[c.clave] ?? null" (ngModelChange)="cambiarCampo(c, $event)">
+                    <option [ngValue]="null">(selecciona)</option>
+                    @for (e of estados(); track e.id) {<option [ngValue]="e.id">{{ e.nombre }}</option>}
+                  </select>
+                }
+                @case ('municipio') {
+                  <select [name]="c.clave" [ngModel]="fm.datos[c.clave] ?? null" (ngModelChange)="cambiarCampo(c, $event)" [disabled]="!fm.datos['estado_id']">
+                    <option [ngValue]="null">(selecciona)</option>
+                    @for (m of municipiosForm(); track m.id) {<option [ngValue]="m.id">{{ m.nombre }}</option>}
+                  </select>
+                }
+                @case ('ciudad') {
+                  <select [name]="c.clave" [ngModel]="fm.datos[c.clave] ?? null" (ngModelChange)="cambiarCampo(c, $event)">
+                    <option [ngValue]="null">(sin ciudad)</option>
+                    @for (x of ciudadesForm(); track x.id) {<option [ngValue]="x.id">{{ x.nombre }}</option>}
+                  </select>
+                }
+                @case ('pais') {
+                  <select [name]="c.clave" [ngModel]="fm.datos[c.clave] ?? null" (ngModelChange)="cambiarCampo(c, $event)">
+                    <option [ngValue]="null">(selecciona)</option>
+                    @for (p of paises(); track p.id) {@if (p.iso2 !== 'MX') {<option [ngValue]="p.id">{{ p.nombre }}</option>}}
+                  </select>
+                }
+                @case ('tipo_asentamiento') {
+                  <select [name]="c.clave" [ngModel]="fm.datos[c.clave] ?? null" (ngModelChange)="cambiarCampo(c, $event)">
+                    <option [ngValue]="null">(sin especificar)</option>
+                    @for (t of tiposAsentamiento(); track t.id) {<option [ngValue]="t.id">{{ t.nombre }}</option>}
+                  </select>
+                }
+                @case ('ambito') {
+                  <select [name]="c.clave" [ngModel]="fm.datos[c.clave] ?? null" (ngModelChange)="cambiarCampo(c, $event)">
+                    <option [ngValue]="null">(sin especificar)</option>
+                    <option value="urbano">Urbano</option>
+                    <option value="rural">Rural</option>
+                    <option value="ambos">Ambos</option>
+                  </select>
+                }
+                @case ('numero') {
+                  <input type="number" min="0" max="32767" [name]="c.clave" [ngModel]="fm.datos[c.clave] ?? null" (ngModelChange)="cambiarCampo(c, $event)" />
+                }
+                @default {
+                  <input type="text" [name]="c.clave" [attr.maxlength]="c.maximo ?? 150" [ngModel]="fm.datos[c.clave] ?? ''" (ngModelChange)="cambiarCampo(c, $event)" />
+                }
+              }
+              @if (c.ayuda) {<small class="hint">{{ c.ayuda }}</small>}
+            </label>
+          }
+        }
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" [disabled]="guardando()" (click)="formulario.set(null)">Cancelar</button>
+        <button type="submit" class="btn-primary" [disabled]="guardando()">{{ guardando() ? 'Guardando…' : 'Guardar' }}</button>
+      </div>
+    </form>
+  </div>
+}
+
+<app-confirm-dialog
+  [visible]="porCambiarSituacion() !== null"
+  [titulo]="porCambiarSituacion()?.situacion === 'vigente' ? 'Inactivar' : 'Reactivar'"
+  [mensaje]="
+    porCambiarSituacion()?.situacion === 'vigente'
+      ? '¿Inactivar «' + porCambiarSituacion()?.nombre + '»? Los domicilios que ya lo usan lo conservan, pero no se ofrecerá en nuevas capturas.'
+      : '¿Reactivar «' + porCambiarSituacion()?.nombre + '»?'
+  "
+  [textoConfirmar]="porCambiarSituacion()?.situacion === 'vigente' ? 'Inactivar' : 'Reactivar'"
+  (confirmar)="cambiarSituacion()"
+  (cancelar)="porCambiarSituacion.set(null)"
+/>

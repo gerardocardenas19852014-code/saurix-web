@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, HostListener, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 import { ToastService } from '../../../shared/services/toast.service';
 import { ClientesApiService } from '../servicios/clientes-api.service';
@@ -9,6 +10,8 @@ import { CampoValorComponent } from '../campos/campo-valor.component';
 import { DuplicadosDialogoComponent, ModoDuplicados } from '../duplicados/duplicados-dialogo.component';
 import { DomiciliosSeccionComponent } from '../ficha/domicilios-seccion.component';
 import { ContactosSeccionComponent } from '../ficha/contactos-seccion.component';
+import { DomicilioCapturaComponent } from '../../../shared/geografia/domicilio-captura/domicilio-captura.component';
+import { DomicilioGeo, SituacionSolicitud } from '../../../shared/geografia/geografia.models';
 import {
   CampoInformacionAdicional,
   CampoObligatorio,
@@ -54,13 +57,30 @@ interface Modelo {
   municipio: string;
   estado: string;
   lista_precio_predeterminada_id: number | null;
+  // Mandato 91.4.2 — vínculo del domicilio fiscal con el catálogo geográfico central.
+  ciudad: string;
+  pais_id: number | null;
+  estado_id: number | null;
+  municipio_id: number | null;
+  ciudad_id: number | null;
+  localidad_id: number | null;
+  asentamiento_id: number | null;
+  solicitud_alta_id: number | null;
+  tipo_vialidad_id: number | null;
 }
 
 const NUCLEO: (keyof Modelo)[] = [
   'nombre', 'telefono', 'correo', 'tipo_persona', 'rfc', 'razon_social', 'regimen_fiscal_clave', 'uso_cfdi_clave',
   'correo_facturacion', 'es_extranjero', 'id_fiscal_extranjero', 'pais', 'codigo_postal', 'calle', 'numero_exterior',
   'numero_interior', 'colonia', 'localidad', 'municipio', 'estado', 'lista_precio_predeterminada_id',
+  // Mandato 91.4.2: llaves geográficas solo cuando el servidor tiene el catálogo (scripts 90/91).
+  ...(FUNCIONES_SERVIDOR.catalogoGeografico
+    ? (['ciudad', 'pais_id', 'estado_id', 'municipio_id', 'ciudad_id', 'localidad_id', 'asentamiento_id', 'solicitud_alta_id', 'tipo_vialidad_id'] as const)
+    : []),
 ];
+/** Llaves del domicilio fiscal que administra el componente universal. */
+const LLAVES_FISCAL_TEXTO = ['pais', 'codigo_postal', 'calle', 'numero_exterior', 'numero_interior', 'colonia', 'localidad', 'municipio', 'estado', 'ciudad'] as const;
+const LLAVES_FISCAL_ID = ['pais_id', 'estado_id', 'municipio_id', 'ciudad_id', 'localidad_id', 'asentamiento_id', 'solicitud_alta_id', 'tipo_vialidad_id'] as const;
 const AVANZADO: (keyof Modelo)[] = ['tipo_cliente_id', 'clasificacion_id', 'origen_id', 'responsable_usuario_id'];
 
 const VACIO: Modelo = {
@@ -68,6 +88,8 @@ const VACIO: Modelo = {
   tipo_persona: null, rfc: '', razon_social: '', regimen_fiscal_clave: null, uso_cfdi_clave: '', correo_facturacion: '',
   es_extranjero: false, id_fiscal_extranjero: '', pais: 'México', codigo_postal: '', calle: '', numero_exterior: '',
   numero_interior: '', colonia: '', localidad: '', municipio: '', estado: '', lista_precio_predeterminada_id: null,
+  ciudad: '', pais_id: null, estado_id: null, municipio_id: null, ciudad_id: null, localidad_id: null, asentamiento_id: null,
+  solicitud_alta_id: null, tipo_vialidad_id: null,
 };
 
 /**
@@ -91,7 +113,7 @@ const VACIO: Modelo = {
 @Component({
   selector: 'app-cliente-formulario',
   standalone: true,
-  imports: [FormsModule, ConfirmDialogComponent, CampoValorComponent, DuplicadosDialogoComponent, DomiciliosSeccionComponent, ContactosSeccionComponent],
+  imports: [FormsModule, ConfirmDialogComponent, CampoValorComponent, DuplicadosDialogoComponent, DomiciliosSeccionComponent, ContactosSeccionComponent, DomicilioCapturaComponent],
   templateUrl: './cliente-formulario.component.html',
   styleUrl: '../clientes-comun.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -115,6 +137,21 @@ export class ClienteFormularioComponent implements OnInit {
   private camposOriginales: Record<string, ValorCampo> = {};
   protected readonly definicionCampos = signal<(CampoInformacionAdicional | CampoPersonalizado)[]>([]);
   protected readonly domicilios = signal<DomicilioCaptura[]>([]);
+  /** Situación de la solicitud de alta del domicilio fiscal provisional (solo lectura). */
+  protected readonly fiscalSituacion = signal<SituacionSolicitud | null>(null);
+  /** Domicilio fiscal para el componente universal (D-40: una sola fuente, en el núcleo). */
+  protected readonly valorFiscal = computed<DomicilioGeo>(() => {
+    const x = this.m();
+    const t = (v: string) => (v === '' ? null : v);
+    return {
+      pais: t(x.pais), pais_id: x.pais_id, codigo_postal: t(x.codigo_postal), estado: t(x.estado), estado_id: x.estado_id,
+      municipio: t(x.municipio), municipio_id: x.municipio_id, ciudad: t(x.ciudad), ciudad_id: x.ciudad_id, localidad: t(x.localidad),
+      localidad_id: x.localidad_id, colonia: t(x.colonia), asentamiento_id: x.asentamiento_id, solicitud_alta_id: x.solicitud_alta_id,
+      tipo_vialidad_id: x.tipo_vialidad_id, calle: t(x.calle), numero_exterior: t(x.numero_exterior), numero_interior: t(x.numero_interior),
+      solicitud_situacion: this.fiscalSituacion(),
+    };
+  });
+  protected readonly requeridosFiscal = computed(() => (this.requerido('codigo_postal') ? ['codigo_postal'] : []));
   protected readonly contactos = signal<ContactoCaptura[]>([]);
   protected readonly nota = signal('');
 
@@ -238,7 +275,17 @@ export class ClienteFormularioComponent implements OnInit {
       municipio: df.municipio ?? '',
       estado: df.estado ?? '',
       lista_precio_predeterminada_id: null,
+      ciudad: df.ciudad ?? '',
+      pais_id: df.pais_id ?? null,
+      estado_id: df.estado_id ?? null,
+      municipio_id: df.municipio_id ?? null,
+      ciudad_id: df.ciudad_id ?? null,
+      localidad_id: df.localidad_id ?? null,
+      asentamiento_id: df.asentamiento_id ?? null,
+      solicitud_alta_id: df.solicitud_alta_id ?? null,
+      tipo_vialidad_id: df.tipo_vialidad_id ?? null,
     };
+    this.fiscalSituacion.set(df.solicitud_situacion ?? null);
     if (this.licVentas) {
       const v = await this.api.fichaVentas(id).catch(() => null);
       modelo.lista_precio_predeterminada_id = v?.lista_precio_predeterminada_id ?? null;
@@ -270,6 +317,17 @@ export class ClienteFormularioComponent implements OnInit {
 
   protected cambiar<K extends keyof Modelo>(campo: K, valor: Modelo[K]): void {
     this.m.update((x) => ({ ...x, [campo]: valor }));
+  }
+
+  /** El componente universal emite el domicilio completo: se copian solo las llaves del contrato fiscal. */
+  protected cambiarFiscal(v: DomicilioGeo): void {
+    this.m.update((x) => {
+      const n = { ...x };
+      for (const k of LLAVES_FISCAL_TEXTO) n[k] = (v[k] ?? '') as string;
+      for (const k of LLAVES_FISCAL_ID) n[k] = v[k] ?? null;
+      return n;
+    });
+    if (v.solicitud_situacion !== undefined) this.fiscalSituacion.set(v.solicitud_situacion ?? null);
   }
 
   protected cambiarCampo(clave: string, valor: ValorCampo): void {
@@ -424,6 +482,7 @@ export class ClienteFormularioComponent implements OnInit {
   private irAPestanaDelError(e: unknown): void {
     const msg = (e as { message?: string })?.message ?? '';
     if (/RFC|USO_CFDI|CODIGO_POSTAL|FISCAL|razon_social|regimen/i.test(msg)) this.pestana.set('fiscal');
+    else if (/^(CP_|ASENTAMIENTO_|MUNICIPIO_|ESTADO_NO|CIUDAD_NO|LOCALIDAD_NO|PAIS_|SOLICITUD_|TIPO_VIALIDAD)/.test(msg)) this.pestana.set('fiscal');
     else if (/DOMICILIO/i.test(msg)) this.pestana.set(this.esNuevo() ? 'domicilios' : 'fiscal');
     else if (/CONTACTO/i.test(msg)) this.pestana.set('contactos');
     else if (/CAMPO_|NOMBRE|TELEFONO|CORREO|CATALOGO|RESPONSABLE/i.test(msg)) this.pestana.set('general');

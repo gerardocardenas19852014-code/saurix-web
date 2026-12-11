@@ -1,0 +1,158 @@
+import { Injectable, inject } from '@angular/core';
+import { SupabaseClient } from '@supabase/supabase-js';
+import { SupabaseService } from '../../core/services/supabase.service';
+import {
+  AccionSolicitud,
+  CatalogoGeo,
+  ConsultaCp,
+  AsentamientoSugerido,
+  FiltrosAdminGeo,
+  LocalidadSugerida,
+  MetaCarga,
+  OpcionGeo,
+  PaginaAdminGeo,
+  PaisGeo,
+  ResultadoAplicar,
+  ResultadoCargaIniciar,
+  ResultadoSolicitud,
+  ResumenValidacion,
+  SolicitudAltaCaptura,
+  TipoGeo,
+} from './geografia.models';
+
+/**
+ * Mandato 91.4.2 — acceso al esquema central `geografia` (D-51). Solo RPC:
+ * - Lectura (INVOKER + RLS): cualquier usuario con sesión; nunca descarga catálogos nacionales
+ *   (CP exacto, municipios por estado, autocompletado limitado).
+ * - Escritura: solicitudes de alta (cualquier usuario, aisladas por empresa) y administración /
+ *   importación (DEFINER, solo administradores de Saurix; el servidor lo valida).
+ * Catálogos pequeños y estables (países, estados, tipos) se guardan en memoria durante la sesión.
+ */
+@Injectable({ providedIn: 'root' })
+export class GeografiaApiService {
+  private readonly sb: SupabaseClient = inject(SupabaseService).cliente;
+  private readonly cache = new Map<string, Promise<unknown>>();
+
+  private async rpc<T>(funcion: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
+    let consulta = this.sb.schema('geografia').rpc(funcion, args);
+    if (signal) consulta = consulta.abortSignal(signal);
+    const { data, error } = await consulta;
+    if (error) throw error;
+    return data as T;
+  }
+
+  private enCache<T>(llave: string, f: () => Promise<T>): Promise<T> {
+    let p = this.cache.get(llave) as Promise<T> | undefined;
+    if (!p) {
+      p = f().catch((e) => {
+        this.cache.delete(llave);
+        throw e;
+      });
+      this.cache.set(llave, p);
+    }
+    return p;
+  }
+
+  /** Limpia la memoria de catálogos (p.ej. después de aplicar una versión o cambiar de empresa). */
+  invalidarCache(): void {
+    this.cache.clear();
+  }
+
+  // ── Lectura ──────────────────────────────────────────────────────────────────────
+
+  paises(): Promise<PaisGeo[]> {
+    return this.enCache('paises', () => this.rpc<PaisGeo[]>('fn_paises', {}));
+  }
+
+  estados(paisId: number): Promise<OpcionGeo[]> {
+    return this.enCache(`estados:${paisId}`, () => this.rpc<OpcionGeo[]>('fn_estados', { p_pais_id: paisId }));
+  }
+
+  /** Todos los municipios de UN estado (≤ 600; México tiene 2 478 en total). */
+  municipios(estadoId: number): Promise<OpcionGeo[]> {
+    return this.enCache(`municipios:${estadoId}`, () =>
+      this.rpc<OpcionGeo[]>('fn_municipios', { p_estado_id: estadoId, p_texto: null, p_limite: 600 }),
+    );
+  }
+
+  /** Consulta exacta de un código postal: todas sus combinaciones válidas (oficiales y complementarias). */
+  consultarCp(paisId: number, codigo: string, signal?: AbortSignal): Promise<ConsultaCp> {
+    return this.rpc<ConsultaCp>('fn_cp_consultar', { p_pais_id: paisId, p_codigo: codigo }, signal);
+  }
+
+  /** Autocompletado acotado: asentamientos de un municipio (mín. 3 caracteres, máx. 20). */
+  buscarAsentamientos(municipioId: number, texto: string, signal?: AbortSignal): Promise<AsentamientoSugerido[]> {
+    return this.rpc<AsentamientoSugerido[]>('fn_asentamientos_buscar', { p_municipio_id: municipioId, p_texto: texto, p_limite: 20 }, signal);
+  }
+
+  /** Localidades INEGI de un municipio (mín. 3 caracteres, máx. 20). */
+  buscarLocalidades(municipioId: number, texto: string, signal?: AbortSignal): Promise<LocalidadSugerida[]> {
+    return this.rpc<LocalidadSugerida[]>('fn_localidades_buscar', { p_municipio_id: municipioId, p_texto: texto, p_limite: 20 }, signal);
+  }
+
+  /** Ciudades (postales o complementarias) de un estado: lista corta. */
+  ciudades(estadoId: number): Promise<OpcionGeo[]> {
+    return this.enCache(`ciudades:${estadoId}`, () => this.rpc<OpcionGeo[]>('fn_ciudades', { p_estado_id: estadoId }));
+  }
+
+  tiposVialidad(): Promise<TipoGeo[]> {
+    return this.enCache('vialidad', () => this.rpc<TipoGeo[]>('fn_tipos', { p_catalogo: 'vialidad' }));
+  }
+
+  tiposAsentamiento(): Promise<TipoGeo[]> {
+    return this.enCache('asentamiento', () => this.rpc<TipoGeo[]>('fn_tipos', { p_catalogo: 'asentamiento' }));
+  }
+
+  // ── Solicitudes de alta (D-54) ────────────────────────────────────────────────────
+
+  crearSolicitud(datos: SolicitudAltaCaptura): Promise<ResultadoSolicitud> {
+    return this.rpc<ResultadoSolicitud>('fn_solicitud_crear', { p_datos: datos });
+  }
+
+  resolverSolicitud(id: number, accion: AccionSolicitud, datos: Record<string, unknown>, version: string | null): Promise<ResultadoSolicitud & { version?: string }> {
+    return this.rpc('fn_solicitud_resolver', { p_id: id, p_accion: accion, p_datos: datos, p_version: version });
+  }
+
+  // ── Administración (solo administradores de Saurix) ──────────────────────────────
+
+  adminBuscar(
+    catalogo: CatalogoGeo,
+    filtros: FiltrosAdminGeo,
+    orden: 'nombre' | 'clave' | 'fecha' | 'situacion',
+    desc: boolean,
+    desde: number,
+    cantidad: number,
+    signal?: AbortSignal,
+  ): Promise<PaginaAdminGeo> {
+    const f = Object.fromEntries(Object.entries(filtros).filter(([, v]) => v !== null && v !== undefined && v !== ''));
+    return this.rpc<PaginaAdminGeo>(
+      'fn_admin_buscar',
+      { p_catalogo: catalogo, p_filtros: f, p_orden: orden, p_desc: desc, p_desde: desde, p_cantidad: Math.min(200, Math.max(1, cantidad)) },
+      signal,
+    );
+  }
+
+  adminGuardar(catalogo: CatalogoGeo, id: number | null, datos: Record<string, unknown>, version: string | null): Promise<{ ok: boolean; id?: number; motivo?: string }> {
+    return this.rpc('fn_admin_guardar', { p_catalogo: catalogo, p_id: id, p_datos: datos, p_version: version });
+  }
+
+  cargaIniciar(meta: MetaCarga): Promise<ResultadoCargaIniciar> {
+    return this.rpc('fn_carga_iniciar', { p_meta: meta });
+  }
+
+  cargaLote(versionId: number, desde: number, filas: Record<string, string>[]): Promise<{ ok: boolean; registros_cargados: number }> {
+    return this.rpc('fn_carga_lote', { p_version_id: versionId, p_desde: desde, p_filas: filas });
+  }
+
+  cargaValidar(versionId: number): Promise<{ ok: boolean; id: number; resumen: ResumenValidacion }> {
+    return this.rpc('fn_carga_validar', { p_version_id: versionId });
+  }
+
+  cargaAplicar(versionId: number, estado: string | null): Promise<ResultadoAplicar> {
+    return this.rpc('fn_carga_aplicar', { p_version_id: versionId, p_estado: estado });
+  }
+
+  cargaCancelar(versionId: number): Promise<{ ok: boolean }> {
+    return this.rpc('fn_carga_cancelar', { p_version_id: versionId });
+  }
+}

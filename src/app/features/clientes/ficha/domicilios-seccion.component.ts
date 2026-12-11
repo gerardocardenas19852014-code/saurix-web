@@ -1,5 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, untracked, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
+import { DomicilioCapturaComponent } from '../../../shared/geografia/domicilio-captura/domicilio-captura.component';
+import { ContextoDomicilio, DomicilioGeo } from '../../../shared/geografia/geografia.models';
+import { abrirEnPestana, coordenadasValidas, copiarTexto, direccionEnTexto, textoCoordenadas, urlBusquedaDireccion, urlComoLlegar, urlComoLlegarDireccion, urlUbicacion } from '../../../shared/geografia/mapas.util';
 import { ToastService } from '../../../shared/services/toast.service';
 import { ClientesApiService } from '../servicios/clientes-api.service';
 import { codigoError, mensajeErrorClientes } from '../servicios/clientes-errores';
@@ -23,6 +27,17 @@ const VACIO: DomicilioCaptura = {
   latitud: null,
   longitud: null,
   es_principal: false,
+  pais_id: null,
+  estado_id: null,
+  municipio_id: null,
+  ciudad: null,
+  ciudad_id: null,
+  localidad_id: null,
+  asentamiento_id: null,
+  solicitud_alta_id: null,
+  tipo_vialidad_id: null,
+  precision_metros: null,
+  origen_ubicacion: null,
 };
 
 /**
@@ -34,11 +49,14 @@ const VACIO: DomicilioCaptura = {
  *   principal único por finalidad, catálogo activo, cliente activo).
  * D-40: el tipo con finalidad «fiscal» no se ofrece; el domicilio fiscal
  * vive en Datos fiscales. Sin borrado físico (inactivar).
+ * Mandato 91.4.2: la captura usa el componente UNIVERSAL de domicilios
+ * (catálogo geográfico, solicitudes de alta, domicilio provisional y
+ * geolocalización opcional); las tarjetas ofrecen Google Maps bajo demanda.
  */
 @Component({
   selector: 'app-domicilios-seccion',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, DomicilioCapturaComponent],
   templateUrl: './domicilios-seccion.component.html',
   styleUrl: '../clientes-comun.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -129,7 +147,8 @@ export class DomiciliosSeccionComponent {
     void finalidad;
     void tipo_domicilio;
     void activo;
-    this.enEdicion.set({ indice, datos: { ...VACIO, ...this.limpiar(datos) } });
+    if (f.id) this.soloLecturaGeo.set(f.id, { solicitud_situacion: f.solicitud_situacion ?? null, fecha_geolocalizacion: f.fecha_geolocalizacion ?? null });
+    this.enEdicion.set({ indice, datos: { ...VACIO, ...this.limpiar(datos), solicitud_situacion: f.solicitud_situacion ?? null } });
   }
 
   private limpiar(d: DomicilioCaptura & Partial<Domicilio>): DomicilioCaptura {
@@ -150,7 +169,37 @@ export class DomiciliosSeccionComponent {
       latitud: d.latitud ?? null,
       longitud: d.longitud ?? null,
       es_principal: !!d.es_principal,
+      pais_id: d.pais_id ?? null,
+      estado_id: d.estado_id ?? null,
+      municipio_id: d.municipio_id ?? null,
+      ciudad: d.ciudad ?? null,
+      ciudad_id: d.ciudad_id ?? null,
+      localidad_id: d.localidad_id ?? null,
+      asentamiento_id: d.asentamiento_id ?? null,
+      solicitud_alta_id: d.solicitud_alta_id ?? null,
+      tipo_vialidad_id: d.tipo_vialidad_id ?? null,
+      precision_metros: d.precision_metros ?? null,
+      origen_ubicacion: d.origen_ubicacion ?? null,
     };
+  }
+
+  /** Datos de solo lectura que muestra el componente universal (no viajan al servidor). */
+  private soloLecturaGeo = new Map<number, Pick<DomicilioGeo, 'solicitud_situacion' | 'fecha_geolocalizacion'>>();
+
+  protected valorGeo(d: DomicilioCaptura): DomicilioGeo {
+    const extra = d.id ? this.soloLecturaGeo.get(d.id) : undefined;
+    return { ...(d as unknown as DomicilioGeo), ...extra, solicitud_situacion: d.solicitud_situacion ?? extra?.solicitud_situacion ?? null };
+  }
+
+  /** El componente universal emite el domicilio completo; aquí solo se guardan las llaves del contrato. */
+  protected cambiarGeo(v: DomicilioGeo): void {
+    const e = this.enEdicion();
+    if (!e) return;
+    const { solicitud_situacion, fecha_geolocalizacion, asentamiento_provisional, tipo_vialidad, ...resto } = v;
+    void fecha_geolocalizacion;
+    void asentamiento_provisional;
+    void tipo_vialidad;
+    this.enEdicion.set({ ...e, datos: { ...e.datos, ...this.limpiar({ ...e.datos, ...resto } as DomicilioCaptura), solicitud_situacion } });
   }
 
   protected cambiar<K extends keyof DomicilioCaptura>(campo: K, valor: DomicilioCaptura[K]): void {
@@ -166,6 +215,12 @@ export class DomiciliosSeccionComponent {
     return lat >= -90 && lat <= 90 && lng! >= -180 && lng! <= 180;
   }
 
+  /** Contexto del componente universal según la finalidad del tipo de domicilio. */
+  protected contextoDe(tipoId: number): ContextoDomicilio {
+    const f = this.tipos().find((t) => t.id === tipoId)?.finalidad;
+    return (f && f !== 'fiscal' ? f : 'otro') as ContextoDomicilio;
+  }
+
   protected numeroONulo(v: string): number | null {
     if (v === '' || v === null) return null;
     const n = Number(v);
@@ -178,6 +233,14 @@ export class DomiciliosSeccionComponent {
     const d = Object.fromEntries(
       Object.entries(e.datos).map(([k, v]) => [k, typeof v === 'string' ? v.trim() || null : v]),
     ) as unknown as DomicilioCaptura;
+    const situacion = d.solicitud_situacion;
+    delete d.solicitud_situacion; // solo lectura
+    if (!FUNCIONES_SERVIDOR.catalogoGeografico) {
+      // Servidor sin el script 91: solo las llaves del contrato anterior.
+      for (const k of ['pais_id', 'estado_id', 'municipio_id', 'ciudad', 'ciudad_id', 'localidad_id', 'asentamiento_id', 'solicitud_alta_id', 'tipo_vialidad_id', 'precision_metros', 'origen_ubicacion'] as const) {
+        delete d[k];
+      }
+    }
     if (!this.coordenadasValidas(d)) {
       this.toast.advertencia('Las coordenadas son opcionales, pero deben capturarse juntas: latitud −90 a 90 y longitud −180 a 180.');
       return;
@@ -191,8 +254,9 @@ export class DomiciliosSeccionComponent {
           if (i !== e.indice && this.tipos().find((t) => t.id === x.tipo_domicilio_id)?.finalidad === fin) x.es_principal = false;
         });
       }
-      if (e.indice === null) lista.push(d);
-      else lista[e.indice] = d;
+      const conVista = { ...d, solicitud_situacion: situacion };
+      if (e.indice === null) lista.push(conVista);
+      else lista[e.indice] = conVista;
       this.borradorCambio.emit(lista.map((x) => ({ ...x })));
       this.enEdicion.set(null);
       return;
@@ -227,20 +291,51 @@ export class DomiciliosSeccionComponent {
     }
   }
 
-  protected resumen(f: Fila): string {
-    const partes = [
-      [f.calle, f.numero_exterior, f.numero_interior ? `int. ${f.numero_interior}` : null].filter(Boolean).join(' '),
-      f.colonia,
-      f.codigo_postal ? `C.P. ${f.codigo_postal}` : null,
-      f.localidad,
-      f.municipio,
-      f.estado,
-      f.pais,
-    ].filter(Boolean);
-    return partes.join(', ') || 'Sin dirección capturada';
+  protected resumen(f: Fila | DomicilioFiscal): string {
+    return direccionEnTexto(f as Partial<DomicilioGeo>) || 'Sin dirección capturada';
+  }
+
+  // ── Google Maps bajo demanda (D-61/D-63): nada se carga hasta que el usuario lo pide ──
+
+  protected tieneUbicacion(f: Fila): boolean {
+    return coordenadasValidas(f.latitud, f.longitud);
+  }
+
+  protected abrirMapa(f: Fila): void {
+    const url = this.tieneUbicacion(f) ? urlUbicacion(f.latitud!, f.longitud!) : urlBusquedaDireccion(f as Partial<DomicilioGeo>);
+    if (url) abrirEnPestana(url);
+  }
+
+  protected comoLlegar(f: Fila): void {
+    const url = this.tieneUbicacion(f) ? urlComoLlegar(f.latitud!, f.longitud!) : urlComoLlegarDireccion(f as Partial<DomicilioGeo>);
+    if (url) abrirEnPestana(url);
+  }
+
+  protected async copiar(f: Fila, que: 'direccion' | 'ubicacion'): Promise<void> {
+    const texto = que === 'ubicacion' && this.tieneUbicacion(f)
+      ? `${textoCoordenadas(f.latitud!, f.longitud!)}\n${urlUbicacion(f.latitud!, f.longitud!)}`
+      : this.resumen(f);
+    if (await copiarTexto(texto)) this.toast.exito(que === 'ubicacion' ? 'Ubicación copiada.' : 'Dirección copiada.');
+    else this.toast.advertencia('No se pudo copiar al portapapeles.');
+  }
+
+  /** «Establecer principal» directo desde la tarjeta (respeta concurrencia optimista). */
+  protected async hacerPrincipal(f: Fila): Promise<void> {
+    if (!f.id || f.es_principal || this.guardando()) return;
+    this.guardando.set(true);
+    try {
+      await this.api.guardarDomicilio(this.clienteId()!, { id: f.id, tipo_domicilio_id: f.tipo_domicilio_id, es_principal: true } as DomicilioCaptura, this.versionDe(f.id));
+      this.toast.exito('Domicilio principal actualizado.');
+      await this.recargar();
+    } catch (err) {
+      this.toast.error(mensajeErrorClientes(err));
+      if (codigoError(err) === 'CONFLICTO_CONCURRENCIA') await this.recargar();
+    } finally {
+      this.guardando.set(false);
+    }
   }
 
   protected resumenFiscal(d: DomicilioFiscal): string {
-    return this.resumen({ ...VACIO, ...d } as Fila);
+    return this.resumen(d);
   }
 }

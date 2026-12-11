@@ -158,18 +158,15 @@
                 <input type="email" maxlength="254" [ngModel]="x.correo_facturacion" (ngModelChange)="cambiar('correo_facturacion', $event)" />
               </label>
               <h4 class="full-span cf-subtitulo">Domicilio fiscal</h4>
-              <label class="full-span-2">Calle<input type="text" maxlength="200" [ngModel]="x.calle" (ngModelChange)="cambiar('calle', $event)" /></label>
-              <label>Número exterior<input type="text" maxlength="30" [ngModel]="x.numero_exterior" (ngModelChange)="cambiar('numero_exterior', $event)" /></label>
-              <label>Número interior<input type="text" maxlength="30" [ngModel]="x.numero_interior" (ngModelChange)="cambiar('numero_interior', $event)" /></label>
-              <label>Colonia<input type="text" maxlength="120" [ngModel]="x.colonia" (ngModelChange)="cambiar('colonia', $event)" /></label>
-              <label>
-                Código postal{{ requerido('codigo_postal') ? ' *' : '' }}
-                <input type="text" maxlength="10" [ngModel]="x.codigo_postal" (ngModelChange)="cambiar('codigo_postal', $event)" />
-              </label>
-              <label>Localidad<input type="text" maxlength="120" [ngModel]="x.localidad" (ngModelChange)="cambiar('localidad', $event)" /></label>
-              <label>Municipio<input type="text" maxlength="120" [ngModel]="x.municipio" (ngModelChange)="cambiar('municipio', $event)" /></label>
-              <label>Estado<input type="text" maxlength="120" [ngModel]="x.estado" (ngModelChange)="cambiar('estado', $event)" /></label>
-              <label>País<input type="text" maxlength="80" [ngModel]="x.pais" (ngModelChange)="cambiar('pais', $event)" /></label>
+              <div class="full-span">
+                <app-domicilio-captura
+                  contexto="fiscal"
+                  [conReferencias]="false"
+                  [valor]="valorFiscal()"
+                  [requeridos]="requeridosFiscal()"
+                  (valorCambio)="cambiarFiscal($event)"
+                />
+              </div>
               <p class="hint full-span" style="margin:0;">
                 Los datos fiscales son opcionales para un cliente básico; cuando se capturan, el servidor valida RFC, tipo de persona, uso de
                 CFDI y código postal. El domicilio fiscal solo se captura aquí (D-40).

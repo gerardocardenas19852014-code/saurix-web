@@ -21,6 +21,11 @@ import { environment } from '../../../environments/environment';
  *  publicación, DESPUÉS de exponer el esquema `clientes` (Fase 2, D-26/D-45). */
 const MODULO_CLIENTES = (environment as { moduloClientes?: boolean }).moduloClientes === true;
 
+/** Mandato 91.4.2 — catálogo geográfico central (scripts 90/91/92 + esquema `geografia` expuesto).
+ *  Solo la configuración LOCAL lo declara; en PRODUCCIÓN se agrega al environment después de aplicar
+ *  los scripts y exponer el esquema (plan de publicación 91.4.2). */
+const CATALOGO_GEOGRAFICO = (environment as { catalogoGeografico?: boolean }).catalogoGeografico === true;
+
 export const FUNCIONES_SERVIDOR = {
   /** B1 · ventas.fn_clientes_buscar — Clientes: búsqueda en 4 campos con
    *  índices bajo RLS, página, orden y conteo en una llamada. */
@@ -77,4 +82,8 @@ export const FUNCIONES_SERVIDOR = {
    *  leyendo por sus rutas compatibles (`ventas.cliente`, `ventas.fn_clientes_buscar`) y, desde el
    *  Mandato 91.4.1 (R-1), guarda SOLO por `ventas.fn_cliente_guardar` (nunca escritura directa). */
   moduloClientes: MODULO_CLIENTES,
+  /** Mandato 91.4.2 · esquema `geografia` (scripts 90/91/92) — componente universal de domicilios con
+   *  catálogo postal, solicitudes de alta, geolocalización y la sección Seguridad › Catálogos generales.
+   *  Con false los domicilios se capturan en texto libre (como antes) y no se envían las llaves nuevas. */
+  catalogoGeografico: CATALOGO_GEOGRAFICO,
 } as const;

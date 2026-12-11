@@ -41,3 +41,11 @@
   font-family: 'Montserrat', sans-serif; font-size: 15px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px;
   background: var(--paper-raised); color: var(--text-strong); width: 100%; box-sizing: border-box;
 }
+
+// Mandato 91.4.2 — tarjetas de domicilio: estado del asentamiento, ubicación y accesos a Google Maps.
+.sec-etiquetas { display: flex; flex-wrap: wrap; gap: 4px; }
+.sec-etiquetas:empty { display: none; }
+.sec-mapas { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 2px; }
+.btn-link-mini { background: none; border: none; padding: 4px 0; min-height: 30px; cursor: pointer; font: inherit; font-size: 12.5px; color: var(--technical, #1f4e79); }
+.btn-link-mini:hover { text-decoration: underline; }
+.dc-principal { flex-direction: row !important; align-items: center; gap: 6px !important; align-self: end; min-height: 38px; }
