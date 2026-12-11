@@ -24,8 +24,10 @@
       @for (e of estados(); track e.id) {<option [ngValue]="e.id">{{ e.nombre }}</option>}
     </select>
     <input type="text" inputmode="numeric" maxlength="5" placeholder="C.P." aria-label="Código postal" style="max-width:100px;" [value]="f.codigo_postal" (input)="editarFiltro('codigo_postal', $any($event.target).value)" (keyup.enter)="buscar()" />
-    <label class="board-filter-field" style="margin:0;">Desde <input type="date" [value]="f.fecha_desde" (input)="editarFiltro('fecha_desde', $any($event.target).value)" /></label>
-    <label class="board-filter-field" style="margin:0;">Hasta <input type="date" [value]="f.fecha_hasta" (input)="editarFiltro('fecha_hasta', $any($event.target).value)" /></label>
+    <span class="board-filter-daterange">
+      <span>Desde</span><input type="date" aria-label="Desde" [value]="f.fecha_desde" (input)="editarFiltro('fecha_desde', $any($event.target).value)" />
+      <span>Hasta</span><input type="date" aria-label="Hasta" [value]="f.fecha_hasta" (input)="editarFiltro('fecha_hasta', $any($event.target).value)" />
+    </span>
   </div>
 </div>
 
