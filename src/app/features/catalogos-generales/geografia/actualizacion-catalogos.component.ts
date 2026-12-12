@@ -7,7 +7,7 @@ import { AuthService } from '../../../core/services/auth.service';
 import { GeografiaApiService } from '../../../shared/geografia/geografia-api.service';
 import { mensajeErrorGeo } from '../../../shared/geografia/geografia-errores';
 import { FilaAdminGeo, ResultadoCargaIniciar, ResumenValidacion } from '../../../shared/geografia/geografia.models';
-import { AnalisisArchivo, DefinicionFuente, FUENTES, analizarArchivo, enviarPorLotes } from './lector-catalogo';
+import { AnalisisArchivo, DefinicionFuente, FUENTES, analizarArchivo, descargarAsentamientosInegi, enviarPorLotes } from './lector-catalogo';
 
 type Paso = 'archivo' | 'analizado' | 'cargando' | 'validada' | 'aplicando' | 'terminado';
 const TAMANO_LOTE = 2000;
@@ -121,6 +121,43 @@ export class ActualizacionCatalogosComponent implements OnInit, OnDestroy {
     this.reiniciar();
     this.archivo.set(f);
     // No se importa nada al seleccionar: solo se analiza localmente cuando el usuario lo pide.
+  }
+
+  /** 91.4.3.2 (D-83): arma el archivo de asentamientos desde el servicio oficial del INEGI (claves de municipio del
+   *  propio catálogo; 32 consultas acotadas) y lo entrega al mismo flujo de análisis → carga → comparación → aplicación. */
+  protected async descargarInegiAsen(): Promise<void> {
+    if (this.ocupado()) return;
+    this.reiniciar();
+    this.cancelado = false;
+    this.ocupado.set(true);
+    try {
+      const mx = (await this.api.paises()).find((p) => p.iso2 === 'MX');
+      if (!mx) throw new Error('Falta el país México en el catálogo.');
+      const municipios: { ent: string; mun: string }[] = [];
+      for (const e of await this.api.estados(mx.id)) {
+        for (const m of await this.api.municipios(e.id)) if (e.clave && m.clave) municipios.push({ ent: e.clave, mun: m.clave });
+      }
+      const r = await descargarAsentamientosInegi(
+        municipios,
+        (h, t) => {
+          this.progreso.set(Math.round((h / t) * 100));
+          this.progresoTexto.set(`Municipios consultados en INEGI: ${h} de ${t}`);
+        },
+        () => this.cancelado,
+      );
+      if (r.fallidos.length) {
+        this.toast.error(`No se pudieron consultar ${r.fallidos.length} municipios (p. ej. ${r.fallidos.slice(0, 3).join(', ')}). Reintenta: no se generó el archivo.`);
+        return;
+      }
+      this.archivo.set(r.archivo);
+      this.toast.exito(`Archivo generado: ${r.filas.toLocaleString('es-MX')} asentamientos de ${r.municipiosConDatos} municipios. Pulsa «Analizar archivo».`);
+    } catch (e) {
+      if ((e as Error).message === 'CANCELADO') this.toast.advertencia('Descarga cancelada.');
+      else this.toast.error(mensajeErrorGeo(e));
+    } finally {
+      this.ocupado.set(false);
+      this.progresoTexto.set('');
+    }
   }
 
   protected cancelarProceso(): void {

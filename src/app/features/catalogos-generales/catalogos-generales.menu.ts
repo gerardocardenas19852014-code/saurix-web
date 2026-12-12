@@ -32,7 +32,7 @@ export const GRUPOS_CATALOGOS_GENERALES: GrupoCatalogos[] = [
       { ruta: 'paises', icono: '🌎', color: 'teal', titulo: 'Países', descripcion: 'ISO 3166-1 y formato de código postal.' },
       { ruta: 'estados', icono: '🗺️', color: 'teal', titulo: 'Estados', descripcion: 'Entidades federativas (INEGI).' },
       { ruta: 'municipios', icono: '🏛️', color: 'teal', titulo: 'Municipios', descripcion: 'Municipios y alcaldías (INEGI).' },
-      { ruta: 'ciudades', icono: '🏙️', color: 'teal', titulo: 'Ciudades', descripcion: 'Ciudades (catálogo complementario).' },
+      // 91.4.3.2 (puntos 91-92): Ciudades se oculta del Inicio y del menú; su ruta protegida, tablas y relaciones se conservan.
       { ruta: 'localidades', icono: '📍', color: 'teal', titulo: 'Localidades', descripcion: 'Localidades geográficas (INEGI).' },
       { ruta: 'codigos-postales', icono: '📮', color: 'teal', titulo: 'Códigos postales', descripcion: 'Códigos postales y sus asentamientos.' },
       { ruta: 'asentamientos', icono: '🏘️', color: 'teal', titulo: 'Asentamientos', descripcion: 'Colonias, fraccionamientos, ejidos…' },

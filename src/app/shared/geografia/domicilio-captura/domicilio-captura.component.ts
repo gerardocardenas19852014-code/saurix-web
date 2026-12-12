@@ -132,6 +132,8 @@ export class DomicilioCapturaComponent implements OnDestroy {
   /** Texto buscado sin resultados (para el aviso); null si no aplica. */
   protected readonly sinResultadosColonia = signal<string | null>(null);
   protected readonly textoColonia = signal('');
+  /** 91.4.3.2: el asentamiento elegido no tiene CP en el catálogo; el usuario puede capturar uno (dato del domicilio, no relación oficial). */
+  protected readonly cpSinAsociar = signal(false);
   protected readonly sugerencias = signal<AsentamientoSugerido[]>([]);
   protected readonly localidadesSug = signal<LocalidadSugerida[]>([]);
   private abortLocalidad: AbortController | null = null;
@@ -362,7 +364,15 @@ export class DomicilioCapturaComponent implements OnDestroy {
     }
   }
 
+  /** CP capturado por el usuario para un asentamiento sin CP en el catálogo (dato provisional del domicilio). */
+  protected capturarCpSinAsociar(texto: string): void {
+    const cp = texto.replace(/\D/g, '').slice(0, 5);
+    this.cpEnEdicion.set(cp);
+    this.emitir({ codigo_postal: cp || null });
+  }
+
   protected elegirCombinacion(c: CombinacionCp): void {
+    this.cpSinAsociar.set(false);
     const cp = this.consultaCp()?.codigo ?? this.cpEnEdicion();
     this.cpEnEdicion.set(cp);
     this.emitir({
@@ -483,6 +493,23 @@ export class DomicilioCapturaComponent implements OnDestroy {
   protected async elegirSugerencia(s: AsentamientoSugerido): Promise<void> {
     const p = this.pais();
     if (!p) return;
+    if (!s.codigo_postal || (s.codigos_postales ?? 1) > 1) {
+      // Sin CP (o con varios): se vincula el asentamiento; el servidor completa municipio/estado/localidad y valida el CP
+      // que el usuario capture (si el asentamiento tiene CP relacionados, debe ser uno de ellos). No se inventa el CP.
+      const v = this.valor();
+      this.emitir({
+        asentamiento_id: s.asentamiento_id, colonia: s.nombre, solicitud_alta_id: null,
+        codigo_postal: s.codigo_postal && (s.codigos_postales ?? 1) === 1 ? s.codigo_postal : (v.asentamiento_id === s.asentamiento_id ? v.codigo_postal : null),
+        ciudad: s.ciudad ?? v.ciudad, localidad: s.localidad ?? v.localidad,
+      });
+      this.cpEnEdicion.set(this.valor().codigo_postal ?? '');
+      this.cpSinAsociar.set(!s.codigo_postal);
+      this.textoColonia.set('');
+      this.sugerencias.set([]);
+      this.sinResultadosColonia.set(null);
+      return;
+    }
+    this.cpSinAsociar.set(false);
     try {
       const r = await this.api.consultarCp(p.id, s.codigo_postal);
       const c = r.combinaciones.find((x) => x.asentamiento_id === s.asentamiento_id);

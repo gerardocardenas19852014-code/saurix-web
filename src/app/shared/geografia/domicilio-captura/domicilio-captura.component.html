@@ -102,7 +102,15 @@
         </div>
         @if (vinculado() || provisional()) {
           <div class="dc-grid dc-fila">
-            <label>Código postal<input type="text" readonly [attr.name]="id + '-cp-m'" autocomplete="off" [value]="v.codigo_postal ?? ''" /></label>
+            @if (cpSinAsociar()) {
+              <label>
+                Código postal (opcional)
+                <input type="text" inputmode="numeric" maxlength="5" placeholder="5 dígitos" [attr.name]="id + '-cp-libre'" autocomplete="off" [value]="cpEnEdicion()" (input)="capturarCpSinAsociar($any($event.target).value)" />
+                <small class="hint">Esta colonia no tiene código postal en Saurix: el que captures queda solo en este domicilio.</small>
+              </label>
+            } @else {
+              <label>Código postal<input type="text" readonly [attr.name]="id + '-cp-m'" autocomplete="off" [value]="v.codigo_postal ?? ''" /></label>
+            }
             <ng-container *ngTemplateOutlet="coloniaElegida" />
           </div>
         }
@@ -115,7 +123,8 @@
                   <li>
                     <button type="button" (click)="elegirSugerencia(s)">
                       <span class="dc-comb-nombre">{{ s.nombre }}</span>
-                      <small>{{ s.tipo_asentamiento ?? '' }} · C.P. {{ s.codigo_postal }}{{ s.ciudad ? ' · ' + s.ciudad : '' }}</small>
+                      <small>{{ s.tipo_asentamiento ?? 'Sin tipo' }} · {{ s.codigo_postal ? 'C.P. ' + s.codigo_postal + ((s.codigos_postales ?? 1) > 1 ? ' y otros' : '') : 'Sin C.P. asignado' }}{{ s.localidad ? ' · ' + s.localidad : '' }}{{ s.ciudad ? ' · ' + s.ciudad : '' }}</small>
+                      @if (s.clave) {<small class="dc-clave">Clave {{ s.clave }}</small>}
                     </button>
                   </li>
                 }
@@ -146,7 +155,8 @@
                 <li>
                   <button type="button" (click)="elegirCombinacion(c)">
                     <span class="dc-comb-nombre">{{ c.nombre }}</span>
-                    <small>{{ c.tipo_asentamiento ?? '' }}{{ c.ciudad ? ' · ' + c.ciudad : '' }} · {{ c.municipio }}, {{ c.estado }}</small>
+                    <small>{{ c.tipo_asentamiento ?? '' }}{{ c.localidad ? ' · ' + c.localidad : '' }}{{ c.ciudad ? ' · ' + c.ciudad : '' }} · {{ c.municipio }}, {{ c.estado }}</small>
+                    @if (c.clave) {<small class="dc-clave">Clave {{ c.clave }}</small>}
                     @if (c.origen === 'complementario') {<small class="dc-badge">Complementario</small>}
                   </button>
                 </li>
@@ -369,7 +379,7 @@
       @if (vinculado() && modo() === 'cp') {<button type="button" class="btn-secondary small" title="Elegir otra colonia del mismo código postal" (click)="cambiarSeleccion()">Cambiar</button>}
     </span>
     @if (vinculado()) {
-      <small class="hint">Del catálogo geográfico{{ v.ciudad ? ' · ' + v.ciudad : '' }}</small>
+      <small class="hint">Del catálogo geográfico{{ v.ciudad ? ' · ' + v.ciudad : '' }}{{ cpSinAsociar() ? ' · sin código postal asociado en el catálogo' : '' }}</small>
     } @else if (provisional()) {
       <small class="dc-badge dc-badge-pendiente">Asentamiento pendiente de validación{{ v.solicitud_situacion && v.solicitud_situacion !== 'pendiente' ? ' · ' + v.solicitud_situacion.replace('_', ' ') : '' }}</small>
       @if (v.solicitud_situacion === 'aprobada') {

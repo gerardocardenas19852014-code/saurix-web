@@ -9,42 +9,73 @@
   }
 </p>
 
-<div class="grid-toolbar">
-  @if (ruta.permiteAlta) {
-    <button type="button" class="toolbar-btn" title="Nuevo registro complementario (Alt+N)" (click)="nuevo()">+ Nuevo complementario</button>
-  }
-  @if (ruta.catalogo === 'tipo_asentamiento') {
-    <button type="button" class="btn-secondary small" title="Cargar los tipos de asentamiento predeterminados de Saurix (no sobrescribe ni reactiva)" [disabled]="cargandoPredeterminados()" (click)="confirmarPredeterminados.set(true)">
-      {{ cargandoPredeterminados() ? 'Cargando…' : '⭳ Cargar valores predeterminados' }}
-    </button>
-  }
-  <button type="button" class="btn-primary small" title="Buscar (Alt+B)" (click)="buscar()">🔍 Buscar</button>
-  <button type="button" class="btn-secondary small" title="Limpiar filtros (Alt+L)" (click)="limpiar()">Limpiar filtros</button>
-  <div class="toolbar-group">
+<!-- 91.4.3.2 (puntos 87-90): barra homologada — acciones y filtros en un solo flujo que aprovecha el ancho;
+     al no caber, los filtros bajan juntos (sin selectores aislados) y en móvil se apilan sin desplazamiento horizontal. -->
+<div class="grid-toolbar geo-toolbar" [class.geo-muchos]="!!ruta.filtroMunicipio">
+  <div class="geo-acciones">
+    @if (ruta.permiteAlta) {
+      <button type="button" class="toolbar-btn" title="Nuevo registro complementario (Alt+N)" (click)="nuevo()">+ Nuevo complementario</button>
+    }
+    @if (ruta.catalogo === 'tipo_asentamiento') {
+      <button type="button" class="btn-secondary small" title="Cargar los tipos de asentamiento predeterminados de Saurix (no sobrescribe ni reactiva)" [disabled]="cargandoPredeterminados()" (click)="confirmarPredeterminados.set(true)">
+        {{ cargandoPredeterminados() ? 'Cargando…' : '⭳ Cargar valores predeterminados' }}
+      </button>
+    }
+    <button type="button" class="btn-primary small" title="Buscar (Alt+B)" (click)="buscar()">🔍 Buscar</button>
+    <button type="button" class="btn-secondary small" title="Limpiar filtros (Alt+L)" (click)="limpiar()">Limpiar filtros</button>
     <button type="button" class="btn-secondary small toolbar-icon-button" title="Exportar CSV (filtros aplicados)" aria-label="Exportar a CSV" [disabled]="!haBuscado() || exportacion.activa()" (click)="exportar()">⇩</button>
     <app-preferencias-columnas [columnas]="columnasElegibles" [visibles]="visibles()" (cambio)="cambiarColumnas($event)" (restablecer)="restablecerColumnas()" />
   </div>
-  <div class="grid-filter" style="flex-wrap:wrap;gap:8px;">
-    <input type="search" [placeholder]="'Buscar ' + ruta.singular + '…'" aria-label="Texto a buscar" [value]="f.texto" (input)="editarFiltro('texto', $any($event.target).value)" (keyup.enter)="buscar()" />
+  <div class="geo-filtros">
+    <label class="geo-filtro geo-filtro-texto">
+      <span>Buscar</span>
+      <input type="search" [placeholder]="'Buscar ' + ruta.singular + '…'" aria-label="Texto a buscar" [value]="f.texto" (input)="editarFiltro('texto', $any($event.target).value)" (keyup.enter)="buscar()" />
+    </label>
     @if (ruta.filtroEstado) {
-      <select aria-label="Estado" [ngModel]="f.estado_id" (ngModelChange)="editarFiltro('estado_id', $event)" (keyup.enter)="buscar()">
-        <option [ngValue]="null">Todos los estados</option>
-        @for (e of estados(); track e.id) {<option [ngValue]="e.id">{{ e.nombre }}</option>}
-      </select>
+      <label class="geo-filtro">
+        <span>Estado</span>
+        <select aria-label="Estado" [ngModel]="f.estado_id" (ngModelChange)="editarFiltro('estado_id', $event)" (keyup.enter)="buscar()">
+          <option [ngValue]="null">Todos</option>
+          @for (e of estados(); track e.id) {<option [ngValue]="e.id">{{ e.nombre }}</option>}
+        </select>
+      </label>
+    }
+    @if (ruta.filtroMunicipio) {
+      <label class="geo-filtro">
+        <span>Municipio</span>
+        <select aria-label="Municipio" [ngModel]="f.municipio_id" (ngModelChange)="editarFiltro('municipio_id', $event)" (keyup.enter)="buscar()" [disabled]="!f.estado_id">
+          <option [ngValue]="null">{{ f.estado_id ? 'Todos' : 'Elige estado' }}</option>
+          @for (m of municipiosFiltro(); track m.id) {<option [ngValue]="m.id">{{ m.nombre }}</option>}
+        </select>
+      </label>
     }
     @if (ruta.filtroCp) {
-      <input type="text" inputmode="numeric" maxlength="5" placeholder="C.P." aria-label="Código postal" style="max-width:110px;" [value]="f.codigo_postal" (input)="editarFiltro('codigo_postal', $any($event.target).value)" (keyup.enter)="buscar()" />
+      <label class="geo-filtro geo-filtro-cp">
+        <span>C.P.</span>
+        <input type="text" inputmode="numeric" maxlength="5" placeholder="5 dígitos" aria-label="Código postal" [value]="f.codigo_postal" (input)="editarFiltro('codigo_postal', $any($event.target).value)" (keyup.enter)="buscar()" />
+      </label>
     }
-    <select aria-label="Situación" [ngModel]="f.situacion" (ngModelChange)="editarFiltro('situacion', $event)">
-      <option value="">Todas las situaciones</option>
-      <option value="vigente">Vigentes</option>
-      <option value="retirado">Inactivos / retirados</option>
-    </select>
-    <select aria-label="Origen" [ngModel]="f.origen" (ngModelChange)="editarFiltro('origen', $event)">
-      <option value="">Oficiales y complementarios</option>
-      <option value="oficial">Oficiales</option>
-      <option value="complementario">Complementarios</option>
-    </select>
+    @if (ruta.filtroSinCp) {
+      <label class="geo-filtro geo-filtro-check checkbox-inline">
+        <input type="checkbox" [checked]="f.sin_cp" (change)="editarFiltro('sin_cp', $any($event.target).checked)" />Sin C.P.
+      </label>
+    }
+    <label class="geo-filtro geo-filtro-situacion">
+      <span>Situación</span>
+      <select aria-label="Situación" [ngModel]="f.situacion" (ngModelChange)="editarFiltro('situacion', $event)">
+        <option value="">Todas</option>
+        <option value="vigente">Vigentes</option>
+        <option value="retirado">Inactivos / retirados</option>
+      </select>
+    </label>
+    <label class="geo-filtro geo-filtro-origen">
+      <span>Origen</span>
+      <select aria-label="Origen" [ngModel]="f.origen" (ngModelChange)="editarFiltro('origen', $event)">
+        <option value="">Todos los orígenes</option>
+        <option value="oficial">Oficiales</option>
+        <option value="complementario">Complementarios</option>
+      </select>
+    </label>
   </div>
 </div>
 
@@ -52,6 +83,15 @@
 
 @if (!haBuscado()) {
   <p class="empty" style="margin-top:20px;">Presiona Buscar para consultar registros.</p>
+} @else if (!cargando() && total() === 0) {
+  <!-- 91.4.3.2 (punto 99): «sin coincidencias» ≠ «catálogo sin información» (lo indica el servidor sin consultas extra). -->
+  <p class="empty" style="margin-top:20px;">
+    @if (catalogoVacio()) {
+      {{ ruta.mensajeVacio ?? 'Este catálogo todavía no cuenta con registros cargados.' }}
+    } @else {
+      No se encontraron registros con los filtros seleccionados.
+    }
+  </p>
 } @else {
   <app-data-table
     [tamanoPagina]="preferenciasGrid.tamanoPagina()"
@@ -85,6 +125,7 @@
         }
         <dt>Vigencia</dt><dd>{{ etiquetaSituacion[d.situacion] ?? d.situacion }}</dd>
         @if (p?.clave_oficial) {<dt>Clave oficial</dt><dd>{{ p?.clave_oficial }}</dd>}
+        @if (p?.['clave_inegi']) {<dt>Clave oficial INEGI</dt><dd>{{ p?.['clave_inegi'] }}</dd>}
         @if (p?.clave_interna) {<dt>Clave interna Saurix</dt><dd>{{ p?.clave_interna }}</dd>}
         <dt>Fuente</dt>
         <dd>
@@ -130,7 +171,7 @@
       <div class="edit-form form-grid-2col" style="margin-bottom:18px;max-width:none;">
         @for (c of ruta.formulario; track c.clave) {
           @if (visibleEnFormulario(c)) {
-            <label [class.full-span]="c.clave === 'justificacion' || c.clave === 'fuente_detalle'">
+            <label [class.full-span]="c.clave === 'justificacion' || c.clave === 'fuente_detalle' || c.tipo === 'area'">
               {{ c.etiqueta }}{{ c.obligatorio ? ' *' : '' }}
               @switch (c.tipo) {
                 @case ('estado') {
@@ -154,7 +195,7 @@
                 @case ('pais') {
                   <select [name]="c.clave" [ngModel]="fm.datos[c.clave] ?? null" (ngModelChange)="cambiarCampo(c, $event)">
                     <option [ngValue]="null">(selecciona)</option>
-                    @for (p of paises(); track p.id) {@if (p.iso2 !== 'MX') {<option [ngValue]="p.id">{{ p.nombre }}</option>}}
+                    @for (p of paises(); track p.id) {@if (p.iso2 !== 'MX' || ruta.catalogo !== 'estado') {<option [ngValue]="p.id">{{ p.nombre }}</option>}}
                   </select>
                 }
                 @case ('tipo_asentamiento') {
@@ -173,6 +214,9 @@
                 }
                 @case ('numero') {
                   <input type="number" min="0" max="32767" [name]="c.clave" [ngModel]="fm.datos[c.clave] ?? null" (ngModelChange)="cambiarCampo(c, $event)" />
+                }
+                @case ('area') {
+                  <textarea rows="2" [name]="c.clave" [attr.maxlength]="c.maximo ?? 500" [ngModel]="fm.datos[c.clave] ?? ''" (ngModelChange)="cambiarCampo(c, $event)"></textarea>
                 }
                 @default {
                   <input type="text" [name]="c.clave" [attr.maxlength]="c.maximo ?? 150" [ngModel]="fm.datos[c.clave] ?? ''" (ngModelChange)="cambiarCampo(c, $event)" />

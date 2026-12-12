@@ -58,7 +58,11 @@
       <p class="geo-alerta">Fuente bloqueada: pendiente de autorización de reutilización. El servidor rechaza su importación.</p>
     } @else {
       <small class="hint">Formato esperado: {{ def.formato }}</small>
-      <label>Archivo<input type="file" [accept]="def.separador === '|' ? '.txt' : '.csv'" (change)="elegirArchivo($event)" [disabled]="ocupado() || paso_ >= 3" /></label>
+      @if (def.fuente === 'INEGI_ASEN') {
+        <button type="button" class="btn-secondary small" [disabled]="ocupado() || paso_ >= 3" (click)="descargarInegiAsen()">⭳ Descargar del servicio oficial de INEGI</button>
+        @if (ocupado() && progresoTexto()) {<small class="hint">{{ progresoTexto() }} · <button type="button" class="btn-link" (click)="cancelarProceso()">Cancelar</button></small>}
+      }
+      <label>Archivo<input type="file" [accept]="def.separador === '|' ? '.txt' : '.csv,.xlsx,.xls,.htm,.html'" (change)="elegirArchivo($event)" [disabled]="ocupado() || paso_ >= 3" /></label>
       @if (archivo(); as a) {
         <dl class="geo-detalle">
           <dt>Seleccionado</dt><dd>{{ a.name }}</dd>

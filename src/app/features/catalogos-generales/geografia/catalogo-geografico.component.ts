@@ -21,9 +21,12 @@ interface FiltrosEdicion {
   situacion: string;
   origen: '' | 'oficial' | 'complementario';
   estado_id: number | null;
+  municipio_id: number | null;
   codigo_postal: string;
+  sin_cp: boolean;
 }
-const FILTROS_VACIOS: FiltrosEdicion = { texto: '', situacion: 'vigente', origen: '', estado_id: null, codigo_postal: '' };
+const FILTROS_VACIOS: FiltrosEdicion = { texto: '', situacion: 'vigente', origen: '', estado_id: null, municipio_id: null, codigo_postal: '', sin_cp: false };
+const TIPO_CLAVE: Record<string, string> = { oficial_inegi: 'Oficial INEGI', oficial_postal: 'Oficial postal', interna: 'Interna Saurix' };
 const ETIQUETA_SITUACION: Record<string, string> = { vigente: 'Vigente', pendiente: 'Pendiente', rechazado: 'Rechazado', retirado: 'Inactivo / retirado' };
 
 /**
@@ -52,6 +55,10 @@ export class CatalogoGeograficoComponent implements OnInit, OnDestroy {
 
   protected readonly filas = signal<FilaAdminGeo[]>([]);
   protected readonly total = signal(0);
+  /** 91.4.3.2 (punto 99): la última búsqueda no tuvo coincidencias porque el catálogo no tiene registros. */
+  protected readonly catalogoVacio = signal(false);
+  /** Municipios del estado elegido en el FILTRO (lista acotada por estado; no consulta el grid). */
+  protected readonly municipiosFiltro = signal<OpcionGeo[]>([]);
   protected readonly pagina = signal(1);
   protected readonly cargando = signal(false);
   protected readonly haBuscado = signal(false);
@@ -121,9 +128,11 @@ export class CatalogoGeograficoComponent implements OnInit, OnDestroy {
   }
 
   private formatear(campo: string, v: unknown): string {
+    if ((v === null || v === undefined || v === '') && campo === 'codigo_postal' && this.ruta.catalogo === 'asentamiento') return 'Sin asignar';
     if (v === null || v === undefined || v === '') return '—';
     if (campo === 'situacion') return ETIQUETA_SITUACION[String(v)] ?? String(v);
     if (campo === 'origen') return v === 'oficial' ? 'Oficial' : 'Complementario';
+    if (campo === 'tipo_clave') return TIPO_CLAVE[String(v)] ?? String(v);
     if (typeof v === 'boolean') return v ? 'Sí' : 'No';
     return String(v);
   }
@@ -131,7 +140,12 @@ export class CatalogoGeograficoComponent implements OnInit, OnDestroy {
   // ── Búsqueda ──────────────────────────────────────────────────────────────────────
 
   protected editarFiltro<K extends keyof FiltrosEdicion>(k: K, v: FiltrosEdicion[K]): void {
-    this.enEdicion.update((f) => ({ ...f, [k]: v }));
+    this.enEdicion.update((f) => ({ ...f, [k]: v, ...(k === 'estado_id' ? { municipio_id: null } : {}) }));
+    if (k === 'estado_id' && this.ruta.filtroMunicipio) {
+      // Solo actualiza las opciones acotadas del selector; la búsqueda principal sigue siendo Buscar/Enter.
+      this.municipiosFiltro.set([]);
+      if (v) void this.api.municipios(Number(v)).then((m) => this.municipiosFiltro.set(m)).catch((e) => this.toast.error(mensajeErrorGeo(e)));
+    }
   }
 
   protected buscar(): void {
@@ -143,6 +157,7 @@ export class CatalogoGeograficoComponent implements OnInit, OnDestroy {
 
   protected limpiar(): void {
     this.enEdicion.set({ ...FILTROS_VACIOS });
+    this.municipiosFiltro.set([]);
   }
 
   private filtrosServidor(f: FiltrosEdicion): FiltrosAdminGeo {
@@ -151,6 +166,8 @@ export class CatalogoGeograficoComponent implements OnInit, OnDestroy {
       situacion: f.situacion || undefined,
       origen: f.origen || undefined,
       estado_id: this.ruta.filtroEstado && f.estado_id ? f.estado_id : undefined,
+      municipio_id: this.ruta.filtroMunicipio && f.municipio_id ? f.municipio_id : undefined,
+      sin_cp: this.ruta.filtroSinCp && f.sin_cp ? true : undefined,
       codigo_postal: this.ruta.filtroCp && f.codigo_postal.trim() ? f.codigo_postal.trim() : undefined,
     };
   }
@@ -180,6 +197,7 @@ export class CatalogoGeograficoComponent implements OnInit, OnDestroy {
       if (!this.control.vigente(n)) return;
       this.filas.set(r.filas);
       this.total.set(r.total_filas);
+      this.catalogoVacio.set(r.catalogo_vacio === true);
     } catch (e) {
       if (this.control.vigente(n)) this.toast.error(mensajeErrorGeo(e));
     } finally {

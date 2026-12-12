@@ -1,4 +1,4 @@
-import { FUENTES, analizarArchivo, detectarFormato, extraerFilasHtml, textoCelda } from './lector-catalogo';
+import { FUENTES, analizarArchivo, descargarAsentamientosInegi, detectarFormato, extraerFilasHtml, textoCelda } from './lector-catalogo';
 
 /** Mandato 91.4.3.1 (G/H, puntos 48–53): formato real del archivo y tablas HTML con extensión .xls. Datos ficticios. */
 describe('91.4.3.1 · lector de catálogos: detección de formato', () => {
@@ -56,9 +56,33 @@ describe('91.4.3.1 · lector de catálogos: detección de formato', () => {
     expect(a.sha256).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it('INEGI: una tabla HTML o un libro de Excel se rechazan con instrucciones claras', async () => {
+  it('INEGI: tabla HTML rechazada; XLSX dañado y XLS binario con mensajes claros', async () => {
     const def = FUENTES.find((f) => f.fuente === 'INEGI_LOC')!;
     await expect(analizarArchivo(blob([latin1(HTML)], 'loc.csv'), def)).rejects.toThrow(/tabla HTML/);
-    await expect(analizarArchivo(blob([new Uint8Array([0x50, 0x4b, 3, 4])], 'loc.csv'), def)).rejects.toThrow(/libro de Excel/);
+    // 91.4.3.2: XLSX ya se lee de verdad; uno dañado se rechaza con un error claro y el XLS binario pide guardarlo como XLSX/CSV.
+    await expect(analizarArchivo(blob([new Uint8Array([0x50, 0x4b, 3, 4])], 'loc.xlsx'), def)).rejects.toThrow(/ARCHIVO_DANADO/);
+    await expect(analizarArchivo(blob([new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])], 'loc.xls'), def)).rejects.toThrow(/97-2003/);
+  });
+
+  it('91.4.3.2: descarga INEGI_ASEN — municipios sin datos (404) no son error; CSV ordenado por CVEGEO; reintento ante fallo', async () => {
+    let fallas = 0;
+    const consultar = async (url: string) => {
+      if (url.endsWith('/01/002')) return new Response(JSON.stringify({ result: '404', mensaje: 'no existe información' }));
+      if (url.endsWith('/01/003') && fallas++ === 0) throw new Error('red');
+      const mun = url.slice(-3);
+      return new Response(JSON.stringify({ datos: [
+        { cvegeo: `01${mun}00010002`, cve_ent: '01', cve_mun: mun, cve_loc: '0001', cve_asen: '0002', nom_asen: 'B, "dos"', tipo_asen: 'COLONIA', periodo: '11/2020' },
+        { cvegeo: `01${mun}00010001`, cve_ent: '01', cve_mun: mun, cve_loc: '0001', cve_asen: '0001', nom_asen: 'A', tipo_asen: 'NINGUNO', periodo: '11/2020' },
+      ] }));
+    };
+    const r = await descargarAsentamientosInegi([{ ent: '01', mun: '001' }, { ent: '01', mun: '002' }, { ent: '01', mun: '003' }], () => undefined, () => false, consultar);
+    expect(r.fallidos).toEqual([]);
+    expect(r.filas).toBe(4);
+    expect(r.municipiosConDatos).toBe(2);
+    const a = await analizarArchivo(r.archivo, FUENTES.find((f) => f.fuente === 'INEGI_ASEN')!);
+    expect(a.filas).toBe(4);
+    expect(a.totalErrores).toBe(0);
+    expect(a.vistaPrevia[0]['cvegeo']).toBe('0100100010001');
+    expect(a.vistaPrevia[1]['nom_asen']).toBe('B, "dos"');
   });
 });

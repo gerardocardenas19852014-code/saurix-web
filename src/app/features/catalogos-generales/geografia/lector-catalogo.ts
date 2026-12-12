@@ -84,6 +84,8 @@ export function extraerFilasHtml(texto: string): { filas: string[][]; resto: str
   return { filas, resto: abierta >= 0 ? resto.slice(abierta) : resto.slice(-16) };
 }
 
+export const COLUMNAS_ASEN = ['cvegeo', 'cve_ent', 'cve_mun', 'cve_loc', 'cve_asen', 'nom_asen', 'tipo_asen', 'periodo'];
+
 const LICENCIA_INEGI = 'Términos de libre uso de la información del INEGI: uso comercial permitido citando la fuente.';
 const ATRIBUCION_INEGI = 'Fuente: INEGI, Catálogo Único de Claves Geoestadísticas.';
 
@@ -162,6 +164,32 @@ export const FUENTES: DefinicionFuente[] = [
     atribucion: ATRIBUCION_INEGI,
   },
   {
+    fuente: 'INEGI_ASEN',
+    nombre: 'Asentamientos humanos (INEGI · Marco Geoestadístico, sin código postal)',
+    organismo: 'INEGI',
+    url: 'https://www.inegi.org.mx/servicios/catalogoUnico.html',
+    codificacion: 'utf8',
+    separador: ',',
+    lineasPrevias: 0,
+    columnas: COLUMNAS_ASEN,
+    columnasEnvio: COLUMNAS_ASEN,
+    validar: (f) =>
+      /^[0-9]{13}$/.test(f['cvegeo'] ?? '') && f['cvegeo'] === `${f['cve_ent']}${f['cve_mun']}${f['cve_loc']}${f['cve_asen']}` && (f['nom_asen'] ?? '').trim()
+        ? null
+        : 'cvegeo (13 dígitos = entidad+municipio+localidad+asentamiento) o nom_asen con formato no válido',
+    descarga: 'https://gaia.inegi.org.mx/wscatgeo/v2/asentamientos/{cve_ent}/{cve_mun}',
+    formato: 'Servicio web JSON del INEGI por municipio; Saurix lo convierte a CSV UTF-8 (cvegeo, cve_ent, cve_mun, cve_loc, cve_asen, nom_asen, tipo_asen, periodo)',
+    instrucciones: [
+      'Importa antes estados, municipios, localidades y los tipos oficiales de asentamiento (script 121).',
+      'Pulsa «Descargar del servicio oficial de INEGI»: se consultan los 2 478 municipios (4 a la vez) desde este navegador y se arma el archivo; o elige un CSV con esas columnas.',
+      'Los asentamientos INEGI no traen código postal: quedan «Sin asignar» hasta relacionarlos con una fuente postal autorizada.',
+      'La aplicación es por bloques de 2 000 filas; puedes pausar y reanudar sin duplicar registros.',
+    ],
+    autorizacion: 'libre',
+    licencia: LICENCIA_INEGI,
+    atribucion: 'Fuente: INEGI, Marco Geoestadístico — asentamientos humanos (Censo de Población y Vivienda 2020 y actualizaciones).',
+  },
+  {
     fuente: 'SEPOMEX_CP',
     nombre: 'Códigos postales y asentamientos (Correos de México · formato TXT)',
     organismo: 'Correos de México (SEPOMEX)',
@@ -238,6 +266,7 @@ async function recorrer(
   formato: FormatoArchivo = 'texto',
 ): Promise<{ encabezado: string[] }> {
   if (formato === 'html-tabla') return recorrerHtml(archivo, def, alFila, alHash, cancelado);
+  if (formato === 'xlsx') return recorrerHojaXlsx(archivo, def, alFila, alHash, cancelado);
   const lector = archivo.stream().getReader();
   const decodificador = new TextDecoder(def.codificacion === 'latin1' ? 'iso-8859-1' : 'utf-8');
   let resto = '';
@@ -336,9 +365,11 @@ export async function analizarArchivo(
   let totalErrores = 0;
   const formato = await detectarFormato(archivo);
   const avisos: string[] = [];
-  if (formato === 'xlsx' || formato === 'xls') {
-    throw new Error(`FORMATO_NO_ADMITIDO: el archivo es un libro de Excel (${formato.toUpperCase()}). Descarga el ${def.separador === '|' ? 'TXT' : 'CSV'} oficial indicado en las instrucciones.`);
+  if (formato === 'xls') {
+    // Excel 97-2003 (BIFF/OLE2): formato binario propietario; no se interpreta en el navegador por seguridad y tamaño.
+    throw new Error('FORMATO_NO_ADMITIDO: el archivo es un libro de Excel 97-2003 (.xls binario). Ábrelo en Excel y guárdalo como .xlsx o .csv.');
   }
+  if (formato === 'xlsx') avisos.push('Formato detectado: libro de Excel (.xlsx); se lee la primera hoja por flujo, solo valores.');
   if (formato === 'desconocido') throw new Error('FORMATO_NO_ADMITIDO: el archivo no es texto ni una tabla reconocible.');
   if (formato === 'html-tabla') {
     if (!def.mapeoHtml) throw new Error(`FORMATO_NO_ADMITIDO: el archivo es una tabla HTML (posiblemente con extensión .xls). Para esta fuente usa el ${def.separador === '|' ? 'TXT' : 'CSV'} oficial.`);
@@ -351,7 +382,7 @@ export async function analizarArchivo(
     (f, linea) => {
       filas++;
       if (vistaPrevia.length < 15) vistaPrevia.push(f);
-      const ce = def.fuente === 'SEPOMEX_CP' ? f['c_estado'] : def.fuente === 'INEGI_LOC' ? f['CVE_ENT'] : null;
+      const ce = def.fuente === 'SEPOMEX_CP' ? f['c_estado'] : def.fuente === 'INEGI_LOC' ? f['CVE_ENT'] : def.fuente === 'INEGI_ASEN' ? f['cve_ent'] : null;
       if (ce) estados.add(ce);
       const e = def.validar(f);
       if (e) {
@@ -412,4 +443,193 @@ export async function enviarPorLotes(
   );
   if (lote.length) await enviar(desde, lote);
   return n;
+}
+
+/** Campo CSV con comillas cuando hace falta (RFC 4180). */
+function campoCsv(v: string): string {
+  return /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+}
+
+/**
+ * 91.4.3.2 (D-83): descarga los asentamientos del servicio oficial del INEGI (CORS abierto) municipio por municipio,
+ * con concurrencia acotada y reintentos, y arma un CSV UTF-8 ordenado por CVEGEO (huella estable para el SHA-256).
+ * Un municipio sin asentamientos responde 404 «no existe información»: se registra como vacío, no como error.
+ */
+export async function descargarAsentamientosInegi(
+  municipios: { ent: string; mun: string }[],
+  progreso: (hechos: number, total: number) => void,
+  cancelado: () => boolean,
+  consultar: (url: string) => Promise<Response> = (u) => fetch(u, { cache: 'no-store' }),
+): Promise<{ archivo: File; filas: number; municipiosConDatos: number; fallidos: string[] }> {
+  const filas: string[][] = [];
+  const fallidos: string[] = [];
+  let hechos = 0;
+  let conDatos = 0;
+  const cola = [...municipios];
+  const trabajador = async () => {
+    for (;;) {
+      if (cancelado()) throw new Error('CANCELADO');
+      const m = cola.shift();
+      if (!m) return;
+      let ok = false;
+      for (let intento = 0; intento < 3 && !ok; intento++) {
+        try {
+          const r = await consultar(`https://gaia.inegi.org.mx/wscatgeo/v2/asentamientos/${m.ent}/${m.mun}`);
+          const j = (await r.json()) as { datos?: Record<string, string>[]; result?: string };
+          if (Array.isArray(j.datos)) {
+            if (j.datos.length) conDatos++;
+            for (const x of j.datos) filas.push(COLUMNAS_ASEN.map((c) => String(x[c] ?? '').trim()));
+            ok = true;
+          } else if (j.result === '404') ok = true; // municipio sin asentamientos en el Marco Geoestadístico
+          else throw new Error('respuesta inesperada');
+        } catch {
+          if (intento < 2) await new Promise((res) => setTimeout(res, 800 * (intento + 1)));
+        }
+      }
+      if (!ok) fallidos.push(`${m.ent}${m.mun}`);
+      progreso(++hechos, municipios.length);
+    }
+  };
+  await Promise.all(Array.from({ length: 4 }, trabajador));
+  filas.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  const texto = [COLUMNAS_ASEN.join(','), ...filas.map((f) => f.map(campoCsv).join(','))].join('\n') + '\n';
+  const archivo = new File([texto], `asentamientos_inegi_${new Date().toISOString().slice(0, 10)}.csv`, { type: 'text/csv' });
+  return { archivo, filas: filas.length, municipiosConDatos: conDatos, fallidos };
+}
+
+// ── 91.4.3.2 (puntos 82 y 85): XLSX real con memoria acotada ─────────────────────────────────────
+// Un .xlsx es un ZIP: se lee el directorio central con Blob.slice (sin cargar el archivo), y la hoja se descomprime
+// como flujo (DecompressionStream) y se recorre por filas. Solo las cadenas compartidas (sharedStrings) quedan en
+// memoria, porque las celdas las referencian por índice. Sin macros ni fórmulas: solo valores.
+
+interface EntradaZip { nombre: string; metodo: number; comprimido: number; offset: number }
+
+async function directorioZip(archivo: Blob): Promise<EntradaZip[]> {
+  const cola = Math.min(archivo.size, 65557);
+  const fin = new DataView(await archivo.slice(archivo.size - cola).arrayBuffer());
+  let eocd = -1;
+  for (let i = fin.byteLength - 22; i >= 0; i--) if (fin.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('ARCHIVO_DANADO: el XLSX no tiene directorio ZIP válido.');
+  const n = fin.getUint16(eocd + 10, true);
+  const tam = fin.getUint32(eocd + 12, true);
+  const ini = fin.getUint32(eocd + 16, true);
+  if (ini === 0xffffffff || ini + tam > archivo.size) throw new Error('ARCHIVO_NO_ADMITIDO: ZIP64 o directorio fuera de rango.');
+  const dv = new DataView(await archivo.slice(ini, ini + tam).arrayBuffer());
+  const dec = new TextDecoder();
+  const r: EntradaZip[] = [];
+  let p = 0;
+  for (let k = 0; k < n && p + 46 <= dv.byteLength; k++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) throw new Error('ARCHIVO_DANADO: directorio ZIP inconsistente.');
+    const fl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true);
+    r.push({ metodo: dv.getUint16(p + 10, true), comprimido: dv.getUint32(p + 20, true), offset: dv.getUint32(p + 42, true),
+             nombre: dec.decode(new Uint8Array(dv.buffer, dv.byteOffset + p + 46, fl)) });
+    p += 46 + fl + xl + cl;
+  }
+  return r;
+}
+
+async function flujoEntrada(archivo: Blob, e: EntradaZip): Promise<ReadableStream<Uint8Array>> {
+  const h = new DataView(await archivo.slice(e.offset, e.offset + 30).arrayBuffer());
+  if (h.getUint32(0, true) !== 0x04034b50) throw new Error('ARCHIVO_DANADO: encabezado local ZIP inválido.');
+  const datos = e.offset + 30 + h.getUint16(26, true) + h.getUint16(28, true);
+  const crudo = archivo.slice(datos, datos + e.comprimido).stream() as ReadableStream<Uint8Array>;
+  if (e.metodo === 0) return crudo;
+  if (e.metodo !== 8) throw new Error('ARCHIVO_NO_ADMITIDO: compresión ZIP no soportada.');
+  return crudo.pipeThrough(new DecompressionStream('deflate-raw') as unknown as ReadableWritablePair<Uint8Array, Uint8Array>);
+}
+
+/** Recorre un XML por elementos completos «<etq …>…</etq>» sin retenerlo entero. */
+async function recorrerXml(flujo: ReadableStream<Uint8Array>, etiqueta: string, alElemento: (xml: string) => void | Promise<void>, cancelado?: () => boolean) {
+  const lector = flujo.getReader();
+  const dec = new TextDecoder('utf-8');
+  const re = new RegExp(`<${etiqueta}[\\s>][\\s\\S]*?</${etiqueta}>|<${etiqueta}[^>]*/>`, 'g');
+  let resto = '';
+  for (;;) {
+    if (cancelado?.()) throw new Error('CANCELADO');
+    const { done, value } = await lector.read();
+    resto += done ? dec.decode() : dec.decode(value, { stream: true });
+    re.lastIndex = 0;
+    let ultimo = 0;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(resto))) { await alElemento(m[0]); ultimo = re.lastIndex; }
+    resto = resto.slice(ultimo);
+    if (resto.length > 4_000_000) throw new Error('ARCHIVO_NO_ADMITIDO: fila XLSX demasiado grande.');
+    if (done) break;
+  }
+}
+
+function textoXml(x: string): string {
+  return textoCelda(x.replace(/<rPh[\s\S]*?<\/rPh>/g, ''));
+}
+
+function columnaIndice(ref: string): number {
+  let n = 0;
+  for (const ch of ref.replace(/[0-9]/g, '')) n = n * 26 + (ch.charCodeAt(0) - 64);
+  return n - 1;
+}
+
+/** Filas (arreglos de texto) de la primera hoja de un XLSX, por flujo. */
+export async function recorrerXlsx(archivo: Blob, alFila: (celdas: string[]) => void | Promise<void>, cancelado?: () => boolean): Promise<void> {
+  const entradas = await directorioZip(archivo);
+  const hoja = entradas.filter((e) => /^xl\/worksheets\/sheet[0-9]+\.xml$/.test(e.nombre)).sort((a, b) => a.nombre.localeCompare(b.nombre, 'en', { numeric: true }))[0];
+  if (!hoja) throw new Error('ARCHIVO_DANADO: el XLSX no contiene hojas.');
+  const compartidas: string[] = [];
+  const ss = entradas.find((e) => e.nombre === 'xl/sharedStrings.xml');
+  if (ss) await recorrerXml(await flujoEntrada(archivo, ss), 'si', (x) => { compartidas.push(textoXml(x)); }, cancelado);
+  await recorrerXml(await flujoEntrada(archivo, hoja), 'row', async (fila) => {
+    const celdas: string[] = [];
+    const rc = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
+    let c: RegExpExecArray | null;
+    let siguiente = 0;
+    while ((c = rc.exec(fila))) {
+      const attrs = c[1];
+      const ref = /\br="([A-Z]+)[0-9]+"/.exec(attrs)?.[1];
+      const i = ref ? columnaIndice(ref) : siguiente;
+      const tipo = /\bt="([a-zA-Z]+)"/.exec(attrs)?.[1] ?? 'n';
+      const cuerpo = c[2] ?? '';
+      const v = /<v>([\s\S]*?)<\/v>/.exec(cuerpo)?.[1];
+      let texto = '';
+      if (tipo === 's' && v !== undefined) texto = compartidas[Number(v)] ?? '';
+      else if (tipo === 'inlineStr') texto = textoXml(/<is>([\s\S]*?)<\/is>/.exec(cuerpo)?.[1] ?? '');
+      else if (v !== undefined) texto = textoCelda(v);
+      celdas[i] = texto;
+      siguiente = i + 1;
+    }
+    for (let k = 0; k < celdas.length; k++) if (celdas[k] === undefined) celdas[k] = '';
+    await alFila(celdas);
+  }, cancelado);
+}
+
+/** XLSX con el mismo contrato que el texto delimitado: encabezado por nombre de columna o por mapeoHtml. */
+async function recorrerHojaXlsx(
+  archivo: File,
+  def: DefinicionFuente,
+  alFila: (fila: Record<string, string>, linea: number) => void | Promise<void>,
+  alHash?: (bytes: Uint8Array) => void,
+  cancelado?: () => boolean,
+): Promise<{ encabezado: string[] }> {
+  if (alHash) {
+    // La huella SHA-256 es del archivo tal cual (segunda lectura en flujo, sin retenerlo).
+    const l = archivo.stream().getReader();
+    for (;;) { const { done, value } = await l.read(); if (done) break; alHash(value); }
+  }
+  const mapeo = def.mapeoHtml ?? {};
+  let encabezado: string[] | null = null;
+  let n = 0;
+  await recorrerXlsx(archivo, async (celdas) => {
+    if (!encabezado) {
+      const limpias = celdas.map((c) => c.trim());
+      if (limpias.filter((c) => def.columnas.includes(c) || c in mapeo).length >= 2) encabezado = limpias.map((c) => mapeo[c] ?? c);
+      return;
+    }
+    if (!celdas.some((c) => c.trim())) return;
+    n++;
+    const fila: Record<string, string> = {};
+    for (const c of def.columnasEnvio) {
+      const i = encabezado.indexOf(c);
+      fila[c] = i >= 0 ? (celdas[i] ?? '').trim() : '';
+    }
+    await alFila(fila, n);
+  }, cancelado);
+  return { encabezado: encabezado ?? [] };
 }

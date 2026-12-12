@@ -24,7 +24,6 @@ export const DESTINOS: DestinoPaleta[] = [
   { label: 'Países', grupo: 'Catálogos generales', ruta: '/catalogos-generales/paises', icono: '🌎' },
   { label: 'Estados', grupo: 'Catálogos generales', ruta: '/catalogos-generales/estados', icono: '🗺️' },
   { label: 'Municipios', grupo: 'Catálogos generales', ruta: '/catalogos-generales/municipios', icono: '🏛️' },
-  { label: 'Ciudades', grupo: 'Catálogos generales', ruta: '/catalogos-generales/ciudades', icono: '🏙️' },
   { label: 'Localidades', grupo: 'Catálogos generales', ruta: '/catalogos-generales/localidades', icono: '📍' },
   { label: 'Códigos postales', grupo: 'Catálogos generales', ruta: '/catalogos-generales/codigos-postales', icono: '📮' },
   { label: 'Asentamientos', grupo: 'Catálogos generales', ruta: '/catalogos-generales/asentamientos', icono: '🏘️' },

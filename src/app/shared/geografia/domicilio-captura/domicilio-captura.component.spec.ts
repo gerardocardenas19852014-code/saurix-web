@@ -117,4 +117,18 @@ describe('91.4.3.1 · componente universal de domicilios', () => {
     expect(c['avisoCpEstado']()).toContain('no corresponde');
     expect(el.textContent).toContain('no corresponde habitualmente a Nuevo León');
   });
+
+  it('91.4.3.2: asentamiento oficial SIN código postal: se vincula, no se inventa el CP y el usuario puede capturar uno', async () => {
+    const { f, c, ultimo } = await crear({ ...DOMICILIO_GEO_VACIO, pais_id: 1, estado_id: 5, estado: 'Coahuila de Zaragoza', municipio_id: 30, municipio: 'Saltillo' });
+    c['cambiarModo']('municipio');
+    await c['elegirSugerencia']({ asentamiento_id: 77, nombre: 'Instituto', tipo_asentamiento: null, codigo_postal: null, sin_codigo_postal: true, ciudad: null, localidad: 'Saltillo', clave: '0503000010065', origen: 'oficial' });
+    f.detectChanges();
+    expect(llamadas).toEqual([]); // no consulta un CP inexistente
+    expect(ultimo().asentamiento_id).toBe(77);
+    expect(ultimo().codigo_postal).toBeNull();
+    expect(c['cpSinAsociar']()).toBe(true);
+    c['capturarCpSinAsociar']('25a06-0');
+    expect(ultimo().codigo_postal).toBe('25060');
+    expect(ultimo().asentamiento_id).toBe(77); // capturar el CP no desvincula la colonia
+  });
 });

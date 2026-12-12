@@ -98,3 +98,6 @@
   .dc-modo-botones { width: 100%; }
   .dc-modo-botones button { flex: 1 1 50%; padding: 8px 6px; }
 }
+
+// 91.4.3.2: clave oficial para distinguir asentamientos homónimos.
+.dc-clave { font-size: 11px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }

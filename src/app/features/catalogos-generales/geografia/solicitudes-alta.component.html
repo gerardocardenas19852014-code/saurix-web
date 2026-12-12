@@ -6,28 +6,39 @@
   Asentamientos que las empresas no encontraron en el catálogo. Las solicitudes no contienen datos de clientes. Sin notificaciones automáticas: consulta con Buscar.
 </p>
 
-<div class="grid-toolbar">
-  <button type="button" class="btn-primary small" title="Buscar (Alt+B)" (click)="buscar()">🔍 Buscar</button>
-  <button type="button" class="btn-secondary small" title="Limpiar filtros (Alt+L)" (click)="limpiar()">Limpiar filtros</button>
-  <div class="grid-filter" style="flex-wrap:wrap;gap:8px;">
-    <input type="search" placeholder="Nombre del asentamiento…" aria-label="Nombre" [value]="f.texto" (input)="editarFiltro('texto', $any($event.target).value)" (keyup.enter)="buscar()" />
-    <select aria-label="Situación" [ngModel]="f.situacion" (ngModelChange)="editarFiltro('situacion', $event)">
-      <option value="">Todas</option>
-      @for (s of ['pendiente', 'en_revision', 'aprobada', 'rechazada', 'duplicada']; track s) {<option [value]="s">{{ etiquetaDe(s) }}</option>}
-    </select>
-    <select aria-label="Empresa" [ngModel]="f.empresa_id" (ngModelChange)="editarFiltro('empresa_id', $event)">
-      <option [ngValue]="null">Todas las empresas</option>
-      @for (e of empresas(); track e.id) {<option [ngValue]="e.id">{{ e.nombre }}</option>}
-    </select>
-    <select aria-label="Estado" [ngModel]="f.estado_id" (ngModelChange)="editarFiltro('estado_id', $event)">
-      <option [ngValue]="null">Todos los estados</option>
-      @for (e of estados(); track e.id) {<option [ngValue]="e.id">{{ e.nombre }}</option>}
-    </select>
-    <input type="text" inputmode="numeric" maxlength="5" placeholder="C.P." aria-label="Código postal" style="max-width:100px;" [value]="f.codigo_postal" (input)="editarFiltro('codigo_postal', $any($event.target).value)" (keyup.enter)="buscar()" />
-    <span class="board-filter-daterange">
-      <span>Desde</span><input type="date" aria-label="Desde" [value]="f.fecha_desde" (input)="editarFiltro('fecha_desde', $any($event.target).value)" />
-      <span>Hasta</span><input type="date" aria-label="Hasta" [value]="f.fecha_hasta" (input)="editarFiltro('fecha_hasta', $any($event.target).value)" />
-    </span>
+<!-- 91.4.3.2: misma barra homologada que los catálogos geográficos (acciones + filtros etiquetados). -->
+<div class="grid-toolbar geo-toolbar geo-muchos">
+  <div class="geo-acciones">
+    <button type="button" class="btn-primary small" title="Buscar (Alt+B)" (click)="buscar()">🔍 Buscar</button>
+    <button type="button" class="btn-secondary small" title="Limpiar filtros (Alt+L)" (click)="limpiar()">Limpiar filtros</button>
+  </div>
+  <div class="geo-filtros">
+    <label class="geo-filtro geo-filtro-texto"><span>Buscar</span>
+      <input type="search" placeholder="Nombre del asentamiento…" aria-label="Nombre" [value]="f.texto" (input)="editarFiltro('texto', $any($event.target).value)" (keyup.enter)="buscar()" />
+    </label>
+    <label class="geo-filtro"><span>Situación</span>
+      <select aria-label="Situación" [ngModel]="f.situacion" (ngModelChange)="editarFiltro('situacion', $event)">
+        <option value="">Todas</option>
+        @for (s of ['pendiente', 'en_revision', 'aprobada', 'rechazada', 'duplicada']; track s) {<option [value]="s">{{ etiquetaDe(s) }}</option>}
+      </select>
+    </label>
+    <label class="geo-filtro"><span>Empresa</span>
+      <select aria-label="Empresa" [ngModel]="f.empresa_id" (ngModelChange)="editarFiltro('empresa_id', $event)">
+        <option [ngValue]="null">Todas</option>
+        @for (e of empresas(); track e.id) {<option [ngValue]="e.id">{{ e.nombre }}</option>}
+      </select>
+    </label>
+    <label class="geo-filtro"><span>Estado</span>
+      <select aria-label="Estado" [ngModel]="f.estado_id" (ngModelChange)="editarFiltro('estado_id', $event)">
+        <option [ngValue]="null">Todos</option>
+        @for (e of estados(); track e.id) {<option [ngValue]="e.id">{{ e.nombre }}</option>}
+      </select>
+    </label>
+    <label class="geo-filtro geo-filtro-cp"><span>C.P.</span>
+      <input type="text" inputmode="numeric" maxlength="5" placeholder="5 dígitos" aria-label="Código postal" [value]="f.codigo_postal" (input)="editarFiltro('codigo_postal', $any($event.target).value)" (keyup.enter)="buscar()" />
+    </label>
+    <label class="geo-filtro"><span>Desde</span><input type="date" aria-label="Desde" [value]="f.fecha_desde" (input)="editarFiltro('fecha_desde', $any($event.target).value)" /></label>
+    <label class="geo-filtro"><span>Hasta</span><input type="date" aria-label="Hasta" [value]="f.fecha_hasta" (input)="editarFiltro('fecha_hasta', $any($event.target).value)" /></label>
   </div>
 </div>
 

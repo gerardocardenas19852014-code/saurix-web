@@ -57,6 +57,7 @@ export interface CombinacionCp {
   ciudad: string | null;
   localidad_id: number | null;
   localidad: string | null;
+  clave?: string | null;
 }
 
 /** geografia.fn_cp_consultar(p_pais_id, p_codigo) */
@@ -72,8 +73,14 @@ export interface AsentamientoSugerido {
   asentamiento_id: number;
   nombre: string;
   tipo_asentamiento: string | null;
-  codigo_postal: string;
+  /** null = asentamiento sin información postal (p. ej. oficial INEGI) — 91.4.3.2. */
+  codigo_postal: string | null;
+  codigos_postales?: number;
+  sin_codigo_postal?: boolean;
   ciudad: string | null;
+  /** Para distinguir homónimos: localidad y clave oficial (91.4.3.2, punto 86). */
+  localidad?: string | null;
+  clave?: string | null;
   origen: OrigenRegistro;
 }
 
@@ -208,6 +215,8 @@ export interface FiltrosAdminGeo {
   estado_id?: number;
   municipio_id?: number;
   codigo_postal?: string;
+  /** 91.4.3.2: solo asentamientos sin código postal (principal ni relacionado). */
+  sin_cp?: boolean;
   empresa_id?: number;
   fecha_desde?: string;
   fecha_hasta?: string;
@@ -228,11 +237,13 @@ export interface FilaAdminGeo {
 export interface PaginaAdminGeo {
   total_filas: number;
   filas: FilaAdminGeo[];
+  /** 91.4.3.2: true solo si no hubo coincidencias y la tabla base no tiene ningún registro. */
+  catalogo_vacio?: boolean;
 }
 
 export type AccionSolicitud = 'en_revision' | 'aprobar' | 'rechazar' | 'vincular' | 'duplicada';
 
-export type FuenteCatalogo = 'SEPOMEX_CP' | 'INEGI_AGEE' | 'INEGI_AGEM' | 'INEGI_LOC';
+export type FuenteCatalogo = 'SEPOMEX_CP' | 'INEGI_AGEE' | 'INEGI_AGEM' | 'INEGI_LOC' | 'INEGI_ASEN';
 
 export interface MetaCarga {
   fuente: FuenteCatalogo;

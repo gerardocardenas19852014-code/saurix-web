@@ -4,7 +4,7 @@ import { CatalogoGeo } from '../../../shared/geografia/geografia.models';
 export interface CampoFormularioGeo {
   clave: string;
   etiqueta: string;
-  tipo: 'texto' | 'numero' | 'estado' | 'municipio' | 'ciudad' | 'pais' | 'tipo_asentamiento' | 'ambito';
+  tipo: 'texto' | 'numero' | 'estado' | 'municipio' | 'ciudad' | 'pais' | 'tipo_asentamiento' | 'ambito' | 'area';
   obligatorio?: boolean;
   soloAlta?: boolean;
   maximo?: number;
@@ -25,7 +25,13 @@ export interface DatosRutaGeo {
   descripcion: string;
   /** Filtros disponibles además de texto, situación y origen. */
   filtroEstado?: boolean;
+  /** 91.4.3.2: municipio dependiente del estado (lista acotada por estado; no dispara la búsqueda). */
+  filtroMunicipio?: boolean;
   filtroCp?: boolean;
+  /** 91.4.3.2: casilla «Sin código postal» (asentamientos). */
+  filtroSinCp?: boolean;
+  /** Mensaje cuando el catálogo aún no tiene registros cargados (distinto de «sin coincidencias»). */
+  mensajeVacio?: string;
   permiteAlta: boolean;
   columnas: ColumnaGeo[];
   formulario: CampoFormularioGeo[];
@@ -34,7 +40,8 @@ export interface DatosRutaGeo {
 const NOMBRE: CampoFormularioGeo = { clave: 'nombre', etiqueta: 'Nombre', tipo: 'texto', obligatorio: true, maximo: 150 };
 const JUSTIFICACION: CampoFormularioGeo = { clave: 'justificacion', etiqueta: 'Motivo / evidencia', tipo: 'texto', maximo: 500, ayuda: 'Fuente o razón del registro complementario.' };
 
-const COL_CLAVE: ColumnaGeo = { campo: 'clave', etiqueta: 'Clave oficial', ordenable: 'clave' };
+const COL_CLAVE: ColumnaGeo = { campo: 'clave', etiqueta: 'Clave', ordenable: 'clave' };
+const COL_TIPO_CLAVE: ColumnaGeo = { campo: 'tipo_clave', etiqueta: 'Tipo de clave' };
 const COL_NOMBRE: ColumnaGeo = { campo: 'nombre', etiqueta: 'Nombre', ordenable: 'nombre' };
 const COL_ORIGEN: ColumnaGeo = { campo: 'origen', etiqueta: 'Origen' };
 const COL_SITUACION: ColumnaGeo = { campo: 'situacion', etiqueta: 'Situación', ordenable: 'situacion' };
@@ -70,22 +77,30 @@ export const CATALOGOS_GEOGRAFICOS: Record<string, DatosRutaGeo> = {
     formulario: [{ clave: 'estado_id', etiqueta: 'Estado', tipo: 'estado', obligatorio: true, soloAlta: true }, NOMBRE],
   },
   localidades: {
-    catalogo: 'localidad', titulo: 'Localidades', singular: 'localidad', permiteAlta: true, filtroEstado: true,
+    catalogo: 'localidad', titulo: 'Localidades', singular: 'localidad', permiteAlta: true, filtroEstado: true, filtroMunicipio: true,
     descripcion: 'Localidades geográficas (INEGI). Pueden quedar sin determinar en un domicilio.',
     columnas: [COL_CLAVE, COL_NOMBRE, { campo: 'municipio', etiqueta: 'Municipio' }, { campo: 'estado', etiqueta: 'Estado' }, { campo: 'ambito', etiqueta: 'Ámbito' }, COL_ORIGEN, COL_SITUACION],
     formulario: [{ clave: 'estado_id', etiqueta: 'Estado', tipo: 'estado', obligatorio: true, soloAlta: true }, { clave: 'municipio_id', etiqueta: 'Municipio', tipo: 'municipio', obligatorio: true, soloAlta: true }, NOMBRE],
   },
   'codigos-postales': {
-    catalogo: 'codigo_postal', titulo: 'Códigos postales', singular: 'código postal', permiteAlta: false,
-    descripcion: 'Texto de 5 dígitos con ceros a la izquierda. Un código postal puede tener varios asentamientos y municipios.',
-    columnas: [{ campo: 'clave', etiqueta: 'Código postal', ordenable: 'clave' }, { campo: 'pais', etiqueta: 'País' }, { campo: 'asentamientos', etiqueta: 'Asentamientos vigentes' }, COL_ORIGEN, COL_SITUACION],
-    formulario: [],
+    catalogo: 'codigo_postal', titulo: 'Códigos postales', singular: 'código postal', permiteAlta: true,
+    descripcion: 'Texto de 5 dígitos con ceros a la izquierda. Un código postal puede tener varios asentamientos y municipios. Los complementarios requieren procedencia verificable y nunca se presentan como oficiales.',
+    mensajeVacio: 'El catálogo postal todavía no cuenta con registros cargados. Puedes registrar códigos complementarios autorizados con «+ Nuevo complementario».',
+    columnas: [{ campo: 'clave', etiqueta: 'Código postal', ordenable: 'clave' }, { campo: 'pais', etiqueta: 'País' }, { campo: 'asentamientos', etiqueta: 'Asentamientos vigentes' }, { campo: 'procedencia', etiqueta: 'Procedencia' }, COL_ORIGEN, COL_SITUACION],
+    formulario: [
+      { clave: 'pais_id', etiqueta: 'País', tipo: 'pais', obligatorio: true, soloAlta: true },
+      { clave: 'codigo', etiqueta: 'Código postal', tipo: 'texto', obligatorio: true, soloAlta: true, maximo: 12, ayuda: 'México: exactamente 5 dígitos (se conservan los ceros iniciales).' },
+      { clave: 'procedencia', etiqueta: 'Procedencia', tipo: 'texto', obligatorio: true, maximo: 200, ayuda: 'Fuente legítima y verificable (p. ej. comprobante, oficio, documento oficial).' },
+      { clave: 'referencia_verificacion', etiqueta: 'Referencia de verificación', tipo: 'area', obligatorio: true, maximo: 500 },
+      { clave: 'observaciones', etiqueta: 'Observaciones', tipo: 'area', maximo: 500 },
+    ],
   },
   asentamientos: {
-    catalogo: 'asentamiento', titulo: 'Asentamientos', singular: 'asentamiento', permiteAlta: true, filtroEstado: true, filtroCp: true,
-    descripcion: 'Colonias, fraccionamientos, ejidos y demás asentamientos por código postal y municipio.',
+    catalogo: 'asentamiento', titulo: 'Asentamientos', singular: 'asentamiento por clave o nombre', permiteAlta: true, filtroEstado: true, filtroMunicipio: true, filtroCp: true, filtroSinCp: true,
+    descripcion: 'Colonias, fraccionamientos, ejidos y demás asentamientos. Los oficiales INEGI pueden no tener código postal todavía («Sin asignar»); eso no los hace inválidos.',
+    mensajeVacio: 'El catálogo de asentamientos todavía no cuenta con registros cargados.',
     columnas: [
-      COL_CLAVE, COL_NOMBRE, { campo: 'tipo_asentamiento', etiqueta: 'Tipo' }, { campo: 'codigo_postal', etiqueta: 'C.P.' }, { campo: 'municipio', etiqueta: 'Municipio' },
+      COL_CLAVE, COL_NOMBRE, { campo: 'tipo_asentamiento', etiqueta: 'Tipo' }, { campo: 'codigo_postal', etiqueta: 'C.P.' }, { campo: 'localidad', etiqueta: 'Localidad' }, { campo: 'municipio', etiqueta: 'Municipio' },
       { campo: 'estado', etiqueta: 'Estado' }, { campo: 'ciudad', etiqueta: 'Ciudad' }, { campo: 'zona', etiqueta: 'Zona' }, COL_ORIGEN, COL_SITUACION,
     ],
     formulario: [
@@ -101,14 +116,14 @@ export const CATALOGOS_GEOGRAFICOS: Record<string, DatosRutaGeo> = {
   },
   'tipos-asentamiento': {
     catalogo: 'tipo_asentamiento', titulo: 'Tipos de asentamiento', singular: 'tipo de asentamiento', permiteAlta: true,
-    descripcion: 'Colonia, fraccionamiento, ejido, barrio… Los oficiales provienen del catálogo postal.',
-    columnas: [COL_CLAVE, COL_NOMBRE, COL_ORIGEN, COL_SITUACION],
+    descripcion: 'Colonia, fraccionamiento, ejido, barrio… Oficiales: catálogo del Marco Geoestadístico INEGI. Complementarios: claves internas Saurix (SAU-TA). La columna Clave muestra la oficial y, si no existe, la interna.',
+    columnas: [COL_CLAVE, COL_TIPO_CLAVE, COL_NOMBRE, COL_ORIGEN, COL_SITUACION],
     formulario: [{ ...NOMBRE, maximo: 60 }],
   },
   'tipos-vialidad': {
     catalogo: 'tipo_vialidad', titulo: 'Tipos de vialidad', singular: 'tipo de vialidad', permiteAlta: true,
-    descripcion: 'Calle, avenida, privada, carretera… Complementario basado en la Norma Técnica de Domicilios Geográficos (pendiente de cotejo oficial).',
-    columnas: [{ campo: 'clave', etiqueta: 'Clave', ordenable: 'clave' }, COL_NOMBRE, { campo: 'ambito', etiqueta: 'Ámbito' }, { campo: 'orden', etiqueta: 'Orden' }, COL_ORIGEN, COL_SITUACION],
+    descripcion: 'Calle, avenida, privada, carretera… Claves internas Saurix: la Norma Técnica sobre Domicilios Geográficos (DOF 22/11/2024) solo establece denominaciones (Anexo I); cotejo del anexo pendiente.',
+    columnas: [{ campo: 'clave', etiqueta: 'Clave', ordenable: 'clave' }, COL_TIPO_CLAVE, COL_NOMBRE, { campo: 'ambito', etiqueta: 'Ámbito' }, { campo: 'orden', etiqueta: 'Orden' }, COL_ORIGEN, COL_SITUACION],
     formulario: [
       { clave: 'clave', etiqueta: 'Clave', tipo: 'texto', obligatorio: true, soloAlta: true, maximo: 30, patron: /^[A-Z_]{2,30}$/ },
       { ...NOMBRE, maximo: 60 },
