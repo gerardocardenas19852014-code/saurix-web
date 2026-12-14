@@ -23,3 +23,27 @@
   span { flex: 1 1 240px; }
 }
 .cfm-subtitulo { margin: 4px 0 8px; font-size: 13.5px; color: var(--heading-navy); }
+
+/* Mandato 91.4.3.2 (106): tres pestañas en Ventas › Clientes (mismo orden que el módulo Clientes). */
+.cfm-caja { max-width: 820px; width: 94%; }
+.cfm-caja.cfm-completo { max-width: 1080px; width: 96%; }
+.cfm-grid { max-width: none !important; gap: 12px 18px !important; margin-bottom: 10px; }
+.cfm-panel { padding-top: 12px; min-height: 220px; }
+.cfm-panel[hidden] { display: none !important; }
+.full-span-2 { grid-column: span 2; }
+.cfm-campo-error input, .cfm-campo-error select { border-color: var(--danger, #b42318) !important; }
+.cfm-error { display: block; color: var(--danger, #b42318); font-size: 12px; margin-top: 3px; font-weight: 500; }
+.cfm-tab-error { color: var(--danger, #b42318) !important; }
+.cfm-tab-marca {
+  display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-left: 5px;
+  border-radius: 50%; background: var(--danger, #b42318); color: #fff; font-size: 11px; font-weight: 700;
+}
+.cfm-resumen {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px;
+  padding: 8px 12px; border: 1px dashed var(--line); border-radius: 8px; font-size: 13.5px;
+}
+@media (max-width: 900px) { .full-span-2 { grid-column: 1 / -1; } }
+@media (max-width: 560px) {
+  .cfm-caja, .cfm-caja.cfm-completo { width: 100%; max-height: 100vh; border-radius: 0; padding: 14px; }
+  .cfm-grid.form-grid-3col { grid-template-columns: 1fr !important; }
+}

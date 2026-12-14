@@ -1,4 +1,6 @@
-import { ChangeDetectionStrategy, Component, effect, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { DataClientService } from '../../../core/services/data-client.service';
@@ -15,6 +17,18 @@ import { DOMICILIO_GEO_VACIO, DomicilioGeo } from '../../../shared/geografia/geo
 
 /** Columnas del núcleo que la vista de compatibilidad `ventas.cliente` no expone (91.4.3.1 · D-78). */
 const COLUMNAS_GEO = 'pais,pais_id,codigo_postal,estado,estado_id,municipio,municipio_id,ciudad,ciudad_id,localidad,localidad_id,colonia,asentamiento_id,solicitud_alta_id,tipo_vialidad_id,calle,numero_exterior,numero_interior,fecha_modificacion,fecha_creacion';
+/** Datos fiscales del núcleo que la vista `ventas.cliente` tampoco expone (91.4.3.2 · corrección 106). */
+const COLUMNAS_FISCALES = 'tipo_persona,razon_social,uso_cfdi_clave,correo_facturacion,id_fiscal_extranjero,fecha_modificacion,fecha_creacion';
+type PestanaVentas = 'general' | 'fiscal' | 'domfiscal';
+/** Controles validados y la pestaña donde se corrigen (orden = orden de búsqueda del primer error). */
+const CONTROLES_PESTANA: { control: 'nombre' | 'correo' | 'rfc' | 'usoCfdiClave' | 'correoFacturacion'; pestana: PestanaVentas }[] = [
+  { control: 'nombre', pestana: 'general' },
+  { control: 'correo', pestana: 'general' },
+  { control: 'rfc', pestana: 'fiscal' },
+  { control: 'usoCfdiClave', pestana: 'fiscal' },
+  { control: 'correoFacturacion', pestana: 'fiscal' },
+];
+interface UsoCfdiVentas { clave: string; descripcion: string; aplica_fisica: boolean; aplica_moral: boolean }
 const LLAVES_ID_GEO = ['pais_id', 'estado_id', 'municipio_id', 'ciudad_id', 'localidad_id', 'asentamiento_id', 'solicitud_alta_id', 'tipo_vialidad_id'] as const;
 
 interface CoincidenciaVentas {
@@ -59,7 +73,7 @@ interface ResultadoGuardarVentas {
 @Component({
   selector: 'app-cliente-form-modal',
   standalone: true,
-  imports: [ReactiveFormsModule, SelectBuscableComponent, DomicilioCapturaComponent],
+  imports: [ReactiveFormsModule, NgTemplateOutlet, SelectBuscableComponent, DomicilioCapturaComponent],
   templateUrl: './cliente-form-modal.component.html',
   styleUrl: './cliente-form-modal.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -67,6 +81,8 @@ interface ResultadoGuardarVentas {
 export class ClienteFormModalComponent {
   readonly visible = input<boolean>(false);
   readonly clienteEnEdicion = input<Cliente | null>(null);
+  /** 91.4.3.2: 'completo' (Ventas › Clientes, tres pestañas) o 'rapido' (Cobro: general + fiscal colapsado). */
+  readonly modo = input<'completo' | 'rapido'>('completo');
 
   readonly guardado = output<Cliente>();
   readonly cancelado = output<void>();
@@ -112,6 +128,36 @@ export class ClienteFormModalComponent {
   protected readonly geoCargado = signal(false);
   private lecturaGeo = 0;
 
+  // ── 91.4.3.2 (106): pestañas General · Datos fiscales · Domicilio fiscal ──
+  protected readonly pestanas: { id: PestanaVentas; titulo: string }[] = [
+    { id: 'general', titulo: 'General' },
+    { id: 'fiscal', titulo: 'Datos fiscales' },
+    { id: 'domfiscal', titulo: 'Domicilio fiscal' },
+  ];
+  protected readonly pestana = signal<PestanaVentas>('general');
+  private readonly visitadas = signal<ReadonlySet<PestanaVentas>>(new Set<PestanaVentas>(['general']));
+  protected readonly intentoGuardar = signal(false);
+  /** Se incrementa con cada cambio del formulario (los FormControl no son signals). */
+  private readonly versionForm = signal(0);
+  protected readonly usosCfdi = signal<UsoCfdiVentas[]>([]);
+  private readonly tipoPersona = signal<string>('');
+  protected readonly usosAplicables = computed(() => {
+    const tp = this.tipoPersona();
+    return this.usosCfdi().filter((u) => !tp || (tp === 'fisica' ? u.aplica_fisica : u.aplica_moral));
+  });
+  /** true cuando ya se leyeron del núcleo los datos fiscales extendidos del cliente en edición (o es un alta). */
+  private fiscalesCargados = false;
+  private lecturaFiscal = 0;
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly pestanasConError = computed(() => {
+    this.versionForm();
+    const s = new Set<PestanaVentas>();
+    if (!this.intentoGuardar()) return s;
+    for (const c of CONTROLES_PESTANA) if (this.form.controls[c.control].invalid) s.add(c.pestana);
+    return s;
+  });
+  protected readonly cpFiscal = computed(() => (this.usarComponenteGeo ? this.geo().codigo_postal : (this.versionForm(), this.form.controls.codigoPostal.value)));
+
   private readonly data = inject(DataClientService);
   private readonly sb = inject(SupabaseService).cliente;
   private readonly toast = inject(ToastService);
@@ -133,6 +179,11 @@ export class ClienteFormModalComponent {
     municipio: [''],
     localidad: [''],
     correo: ['', Validators.email],
+    tipoPersona: [''],
+    razonSocial: [''],
+    usoCfdiClave: ['', Validators.pattern(/^[A-Za-z]{1,2}[0-9]{2}$/)],
+    correoFacturacion: ['', Validators.email],
+    idFiscalExtranjero: [''],
     telefono: [''],
     listaPrecioPredeterminadaId: [0],
     activo: [true],
@@ -143,6 +194,8 @@ export class ClienteFormModalComponent {
   }
 
   constructor() {
+    this.form.events.pipe(takeUntilDestroyed()).subscribe(() => this.versionForm.update((n) => n + 1));
+    this.form.controls.tipoPersona.valueChanges.pipe(takeUntilDestroyed()).subscribe((v) => this.tipoPersona.set(v ?? ''));
     // Mandato 90.5 (Bloque L): los catálogos del formulario (listas de
     // precio y regímenes fiscales) se piden la PRIMERA vez que el modal se
     // abre, ya no al crear el componente — Cobro lo tiene siempre montado y
@@ -193,6 +246,11 @@ export class ClienteFormModalComponent {
           municipio: cliente.municipio ?? '',
           localidad: cliente.localidad ?? '',
           correo: cliente.correo ?? '',
+          tipoPersona: '',
+          razonSocial: '',
+          usoCfdiClave: '',
+          correoFacturacion: '',
+          idFiscalExtranjero: '',
           telefono: cliente.telefono ?? '',
           listaPrecioPredeterminadaId: cliente.listaPrecioPredeterminadaId ?? 0,
           activo: cliente.activo !== false,
@@ -214,6 +272,11 @@ export class ClienteFormModalComponent {
           municipio: '',
           localidad: '',
           correo: '',
+          tipoPersona: '',
+          razonSocial: '',
+          usoCfdiClave: '',
+          correoFacturacion: '',
+          idFiscalExtranjero: '',
           telefono: '',
           listaPrecioPredeterminadaId: 0,
           activo: true,
@@ -221,7 +284,11 @@ export class ClienteFormModalComponent {
       }
 
       if (!this.form.controls.esExtranjero.value) this.form.controls.pais.disable();
+      this.pestana.set('general');
+      this.visitadas.set(new Set<PestanaVentas>(['general']));
+      this.intentoGuardar.set(false);
       this.prepararGeo(cliente);
+      this.leerFiscales(cliente);
 
       // Cambio 9: si el cliente que se está editando ya tiene algún dato
       // fiscal/domicilio capturado, se abre la sección sola -- nunca se
@@ -285,6 +352,64 @@ export class ClienteFormModalComponent {
     })();
   }
 
+  /** Datos fiscales extendidos del núcleo (razón social, uso CFDI…): una fila, RLS licencia_nucleo (Ventas basta). */
+  private leerFiscales(cliente: Cliente | null): void {
+    const lectura = ++this.lecturaFiscal;
+    if (!cliente) {
+      this.fiscalesCargados = true;
+      return;
+    }
+    this.fiscalesCargados = false;
+    void (async () => {
+      const { data, error } = await this.sb.schema('clientes').from('cliente').select(COLUMNAS_FISCALES).eq('id', cliente.id).maybeSingle();
+      if (lectura !== this.lecturaFiscal) return;
+      if (error || !data) {
+        // Sin lectura: no se envían estos campos al guardar, para no borrar datos existentes.
+        console.warn('[ventas/clientes] no se leyeron los datos fiscales extendidos:', error?.message);
+        return;
+      }
+      const d = data as Record<string, string | null>;
+      const pares: [keyof typeof this.form.controls, string][] = [
+        ['tipoPersona', d['tipo_persona'] ?? ''],
+        ['razonSocial', d['razon_social'] ?? ''],
+        ['usoCfdiClave', d['uso_cfdi_clave'] ?? ''],
+        ['correoFacturacion', d['correo_facturacion'] ?? ''],
+        ['idFiscalExtranjero', d['id_fiscal_extranjero'] ?? ''],
+      ];
+      for (const [k, v] of pares) if (this.form.controls[k].pristine) this.form.controls[k].setValue(v as never);
+      this.fiscalesCargados = true;
+      if (this.modo() === 'rapido' && pares.some(([, v]) => !!v)) this.mostrarFiscal.set(true);
+    })();
+  }
+
+  protected ir(p: PestanaVentas): void {
+    this.pestana.set(p);
+    if (!this.visitadas().has(p)) this.visitadas.update((s) => new Set([...s, p]));
+  }
+
+  protected visitada(p: PestanaVentas): boolean {
+    return this.visitadas().has(p);
+  }
+
+  protected tabConError(p: PestanaVentas): boolean {
+    return this.pestanasConError().has(p);
+  }
+
+  protected mostrarError(control: (typeof CONTROLES_PESTANA)[number]['control']): boolean {
+    this.versionForm();
+    const c = this.form.controls[control];
+    return c.invalid && (c.touched || this.intentoGuardar());
+  }
+
+  /** 105/106: abre la pestaña del primer campo inválido y le da el foco. */
+  private irAlPrimerError(): void {
+    const primero = CONTROLES_PESTANA.find((c) => this.form.controls[c.control].invalid);
+    if (!primero) return;
+    if (this.modo() === 'completo') this.ir(primero.pestana);
+    else if (primero.pestana !== 'general') this.mostrarFiscal.set(true);
+    setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>(`[formcontrolname="${primero.control}"]`)?.focus());
+  }
+
   protected cambiarGeo(v: DomicilioGeo): void {
     this.geo.set(v);
   }
@@ -306,6 +431,15 @@ export class ClienteFormModalComponent {
       error: () => {},
     });
 
+    void this.sb
+      .schema('clientes')
+      .from('uso_cfdi')
+      .select('clave,descripcion,aplica_fisica,aplica_moral')
+      .eq('activo', true)
+      .order('clave')
+      .limit(100)
+      .then(({ data }) => this.usosCfdi.set((data ?? []) as UsoCfdiVentas[]));
+
     this.data.list<RegimenFiscal>('RegimenFiscal').subscribe({
       next: (regimenes) => {
         this.opcionesRegimenFiscal.set([
@@ -325,8 +459,11 @@ export class ClienteFormModalComponent {
    *  reactivar solo administradores) y concurrencia optimista con la versión leída. */
   async guardar(confirmarDuplicado = false): Promise<void> {
     if (this.guardando()) return;
+    this.intentoGuardar.set(true);
     if (this.form.invalid) {
       this.form.markAllAsTouched();
+      this.irAlPrimerError();
+      this.toast.advertencia('Revisa los campos marcados antes de guardar.');
       return;
     }
 
@@ -351,6 +488,15 @@ export class ClienteFormModalComponent {
       lista_precio_predeterminada_id: valor.listaPrecioPredeterminadaId ? Number(valor.listaPrecioPredeterminadaId) : null,
       activo: valor.activo,
     };
+    if (this.fiscalesCargados) {
+      Object.assign(datos, {
+        tipo_persona: valor.tipoPersona || null,
+        razon_social: texto(valor.razonSocial),
+        uso_cfdi_clave: texto(valor.usoCfdiClave.toUpperCase()),
+        correo_facturacion: texto(valor.correoFacturacion),
+        id_fiscal_extranjero: valor.esExtranjero ? texto(valor.idFiscalExtranjero) : null,
+      });
+    }
     if (this.usarComponenteGeo) {
       const g = this.geo();
       const tg = (v: string | null | undefined) => (v ?? '').trim() || null;

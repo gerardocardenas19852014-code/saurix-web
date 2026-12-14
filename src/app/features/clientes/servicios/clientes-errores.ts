@@ -28,7 +28,7 @@ const MENSAJES: Record<string, string> = {
   CODIGO_POSTAL_INVALIDO: 'El código postal no es válido.',
   USO_CFDI_INVALIDO: 'El uso de CFDI no es válido para este cliente.',
   CATALOGO_INACTIVO: 'Elegiste un valor de catálogo que está inactivo.',
-  DOMICILIO_FISCAL_EN_NUCLEO: 'El domicilio fiscal se captura en la sección Datos fiscales.',
+  DOMICILIO_FISCAL_EN_NUCLEO: 'El domicilio fiscal se captura en la pestaña Domicilio fiscal.',
   RESPONSABLE_INVALIDO: 'El responsable elegido no es un usuario vigente de tu empresa.',
   CAMPO_DESCONOCIDO: 'Un campo personalizado ya no existe.',
   CAMPO_VALOR_INVALIDO: 'Un campo personalizado tiene un valor no válido',

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, HostListener, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
@@ -27,8 +27,18 @@ import {
   UsuarioOpcion,
   ValorCampo,
 } from '../modelos/clientes.models';
+import { ErrorCampo, ORDEN_PESTANAS, PestanaCliente, pestanasConError, primerError, validarCliente } from './validacion-cliente';
 
-type Pestana = 'general' | 'fiscal' | 'domicilios' | 'contactos' | 'adicionales';
+type Pestana = PestanaCliente;
+
+const TITULOS_PESTANA: Record<Pestana, string> = {
+  general: 'General',
+  fiscal: 'Datos fiscales',
+  domfiscal: 'Domicilio fiscal',
+  domicilios: 'Domicilios adicionales',
+  contactos: 'Contactos',
+  adicionales: 'Adicionales',
+};
 
 /** Modelo plano del formulario (claves = contrato de p_datos). */
 interface Modelo {
@@ -121,6 +131,7 @@ const VACIO: Modelo = {
 export class ClienteFormularioComponent implements OnInit {
   private readonly api = inject(ClientesApiService);
   private readonly toast = inject(ToastService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly ctx = contextoClientes();
 
   readonly clienteId = input<number | null>(null);
@@ -129,6 +140,10 @@ export class ClienteFormularioComponent implements OnInit {
   readonly abrirCliente = output<number>();
 
   protected readonly pestana = signal<Pestana>('general');
+  /** Pestañas ya abiertas: se crean una vez y después solo se ocultan (sin perder captura ni repetir consultas). */
+  private readonly visitadas = signal<ReadonlySet<Pestana>>(new Set<Pestana>(['general']));
+  /** Se encienden las marcas de error después del primer intento de guardar. */
+  protected readonly intentoGuardar = signal(false);
   protected readonly cargando = signal(true);
   protected readonly guardando = signal(false);
   protected readonly m = signal<Modelo>({ ...VACIO });
@@ -186,6 +201,77 @@ export class ClienteFormularioComponent implements OnInit {
   protected readonly licClientes = this.ctx.licenciaClientes();
   protected readonly licVentas = this.ctx.licenciaVentas();
   protected readonly rfcRequerido = computed(() => this.obligatorios().includes('rfc'));
+
+  /** Pestañas disponibles según licencia y modo (alta/edición). */
+  protected readonly pestanasVisibles = computed(() => {
+    const ids: Pestana[] = ['general', 'fiscal', 'domfiscal'];
+    if (this.licClientes) ids.push('domicilios', 'contactos');
+    // 6. Adicionales: campos personalizados configurados, lista de precios (Ventas) o nota inicial del alta.
+    if (this.licVentas || (this.licClientes && (this.esNuevo() || this.definicionCampos().length > 0))) ids.push('adicionales');
+    const conteo = (p: Pestana) =>
+      !this.esNuevo() ? 0 : p === 'domicilios' ? this.domicilios().length : p === 'contactos' ? this.contactos().length : 0;
+    return ids.map((id) => ({ id, titulo: TITULOS_PESTANA[id], conteo: conteo(id) }));
+  });
+
+  /** Validación integral de todas las pestañas (corrección 105). */
+  protected readonly errores = computed<ErrorCampo[]>(() => {
+    const todos = validarCliente(this.m(), {
+      obligatorios: this.obligatorios(),
+      licClientes: this.licClientes,
+      camposDefinidos: this.definicionCampos(),
+      valoresCampos: this.campos(),
+      esGenerico: this.esGenerico(),
+    });
+    if (this.esNuevo()) return todos;
+    // Edición: solo se señalan los campos que el usuario modificó; los datos históricos que no se tocan los
+    // evalúa el servidor (no se bloquea, p. ej., cambiar un teléfono por un dato antiguo de otra pestaña).
+    const m = this.m() as unknown as Record<string, unknown>;
+    const o = this.original as unknown as Record<string, unknown>;
+    return todos.filter((e) =>
+      e.campo.startsWith('campo:')
+        ? JSON.stringify(this.campos()[e.campo.slice(6)] ?? null) !== JSON.stringify(this.camposOriginales[e.campo.slice(6)] ?? null)
+        : JSON.stringify(m[e.campo]) !== JSON.stringify(o[e.campo]),
+    );
+  });
+  protected readonly erroresVisibles = computed(() => (this.intentoGuardar() ? this.errores() : []));
+  private readonly pestanasError = computed(() => pestanasConError(this.erroresVisibles()));
+  protected readonly pestanasErrorTexto = computed(() =>
+    ORDEN_PESTANAS.filter((p) => this.pestanasError().has(p)).map((p) => TITULOS_PESTANA[p]).join(', '),
+  );
+  protected readonly resumenDomicilioFiscal = computed(() => {
+    const x = this.m();
+    return [x.colonia, x.municipio, x.estado].map((v) => v?.trim()).filter(Boolean).join(', ');
+  });
+
+  protected ir(p: Pestana): void {
+    this.pestana.set(p);
+    if (!this.visitadas().has(p)) this.visitadas.update((s) => new Set([...s, p]));
+  }
+
+  protected visitada(p: Pestana): boolean {
+    return this.visitadas().has(p);
+  }
+
+  protected tabConError(p: Pestana): boolean {
+    return this.pestanasError().has(p);
+  }
+
+  protected err(campo: string): string | null {
+    return this.erroresVisibles().find((e) => e.campo === campo)?.mensaje ?? null;
+  }
+
+  /** Lleva al primer campo inválido: abre su pestaña y le da el foco. */
+  private enfocarError(e: ErrorCampo): void {
+    this.ir(e.pestana);
+    setTimeout(() => {
+      const raiz = this.host.nativeElement;
+      const sel = `[data-campo="${e.campo}"], [data-campo-grupo="${e.campo}"]`;
+      const el = raiz.querySelector<HTMLElement>(sel);
+      const destino = el?.matches('input, select, textarea') ? el : el?.querySelector<HTMLElement>('input:not([type=hidden]), select, textarea');
+      destino?.focus();
+      el?.scrollIntoView?.({ block: 'center' });
+    });
+  }
 
   async ngOnInit(): Promise<void> {
     try {
@@ -417,9 +503,13 @@ export class ClienteFormularioComponent implements OnInit {
 
   protected async guardar(confirmarPosible = false): Promise<void> {
     if (this.guardando()) return; // doble clic / doble Enter
-    if (!this.m().nombre.trim()) {
-      this.pestana.set('general');
-      this.toast.advertencia('El nombre es obligatorio.');
+    // 105: se validan TODAS las pestañas antes de llamar al servidor (sin guardados parciales).
+    this.intentoGuardar.set(true);
+    const primero = primerError(this.errores());
+    if (primero) {
+      const n = this.errores().length;
+      this.toast.advertencia(n === 1 ? primero.mensaje : `Hay ${n} campos por corregir (${this.pestanasErrorTexto()}). ${primero.mensaje}`);
+      this.enfocarError(primero);
       return;
     }
     this.guardando.set(true);
@@ -481,11 +571,13 @@ export class ClienteFormularioComponent implements OnInit {
 
   private irAPestanaDelError(e: unknown): void {
     const msg = (e as { message?: string })?.message ?? '';
-    if (/RFC|USO_CFDI|CODIGO_POSTAL|FISCAL|razon_social|regimen/i.test(msg)) this.pestana.set('fiscal');
-    else if (/^(CP_|ASENTAMIENTO_|MUNICIPIO_|ESTADO_NO|CIUDAD_NO|LOCALIDAD_NO|PAIS_|SOLICITUD_|TIPO_VIALIDAD)/.test(msg)) this.pestana.set('fiscal');
-    else if (/DOMICILIO/i.test(msg)) this.pestana.set(this.esNuevo() ? 'domicilios' : 'fiscal');
-    else if (/CONTACTO/i.test(msg)) this.pestana.set('contactos');
-    else if (/CAMPO_|NOMBRE|TELEFONO|CORREO|CATALOGO|RESPONSABLE/i.test(msg)) this.pestana.set('general');
+    // Errores del servidor: se abre la pestaña donde se corrigen (el domicilio fiscal tiene la suya).
+    if (/CODIGO_POSTAL|DOMICILIO_FISCAL/i.test(msg)) this.ir('domfiscal');
+    else if (/^(CP_|ASENTAMIENTO_|MUNICIPIO_|ESTADO_NO|CIUDAD_NO|LOCALIDAD_NO|PAIS_|SOLICITUD_|TIPO_VIALIDAD)/.test(msg)) this.ir('domfiscal');
+    else if (/RFC|USO_CFDI|FISCAL|FACTURACION|razon_social|regimen/i.test(msg)) this.ir('fiscal');
+    else if (/DOMICILIO/i.test(msg)) this.ir(this.esNuevo() && this.licClientes ? 'domicilios' : 'domfiscal');
+    else if (/CONTACTO/i.test(msg)) this.ir('contactos');
+    else if (/CAMPO_|NOMBRE|TELEFONO|CORREO|CATALOGO|RESPONSABLE|TIPO_PERSONA/i.test(msg)) this.ir('general');
   }
 
   // ── Duplicados ─────────────────────────────────────────────────────────

@@ -49,3 +49,24 @@
 .btn-link-mini { background: none; border: none; padding: 4px 0; min-height: 30px; cursor: pointer; font: inherit; font-size: 12.5px; color: var(--technical, #1f4e79); }
 .btn-link-mini:hover { text-decoration: underline; }
 .dc-principal { flex-direction: row !important; align-items: center; gap: 6px !important; align-self: end; min-height: 38px; }
+
+// Mandato 91.4.3.2 (101–105) — pestañas del formulario: paneles vivos, marcas y errores por campo.
+.cf-tabs { flex-wrap: nowrap !important; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+.cf-tab-error { color: var(--danger, #b42318) !important; }
+.cf-tab-marca {
+  display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-left: 5px;
+  border-radius: 50%; background: var(--danger, #b42318); color: #fff; font-size: 11px; font-weight: 700; vertical-align: 1px;
+}
+.cf-panel[hidden] { display: none !important; }
+.cf-campo-error input, .cf-campo-error select, .cf-campo-error textarea { border-color: var(--danger, #b42318) !important; }
+.cf-error { display: block; color: var(--danger, #b42318); font-size: 12px; margin-top: 3px; font-weight: 500; }
+.cf-resumen-errores { margin: 8px 0 0; }
+.cf-span-3 { grid-column: span 3; }
+.cf-resumen-fiscal {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px;
+  padding: 8px 12px; border: 1px dashed var(--line); border-radius: 8px; font-size: 13.5px;
+  small { color: var(--ink-soft); }
+}
+.cf-desplegable { margin-top: 10px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+.cf-desplegable > summary { cursor: pointer; font-weight: 600; font-size: 13.5px; color: var(--heading-navy); }
+@media (max-width: 900px) { .cf-span-3 { grid-column: 1 / -1; } }

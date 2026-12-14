@@ -1,6 +1,6 @@
 @if (visible()) {
   <div class="modal-overlay show" (click)="cancelar()">
-    <form class="modal-box" style="max-width: 820px; width: 94%;" [formGroup]="form" (click)="$event.stopPropagation()" (ngSubmit)="guardar()">
+    <form class="modal-box cfm-caja" [class.cfm-completo]="modo() === 'completo'" [formGroup]="form" (click)="$event.stopPropagation()" (ngSubmit)="guardar()">
       <h3>{{ clienteEnEdicion() ? 'Editar cliente' : 'Nuevo cliente' }}</h3>
       @if (esGenerico) {
         <p class="hint" style="margin-top:-6px;">
@@ -9,60 +9,58 @@
         </p>
       }
 
-      <div class="edit-form form-grid-3col" style="margin-bottom: 10px;">
-        <label>
-          Nombre / Razón social
-          <input type="text" formControlName="nombre" />
-        </label>
-
-        <label>
-          RFC
-          <input type="text" formControlName="rfc" maxlength="13" style="text-transform: uppercase;" />
-        </label>
-
-        <label>
-          Teléfono (opcional)
-          <input type="text" formControlName="telefono" />
-        </label>
-
-        <label>
-          Correo (opcional)
-          <input type="email" formControlName="correo" />
-        </label>
-
-        <label class="full-span">
-          Lista de precio predeterminada (opcional)
-          <app-select-buscable [opciones]="opcionesListaPrecio()" formControlName="listaPrecioPredeterminadaId" placeholder="Buscar lista de precio…" />
-        </label>
-        <p class="hint full-span" style="margin: -8px 0 0;">
-          Se preselecciona en Cobro en cuanto se elige este cliente — se puede cambiar al vender.
-        </p>
-
-        @if (clienteEnEdicion()) {
-          <label class="checkbox-inline full-span">
-            <input type="checkbox" formControlName="activo" />
-            Activo
+      <!-- ── Contenido de cada sección (se reutiliza en el modo completo y en el rápido) ── -->
+      <ng-template #tplGeneral>
+        <div class="edit-form form-grid-3col cfm-grid">
+          <label class="full-span-2" [class.cfm-campo-error]="mostrarError('nombre')">
+            Nombre / Razón social *
+            <input type="text" formControlName="nombre" maxlength="200" />
+            @if (mostrarError('nombre')) {<small class="cfm-error">El nombre es obligatorio.</small>}
           </label>
-        }
-      </div>
+          <label>
+            Tipo de persona (opcional)
+            <select formControlName="tipoPersona">
+              <option value="">(sin especificar)</option>
+              <option value="fisica">Física</option>
+              <option value="moral">Moral</option>
+            </select>
+          </label>
+          @if (modo() === 'rapido') {
+            <ng-container *ngTemplateOutlet="tplRfc" />
+          }
+          <label>
+            Teléfono (opcional)
+            <input type="text" formControlName="telefono" maxlength="30" />
+          </label>
+          <label [class.cfm-campo-error]="mostrarError('correo')">
+            Correo (opcional)
+            <input type="email" formControlName="correo" maxlength="254" />
+            @if (mostrarError('correo')) {<small class="cfm-error">El correo no es válido.</small>}
+          </label>
+          <label [class.full-span]="modo() === 'rapido'">
+            Lista de precio predeterminada (opcional)
+            <app-select-buscable [opciones]="opcionesListaPrecio()" formControlName="listaPrecioPredeterminadaId" placeholder="Buscar lista de precio…" />
+            <small class="hint">Se preselecciona en Cobro al elegir este cliente; se puede cambiar al vender.</small>
+          </label>
+          @if (clienteEnEdicion()) {
+            <label class="checkbox-inline full-span">
+              <input type="checkbox" formControlName="activo" />
+              Activo
+            </label>
+          }
+        </div>
+      </ng-template>
 
-      <!-- Cambio 9: domicilio y régimen fiscal quedan colapsados por default
-           en un cliente nuevo (captura rápida desde Cobro) -- se abren solos
-           al editar uno que ya tenía algo capturado ahí (ver mostrarFiscal
-           en el componente). Ningún campo cambió de validador ni de nombre,
-           solo se reordenó la presentación. -->
-      <button
-        type="button"
-        class="btn-secondary small"
-        style="margin-bottom: 14px;"
-        (click)="mostrarFiscal.set(!mostrarFiscal())"
-        [attr.aria-expanded]="mostrarFiscal()"
-      >
-        {{ mostrarFiscal() ? '▾' : '▸' }} Datos fiscales y domicilio (opcional para venta rápida)
-      </button>
+      <ng-template #tplRfc>
+        <label [class.cfm-campo-error]="mostrarError('rfc')">
+          RFC *
+          <input type="text" formControlName="rfc" maxlength="13" style="text-transform: uppercase;" />
+          @if (mostrarError('rfc')) {<small class="cfm-error">El RFC es obligatorio (12 o 13 caracteres).</small>}
+        </label>
+      </ng-template>
 
-      @if (mostrarFiscal()) {
-        <div class="edit-form form-grid-3col" style="margin-bottom: 18px;">
+      <ng-template #tplFiscal>
+        <div class="edit-form form-grid-3col cfm-grid">
           <div class="tipo-producto-toggle full-span" role="group" aria-label="Tipo de contacto">
             <label class="checkbox-inline">
               <input type="radio" formControlName="esExtranjero" [value]="false" />
@@ -73,65 +71,112 @@
               Extranjero
             </label>
           </div>
-
-          <label>
+          @if (modo() === 'completo') {
+            <ng-container *ngTemplateOutlet="tplRfc" />
+          }
+          @if (form.controls.esExtranjero.value) {
+            <label>
+              Identificación fiscal extranjera (opcional)
+              <input type="text" formControlName="idFiscalExtranjero" maxlength="40" />
+            </label>
+          }
+          <label class="full-span-2">
+            Razón social fiscal (opcional)
+            <input type="text" formControlName="razonSocial" maxlength="300" />
+          </label>
+          <label class="full-span-2">
             Régimen fiscal (opcional)
             <app-select-buscable [opciones]="opcionesRegimenFiscal()" formControlName="regimenFiscalClave" placeholder="Buscar régimen…" />
           </label>
-
-          @if (usarComponenteGeo) {
-            <div class="full-span">
-              <h4 class="cfm-subtitulo">Domicilio fiscal</h4>
-              <app-domicilio-captura contexto="fiscal" [conReferencias]="false" [valor]="geo()" (valorCambio)="cambiarGeo($event)" />
-              @if (clienteEnEdicion() && !geoCargado()) {<small class="hint">Leyendo vínculos geográficos del cliente…</small>}
+          <label [class.cfm-campo-error]="mostrarError('usoCfdiClave')">
+            Uso de CFDI (opcional)
+            @if (usosAplicables().length) {
+              <select formControlName="usoCfdiClave">
+                <option value="">(sin uso)</option>
+                @for (u of usosAplicables(); track u.clave) {<option [value]="u.clave">{{ u.clave }} · {{ u.descripcion }}</option>}
+              </select>
+            } @else {
+              <input type="text" formControlName="usoCfdiClave" maxlength="4" style="text-transform: uppercase;" placeholder="p. ej. G03" />
+            }
+            @if (mostrarError('usoCfdiClave')) {<small class="cfm-error">Clave no válida (p. ej. G03).</small>}
+          </label>
+          <label class="full-span-2" [class.cfm-campo-error]="mostrarError('correoFacturacion')">
+            Correo de facturación (opcional)
+            <input type="email" formControlName="correoFacturacion" maxlength="254" />
+            @if (mostrarError('correoFacturacion')) {<small class="cfm-error">El correo de facturación no es válido.</small>}
+          </label>
+          @if (modo() === 'completo') {
+            <div class="full-span cfm-resumen">
+              <span><strong>Código postal fiscal:</strong> {{ cpFiscal() || 'sin capturar' }}</span>
+              <button type="button" class="btn-secondary small" (click)="ir('domfiscal')">Ir a Domicilio fiscal</button>
             </div>
-          } @else {
-            <label>
-              País
-              <input type="text" formControlName="pais" />
-            </label>
-
-            <label>
-              Estado
-              <input type="text" formControlName="estado" />
-            </label>
-
-            <label>
-              Municipio
-              <input type="text" formControlName="municipio" />
-            </label>
-
-            <label>
-              Localidad
-              <input type="text" formControlName="localidad" />
-            </label>
-
-            <label>
-              Código postal
-              <input type="text" formControlName="codigoPostal" />
-            </label>
-
-            <label>
-              Colonia
-              <input type="text" formControlName="colonia" />
-            </label>
-
-            <label>
-              Calle
-              <input type="text" formControlName="calle" />
-            </label>
-
-            <label>
-              Número exterior
-              <input type="text" formControlName="numeroExterior" />
-            </label>
-
-            <label>
-              Número interior (opcional)
-              <input type="text" formControlName="numeroInterior" />
-            </label>
           }
         </div>
+      </ng-template>
+
+      <ng-template #tplDomicilio>
+        @if (usarComponenteGeo) {
+          <div>
+            <app-domicilio-captura contexto="fiscal" [conReferencias]="false" [valor]="geo()" (valorCambio)="cambiarGeo($event)" />
+            @if (clienteEnEdicion() && !geoCargado()) {<small class="hint">Leyendo vínculos geográficos del cliente…</small>}
+          </div>
+        } @else {
+          <div class="edit-form form-grid-3col cfm-grid">
+            <label>País <input type="text" formControlName="pais" /></label>
+            <label>Estado <input type="text" formControlName="estado" /></label>
+            <label>Municipio <input type="text" formControlName="municipio" /></label>
+            <label>Localidad <input type="text" formControlName="localidad" /></label>
+            <label>Código postal <input type="text" formControlName="codigoPostal" /></label>
+            <label>Colonia <input type="text" formControlName="colonia" /></label>
+            <label>Calle <input type="text" formControlName="calle" /></label>
+            <label>Número exterior <input type="text" formControlName="numeroExterior" /></label>
+            <label>Número interior (opcional) <input type="text" formControlName="numeroInterior" /></label>
+          </div>
+        }
+      </ng-template>
+
+      @if (modo() === 'completo') {
+        <!-- 91.4.3.2 (106): mismo orden que el formulario de Clientes — General · Datos fiscales · Domicilio fiscal.
+             Funciona con licencia de solo Ventas; las secciones avanzadas viven en el módulo Clientes. -->
+        <div class="tab-bar" role="tablist">
+          @for (t of pestanas; track t.id) {
+            <button type="button" role="tab" class="tab-btn" [class.is-active]="pestana() === t.id" [class.cfm-tab-error]="tabConError(t.id)"
+                    [attr.aria-selected]="pestana() === t.id" (click)="ir(t.id)">
+              {{ t.titulo }}
+              @if (tabConError(t.id)) {<span class="cfm-tab-marca" aria-label="con errores">!</span>}
+            </button>
+          }
+        </div>
+        <div class="cfm-panel" role="tabpanel" [hidden]="pestana() !== 'general'">
+          <ng-container *ngTemplateOutlet="tplGeneral" />
+        </div>
+        @if (visitada('fiscal')) {
+          <div class="cfm-panel" role="tabpanel" [hidden]="pestana() !== 'fiscal'">
+            <ng-container *ngTemplateOutlet="tplFiscal" />
+          </div>
+        }
+        @if (visitada('domfiscal')) {
+          <div class="cfm-panel" role="tabpanel" [hidden]="pestana() !== 'domfiscal'">
+            <ng-container *ngTemplateOutlet="tplDomicilio" />
+          </div>
+        }
+      } @else {
+        <!-- Modo rápido (Cobro sin el módulo Clientes): general visible y lo fiscal colapsado (Cambio 9). -->
+        <ng-container *ngTemplateOutlet="tplGeneral" />
+        <button
+          type="button"
+          class="btn-secondary small"
+          style="margin: 4px 0 14px;"
+          (click)="mostrarFiscal.set(!mostrarFiscal())"
+          [attr.aria-expanded]="mostrarFiscal()"
+        >
+          {{ mostrarFiscal() ? '▾' : '▸' }} Datos fiscales y domicilio (opcional para venta rápida)
+        </button>
+        @if (mostrarFiscal()) {
+          <ng-container *ngTemplateOutlet="tplFiscal" />
+          <h4 class="cfm-subtitulo">Domicilio fiscal</h4>
+          <ng-container *ngTemplateOutlet="tplDomicilio" />
+        }
       }
 
       @if (confirmacionDuplicado(); as aviso) {
@@ -144,7 +189,7 @@
 
       <div class="modal-actions">
         <button type="button" class="btn-secondary" (click)="cancelar()">Cancelar</button>
-        <button type="submit" class="btn-primary" [disabled]="guardando()">{{ guardando() ? 'Guardando…' : 'Guardar' }}</button>
+        <button type="submit" class="btn-primary" [disabled]="guardando()">{{ guardando() ? 'Guardando…' : 'Guardar cliente' }}</button>
       </div>
     </form>
   </div>

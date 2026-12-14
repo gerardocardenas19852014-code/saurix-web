@@ -299,6 +299,7 @@
   <app-cliente-form-modal
     [visible]="modalClienteAbierto()"
     [clienteEnEdicion]="null"
+    modo="rapido"
     (guardado)="alGuardarCliente($event)"
     (cancelado)="modalClienteAbierto.set(false)"
   />
