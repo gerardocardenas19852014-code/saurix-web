@@ -13,6 +13,8 @@ export const environment = {
   moduloClientes: true,
   /** Mandato 91.4.2 — catálogo geográfico central (réplica local). */
   catalogoGeografico: true,
+  /** Mandato 91.4.3.3 — GPS del domicilio fiscal (script 130 en la réplica local). */
+  gpsDomicilioFiscal: true,
   conexiones: [
     {
       clave: 'local',

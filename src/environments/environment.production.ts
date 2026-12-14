@@ -6,6 +6,8 @@ export const environment = {
   moduloClientes: true,
   /** Mandato 91.4.2 — catálogo geográfico central (esquema `geografia` expuesto, D-72 / A-07). */
   catalogoGeografico: true,
+  /** Mandato 91.4.3.3 — GPS del domicilio fiscal (script 130 aplicado y verificado con 133, A-19). */
+  gpsDomicilioFiscal: true,
   // Proyectos de Supabase disponibles (ver core/services/conexion.ts).
   // Hoy uno solo: todos los clientes ahí, separados por empresa. Para darle
   // a un cliente su propia base, agrega otra entrada con su proyecto.

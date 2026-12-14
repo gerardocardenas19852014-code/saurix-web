@@ -192,20 +192,22 @@
               <app-domicilio-captura
                 contexto="fiscal"
                 [conReferencias]="false"
+                [geolocalizacion]="gpsFiscal"
                 [valor]="valorFiscal()"
                 [requeridos]="requeridosFiscal()"
                 (valorCambio)="cambiarFiscal($event)"
               />
               @if (err('codigo_postal'); as e) {<small class="cf-error">{{ e }}</small>}
             </div>
-            <details class="cf-desplegable">
-              <summary>Geolocalización del domicilio fiscal</summary>
-              <p class="hint" style="margin:6px 0 0;">
-                El núcleo del cliente todavía no guarda coordenadas del domicilio fiscal (requiere el cambio estructural propuesto
-                130, pendiente de autorización). Mientras tanto, la ubicación GPS y Google Maps están disponibles en «Domicilios
-                adicionales». No se solicita ningún permiso de ubicación desde esta pestaña.
-              </p>
-            </details>
+            @if (!gpsFiscal) {
+              <details class="cf-desplegable">
+                <summary>Geolocalización del domicilio fiscal</summary>
+                <p class="hint" style="margin:6px 0 0;">
+                  La ubicación del domicilio fiscal se habilitará al aplicar el script 130 (D-85). Mientras tanto, la ubicación GPS y
+                  Google Maps están disponibles en «Domicilios adicionales». No se solicita ningún permiso de ubicación desde esta pestaña.
+                </p>
+              </details>
+            }
           </div>
         }
 

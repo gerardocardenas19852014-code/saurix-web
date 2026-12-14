@@ -77,9 +77,15 @@ interface Modelo {
   asentamiento_id: number | null;
   solicitud_alta_id: number | null;
   tipo_vialidad_id: number | null;
+  // Mandato 91.4.3.3 (D-85) — ubicación del domicilio fiscal (solo con FUNCIONES_SERVIDOR.gpsDomicilioFiscal).
+  latitud: number | null;
+  longitud: number | null;
+  precision_metros: number | null;
+  origen_ubicacion: 'gps' | 'manual' | null;
 }
 
-const NUCLEO: (keyof Modelo)[] = [
+/** Llaves del núcleo que se envían (las geográficas y de ubicación dependen de las banderas de servidor). */
+const nucleo = (): (keyof Modelo)[] => [
   'nombre', 'telefono', 'correo', 'tipo_persona', 'rfc', 'razon_social', 'regimen_fiscal_clave', 'uso_cfdi_clave',
   'correo_facturacion', 'es_extranjero', 'id_fiscal_extranjero', 'pais', 'codigo_postal', 'calle', 'numero_exterior',
   'numero_interior', 'colonia', 'localidad', 'municipio', 'estado', 'lista_precio_predeterminada_id',
@@ -87,6 +93,8 @@ const NUCLEO: (keyof Modelo)[] = [
   ...(FUNCIONES_SERVIDOR.catalogoGeografico
     ? (['ciudad', 'pais_id', 'estado_id', 'municipio_id', 'ciudad_id', 'localidad_id', 'asentamiento_id', 'solicitud_alta_id', 'tipo_vialidad_id'] as const)
     : []),
+  // Mandato 91.4.3.3 (D-85): ubicación del domicilio fiscal, solo cuando el servidor tiene el script 130.
+  ...(FUNCIONES_SERVIDOR.gpsDomicilioFiscal ? (['latitud', 'longitud', 'precision_metros', 'origen_ubicacion'] as const) : []),
 ];
 /** Llaves del domicilio fiscal que administra el componente universal. */
 const LLAVES_FISCAL_TEXTO = ['pais', 'codigo_postal', 'calle', 'numero_exterior', 'numero_interior', 'colonia', 'localidad', 'municipio', 'estado', 'ciudad'] as const;
@@ -99,7 +107,7 @@ const VACIO: Modelo = {
   es_extranjero: false, id_fiscal_extranjero: '', pais: 'México', codigo_postal: '', calle: '', numero_exterior: '',
   numero_interior: '', colonia: '', localidad: '', municipio: '', estado: '', lista_precio_predeterminada_id: null,
   ciudad: '', pais_id: null, estado_id: null, municipio_id: null, ciudad_id: null, localidad_id: null, asentamiento_id: null,
-  solicitud_alta_id: null, tipo_vialidad_id: null,
+  solicitud_alta_id: null, tipo_vialidad_id: null, latitud: null, longitud: null, precision_metros: null, origen_ubicacion: null,
 };
 
 /**
@@ -154,6 +162,10 @@ export class ClienteFormularioComponent implements OnInit {
   protected readonly domicilios = signal<DomicilioCaptura[]>([]);
   /** Situación de la solicitud de alta del domicilio fiscal provisional (solo lectura). */
   protected readonly fiscalSituacion = signal<SituacionSolicitud | null>(null);
+  /** Fecha en que el servidor registró la ubicación fiscal (solo lectura). */
+  protected readonly fiscalFechaUbicacion = signal<string | null>(null);
+  /** D-85: GPS del domicilio fiscal disponible (script 130 aplicado). */
+  protected readonly gpsFiscal = FUNCIONES_SERVIDOR.gpsDomicilioFiscal;
   /** Domicilio fiscal para el componente universal (D-40: una sola fuente, en el núcleo). */
   protected readonly valorFiscal = computed<DomicilioGeo>(() => {
     const x = this.m();
@@ -164,6 +176,8 @@ export class ClienteFormularioComponent implements OnInit {
       localidad_id: x.localidad_id, colonia: t(x.colonia), asentamiento_id: x.asentamiento_id, solicitud_alta_id: x.solicitud_alta_id,
       tipo_vialidad_id: x.tipo_vialidad_id, calle: t(x.calle), numero_exterior: t(x.numero_exterior), numero_interior: t(x.numero_interior),
       solicitud_situacion: this.fiscalSituacion(),
+      latitud: x.latitud, longitud: x.longitud, precision_metros: x.precision_metros, origen_ubicacion: x.origen_ubicacion,
+      fecha_geolocalizacion: this.fiscalFechaUbicacion(),
     };
   });
   protected readonly requeridosFiscal = computed(() => (this.requerido('codigo_postal') ? ['codigo_postal'] : []));
@@ -370,8 +384,13 @@ export class ClienteFormularioComponent implements OnInit {
       asentamiento_id: df.asentamiento_id ?? null,
       solicitud_alta_id: df.solicitud_alta_id ?? null,
       tipo_vialidad_id: df.tipo_vialidad_id ?? null,
+      latitud: df.latitud ?? null,
+      longitud: df.longitud ?? null,
+      precision_metros: df.precision_metros ?? null,
+      origen_ubicacion: df.origen_ubicacion === 'gps' || df.origen_ubicacion === 'manual' ? df.origen_ubicacion : null,
     };
     this.fiscalSituacion.set(df.solicitud_situacion ?? null);
+    this.fiscalFechaUbicacion.set(df.fecha_geolocalizacion ?? null);
     if (this.licVentas) {
       const v = await this.api.fichaVentas(id).catch(() => null);
       modelo.lista_precio_predeterminada_id = v?.lista_precio_predeterminada_id ?? null;
@@ -411,6 +430,13 @@ export class ClienteFormularioComponent implements OnInit {
       const n = { ...x };
       for (const k of LLAVES_FISCAL_TEXTO) n[k] = (v[k] ?? '') as string;
       for (const k of LLAVES_FISCAL_ID) n[k] = v[k] ?? null;
+      if (this.gpsFiscal) {
+        // D-85: la ubicación solo llega aquí después de que el usuario la CONFIRMA en el componente universal.
+        n.latitud = v.latitud ?? null;
+        n.longitud = v.longitud ?? null;
+        n.precision_metros = v.precision_metros ?? null;
+        n.origen_ubicacion = v.origen_ubicacion === 'gps' || v.origen_ubicacion === 'manual' ? v.origen_ubicacion : null;
+      }
       return n;
     });
     if (v.solicitud_situacion !== undefined) this.fiscalSituacion.set(v.solicitud_situacion ?? null);
@@ -461,7 +487,7 @@ export class ClienteFormularioComponent implements OnInit {
 
   private datosAlta(): DatosCliente {
     const d: Record<string, unknown> = {};
-    for (const k of NUCLEO) {
+    for (const k of nucleo()) {
       if (k === 'lista_precio_predeterminada_id' && !this.licVentas) continue;
       const v = this.valor(k);
       if (v !== null && v !== '' && !(k === 'es_extranjero' && v === false)) d[k] = v;
@@ -484,7 +510,7 @@ export class ClienteFormularioComponent implements OnInit {
   /** Solo las claves que cambiaron (actualización parcial). */
   private datosCambio(): DatosCliente {
     const d: Record<string, unknown> = {};
-    const claves = [...NUCLEO, ...(this.licClientes ? AVANZADO : [])];
+    const claves = [...nucleo(), ...(this.licClientes ? AVANZADO : [])];
     for (const k of claves) {
       if (k === 'lista_precio_predeterminada_id' && !this.licVentas) continue;
       if (JSON.stringify(this.m()[k]) !== JSON.stringify(this.original[k])) d[k] = this.valor(k);

@@ -16,7 +16,9 @@ import { DomicilioCapturaComponent } from '../../../shared/geografia/domicilio-c
 import { DOMICILIO_GEO_VACIO, DomicilioGeo } from '../../../shared/geografia/geografia.models';
 
 /** Columnas del núcleo que la vista de compatibilidad `ventas.cliente` no expone (91.4.3.1 · D-78). */
-const COLUMNAS_GEO = 'pais,pais_id,codigo_postal,estado,estado_id,municipio,municipio_id,ciudad,ciudad_id,localidad,localidad_id,colonia,asentamiento_id,solicitud_alta_id,tipo_vialidad_id,calle,numero_exterior,numero_interior,fecha_modificacion,fecha_creacion';
+const columnasGeo = (): string => 'pais,pais_id,codigo_postal,estado,estado_id,municipio,municipio_id,ciudad,ciudad_id,localidad,localidad_id,colonia,asentamiento_id,solicitud_alta_id,tipo_vialidad_id,calle,numero_exterior,numero_interior,fecha_modificacion,fecha_creacion'
+  // 91.4.3.3 (D-85): ubicación del domicilio fiscal, solo con el script 130 aplicado.
+  + (FUNCIONES_SERVIDOR.gpsDomicilioFiscal ? ',latitud,longitud,precision_metros,origen_ubicacion,fecha_geolocalizacion' : '');
 /** Datos fiscales del núcleo que la vista `ventas.cliente` tampoco expone (91.4.3.2 · corrección 106). */
 const COLUMNAS_FISCALES = 'tipo_persona,razon_social,uso_cfdi_clave,correo_facturacion,id_fiscal_extranjero,fecha_modificacion,fecha_creacion';
 type PestanaVentas = 'general' | 'fiscal' | 'domfiscal';
@@ -122,6 +124,8 @@ export class ClienteFormModalComponent {
   /** 91.4.3.1 (D-78): con el catálogo geográfico activo, el domicilio fiscal se captura con el componente
    *  universal (misma fuente única del núcleo). No requiere licencia de Clientes: basta la de Ventas. */
   protected readonly usarComponenteGeo = FUNCIONES_SERVIDOR.catalogoGeografico;
+  /** D-85: GPS del domicilio fiscal (script 130). */
+  protected readonly gpsFiscal = FUNCIONES_SERVIDOR.gpsDomicilioFiscal;
   protected readonly geo = signal<DomicilioGeo>({ ...DOMICILIO_GEO_VACIO });
   /** true cuando ya se leyeron los vínculos geográficos del cliente en edición (o es un alta). Mientras sea
    *  false NO se envían ids geográficos, para no borrar vínculos existentes por una lectura fallida. */
@@ -337,16 +341,17 @@ export class ClienteFormModalComponent {
     }
     this.geoCargado.set(false);
     void (async () => {
-      const { data, error } = await this.sb.schema('clientes').from('cliente').select(COLUMNAS_GEO).eq('id', cliente.id).maybeSingle();
+      const { data, error } = await this.sb.schema('clientes').from('cliente').select(columnasGeo()).eq('id', cliente.id).maybeSingle();
       if (lectura !== this.lecturaGeo) return; // se abrió otro cliente
       if (error || !data) {
         // Sin vínculos legibles: el domicilio se muestra en texto y se guarda sin tocar los ids existentes.
         console.warn('[ventas/clientes] no se leyeron los vínculos geográficos:', error?.message);
         return;
       }
-      const d = data as Record<string, unknown>;
+      const d = data as unknown as Record<string, unknown>;
       const geo: DomicilioGeo = { ...this.geo() };
       for (const k of Object.keys(DOMICILIO_GEO_VACIO) as (keyof DomicilioGeo)[]) if (k in d) (geo as unknown as Record<string, unknown>)[k] = d[k] ?? null;
+      if ('fecha_geolocalizacion' in d) geo.fecha_geolocalizacion = (d['fecha_geolocalizacion'] as string | null) ?? null;
       this.geo.set(geo);
       this.geoCargado.set(true);
     })();
@@ -508,6 +513,11 @@ export class ClienteFormModalComponent {
       if (this.geoCargado()) {
         Object.assign(datos, { ciudad: tg(g.ciudad) });
         for (const k of LLAVES_ID_GEO) (datos as Record<string, unknown>)[k] = g[k] ?? null;
+        if (this.gpsFiscal) {
+          // D-85: coordenadas confirmadas por el usuario en el componente universal (nunca automáticas).
+          const origen = g.origen_ubicacion === 'gps' || g.origen_ubicacion === 'manual' ? g.origen_ubicacion : null;
+          Object.assign(datos, { latitud: g.latitud ?? null, longitud: g.longitud ?? null, precision_metros: g.precision_metros ?? null, origen_ubicacion: origen });
+        }
       }
     }
     const edicion = this.clienteEnEdicion();

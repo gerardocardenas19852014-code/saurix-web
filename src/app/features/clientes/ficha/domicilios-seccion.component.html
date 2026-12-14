@@ -5,6 +5,12 @@
     <div class="panel sec-fiscal">
       <strong>Domicilio fiscal</strong>
       <span>{{ resumenFiscal(f) }}</span>
+      <!-- 91.4.3.3 (110): mismos accesos a Google Maps que los domicilios adicionales, con la ubicación fiscal si existe. -->
+      <span class="sec-mapas">
+        <button type="button" class="btn-link-mini" (click)="abrirMapa($any(f))" [title]="tieneUbicacion($any(f)) ? 'Abrir ubicación en Google Maps' : 'Buscar la dirección en Google Maps (aproximada)'">🗺️ Maps</button>
+        <button type="button" class="btn-link-mini" (click)="comoLlegar($any(f))">🧭 Cómo llegar</button>
+        @if (tieneUbicacion($any(f))) {<button type="button" class="btn-link-mini" (click)="copiar($any(f), 'ubicacion')">📋 Ubicación</button>}
+      </span>
       <button type="button" class="btn-secondary small" (click)="irAFiscal.emit()">Ver domicilio fiscal</button>
     </div>
   }

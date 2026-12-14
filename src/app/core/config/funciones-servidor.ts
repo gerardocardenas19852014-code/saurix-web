@@ -26,6 +26,10 @@ const MODULO_CLIENTES = (environment as { moduloClientes?: boolean }).moduloClie
  *  los scripts y exponer el esquema (plan de publicación 91.4.2). */
 const CATALOGO_GEOGRAFICO = (environment as { catalogoGeografico?: boolean }).catalogoGeografico === true;
 
+/** Mandato 91.4.3.3 (D-85) — coordenadas del domicilio fiscal en el núcleo (script 130). Solo la configuración LOCAL
+ *  lo declara; en PRODUCCIÓN se agrega al environment DESPUÉS de aplicar y verificar el script 130 (133). */
+const GPS_DOMICILIO_FISCAL = CATALOGO_GEOGRAFICO && (environment as { gpsDomicilioFiscal?: boolean }).gpsDomicilioFiscal === true;
+
 export const FUNCIONES_SERVIDOR = {
   /** B1 · ventas.fn_clientes_buscar — Clientes: búsqueda en 4 campos con
    *  índices bajo RLS, página, orden y conteo en una llamada. */
@@ -86,4 +90,7 @@ export const FUNCIONES_SERVIDOR = {
    *  catálogo postal, solicitudes de alta, geolocalización y la sección Seguridad › Catálogos generales.
    *  Con false los domicilios se capturan en texto libre (como antes) y no se envían las llaves nuevas. */
   catalogoGeografico: CATALOGO_GEOGRAFICO,
+  /** Mandato 91.4.3.3 · D-85 (script 130) — GPS del domicilio fiscal (latitud, longitud, precisión y origen en el
+   *  núcleo). Con false la pestaña Domicilio fiscal no ofrece geolocalización y no se envían esas llaves. */
+  gpsDomicilioFiscal: GPS_DOMICILIO_FISCAL,
 } as const;

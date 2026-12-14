@@ -117,7 +117,7 @@
       <ng-template #tplDomicilio>
         @if (usarComponenteGeo) {
           <div>
-            <app-domicilio-captura contexto="fiscal" [conReferencias]="false" [valor]="geo()" (valorCambio)="cambiarGeo($event)" />
+            <app-domicilio-captura contexto="fiscal" [conReferencias]="false" [geolocalizacion]="gpsFiscal" [valor]="geo()" (valorCambio)="cambiarGeo($event)" />
             @if (clienteEnEdicion() && !geoCargado()) {<small class="hint">Leyendo vínculos geográficos del cliente…</small>}
           </div>
         } @else {

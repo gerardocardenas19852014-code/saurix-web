@@ -188,6 +188,64 @@ describe('91.4.3.2 · formulario de Clientes por pestañas', () => {
     expect(datos['domicilios']).toBeUndefined();
   });
 
+  describe('91.4.3.3 · GPS del domicilio fiscal (D-85, correcciones 109–117)', () => {
+    const banderas = FUNCIONES_SERVIDOR as unknown as { gpsDomicilioFiscal: boolean };
+    const gps = { latitud: 25.4232, longitud: -101.0053, precision_metros: 12, origen_ubicacion: 'gps' as const };
+    let pedidas = 0;
+    beforeEach(() => {
+      pedidas = 0;
+      Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition: () => pedidas++ } });
+    });
+    afterEach(() => (banderas.gpsDomicilioFiscal = false));
+
+    it('117: sin el script 130 (bandera apagada) no hay GPS fiscal ni se envían coordenadas', async () => {
+      banderas.gpsDomicilioFiscal = false;
+      const { f, c, el } = await crear(null);
+      await abrir(f, el, 'domfiscal');
+      expect(el.querySelector('.dc-geo')).toBeNull();
+      expect(el.querySelector('.cf-desplegable')).not.toBeNull();
+      c['cambiar']('nombre', 'Ana');
+      c['cambiarFiscal']({ ...c['valorFiscal'](), ...gps });
+      await c['guardar']();
+      expect(Object.keys(argumentos['alta'][0] as object)).not.toContain('latitud');
+    });
+
+    it('109/110/117: con el script 130 la pestaña reutiliza la geolocalización del componente universal, sin pedir permiso al abrir', async () => {
+      banderas.gpsDomicilioFiscal = true;
+      const { f, el } = await crear(null);
+      await abrir(f, el, 'domfiscal');
+      expect(el.querySelector('.dc-geo')).not.toBeNull();
+      expect(el.querySelector('.cf-desplegable')).toBeNull();
+      expect(pedidas).toBe(0);
+    });
+
+    it('109/111: el alta envía latitud, longitud, precisión y origen confirmados (fecha y usuario los fija el servidor)', async () => {
+      banderas.gpsDomicilioFiscal = true;
+      const { c } = await crear(null);
+      c['cambiar']('nombre', 'Ana');
+      c['cambiarFiscal']({ ...c['valorFiscal'](), ...gps });
+      await c['guardar']();
+      const d = argumentos['alta'][0] as Record<string, unknown>;
+      expect(d).toMatchObject(gps);
+      expect(d['fecha_geolocalizacion']).toBeUndefined();
+      expect(d['usuario_geolocalizacion_id']).toBeUndefined();
+    });
+
+    it('112/115: editar otro dato conserva la ubicación (no se envía); eliminarla envía las cuatro llaves en nulo', async () => {
+      banderas.gpsDomicilioFiscal = true;
+      respuestas['fichaFiscal'] = { ...fiscal, domicilio_fiscal: { ...fiscal.domicilio_fiscal, ...gps, fecha_geolocalizacion: '2026-12-14T10:00:00Z' } };
+      const { c } = await crear(7);
+      expect(c['valorFiscal']().latitud).toBe(25.4232);
+      c['cambiar']('telefono', '8441234567');
+      await c['guardar']();
+      expect(argumentos['actualizar'][1]).toEqual({ telefono: '8441234567' });
+      c['cambiarFiscal']({ ...c['valorFiscal'](), latitud: null, longitud: null, precision_metros: null, origen_ubicacion: null });
+      await c['guardar']();
+      expect(argumentos['actualizar'][1]).toMatchObject({ latitud: null, longitud: null, precision_metros: null, origen_ubicacion: null });
+      respuestas['fichaFiscal'] = fiscal;
+    });
+  });
+
   it('edición: un dato histórico sin tocar no bloquea guardar otro cambio (lo decide el servidor)', async () => {
     respuestas['fichaFiscal'] = { ...fiscal, tipo_persona: 'moral' }; // RFC de 13 con persona moral (histórico)
     const { c } = await crear(7);

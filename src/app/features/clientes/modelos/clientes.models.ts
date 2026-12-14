@@ -370,6 +370,13 @@ export interface DomicilioFiscal {
   solicitud_alta_id?: number | null;
   asentamiento_provisional?: boolean;
   solicitud_situacion?: SituacionSolicitud | null;
+  // Mandato 91.4.3.3 (D-85, script 130): ubicación del domicilio fiscal en el núcleo.
+  latitud?: number | null;
+  longitud?: number | null;
+  precision_metros?: number | null;
+  origen_ubicacion?: 'gps' | 'manual' | 'proveedor' | null;
+  fecha_geolocalizacion?: string | null;
+  usuario_geolocalizacion_id?: number | null;
 }
 
 export interface FichaFiscal {
