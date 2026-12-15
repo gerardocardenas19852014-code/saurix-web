@@ -8,6 +8,10 @@ export const environment = {
   catalogoGeografico: true,
   /** Mandato 91.4.3.3 — GPS del domicilio fiscal (script 130 aplicado y verificado con 133, A-19). */
   gpsDomicilioFiscal: true,
+  /** Mandato 91.4.3.5 — documentos de clientes: consulta de metadatos con paginación del servidor (script 142 aplicado y
+   *  verificado, A-24). La CARGA sigue deshabilitada: `documentosCarga` no se declara (false) y el servidor la rechaza
+   *  mientras `clientes_documentos_habilitados = 'no'`. */
+  documentosServidor: true,
   // Proyectos de Supabase disponibles (ver core/services/conexion.ts).
   // Hoy uno solo: todos los clientes ahí, separados por empresa. Para darle
   // a un cliente su propia base, agrega otra entrada con su proyecto.

@@ -92,7 +92,7 @@
           @if (!soloLectura()) {
             <td class="grid-actions-col" data-label="Acciones">
               <div class="grid-actions-inner">
-                @if (accionExtra2EtiquetaFn()) {
+                @if (accionExtra2EtiquetaFn() && accionExtra2EtiquetaFn()!(fila)) {
                   <button
                     type="button"
                     class="btn-secondary small grid-action-icon"

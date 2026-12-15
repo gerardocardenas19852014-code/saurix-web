@@ -1,0 +1,133 @@
+<form class="grid-toolbar doc-toolbar" (ngSubmit)="buscar()">
+  <button type="submit" hidden aria-hidden="true" tabindex="-1"></button>
+  <div class="doc-acciones">
+    @if (cargaHabilitada && !soloLectura()) {
+      <button type="button" class="toolbar-btn" title="Agregar documento" (click)="abrirCarga()">+ Agregar documento</button>
+    }
+    <button type="submit" class="btn-primary small" title="Buscar">🔍 Buscar</button>
+    <button type="button" class="btn-secondary small" title="Limpiar filtros (no consulta)" (click)="limpiar()">Limpiar filtros</button>
+  </div>
+  <div class="doc-filtros">
+    <label class="doc-filtro doc-filtro-texto">
+      <span>Buscar</span>
+      <input type="search" name="texto" placeholder="Nombre del archivo…" aria-label="Nombre del archivo" [ngModel]="edicion().texto" (ngModelChange)="cambiar('texto', $event)" />
+    </label>
+    <label class="doc-filtro">
+      <span>Tipo</span>
+      <select name="tipo" aria-label="Tipo de archivo" [ngModel]="edicion().tipo" (ngModelChange)="cambiar('tipo', $event)">
+        <option [ngValue]="null">Todos los tipos</option>
+        <option ngValue="application/pdf">PDF</option>
+        <option ngValue="image/jpeg">JPG</option>
+        <option ngValue="image/png">PNG</option>
+      </select>
+    </label>
+  </div>
+</form>
+
+@if (!cargaHabilitada) {
+  <p class="doc-aviso" role="status">La carga de documentos todavía no está disponible.</p>
+}
+
+@if (!haBuscado()) {
+  <p class="empty">Presiona Buscar para consultar los documentos del cliente.</p>
+} @else if (!cargando() && !total()) {
+  <p class="empty">{{ conFiltros() ? 'No hay documentos que coincidan con la búsqueda.' : 'Este cliente no tiene documentos.' }}</p>
+} @else {
+  <app-data-table
+    [tamanoPagina]="porPagina"
+    [columnas]="columnas"
+    [filas]="filas()"
+    [cargando]="cargando()"
+    [modoServidor]="true"
+    [paginaExterna]="pagina()"
+    [totalExterno]="total()"
+    [campoOrdenExterno]="campoOrden()"
+    [direccionOrdenExterno]="descendente() ? 'desc' : 'asc'"
+    [ocultarEditarEliminar]="true"
+    [compacto]="true"
+    accionExtra3Etiqueta="👁"
+    accionExtra3Titulo="Ver o descargar (enlace temporal)"
+    [accionExtra3Icono]="true"
+    [accionExtra2EtiquetaFn]="puedeEliminarAlguno() ? etiquetaEliminar : undefined"
+    accionExtra2Titulo="Eliminar documento"
+    (accionExtra3)="abrir($event)"
+    (accionExtra2)="pedirEliminar($event)"
+    (paginaCambio)="cambiarPagina($event)"
+    (ordenCambio)="cambiarOrden($any($event))"
+  />
+}
+
+@if (vistaPrevia(); as v) {
+  <div class="modal-overlay show" role="dialog" aria-modal="true" [attr.aria-label]="'Vista previa de ' + v.nombre" (click)="vistaPrevia.set(null)">
+    <div class="modal-box doc-vista" (click)="$event.stopPropagation()">
+      <h3>{{ v.nombre }}</h3>
+      <img [src]="v.url" [alt]="v.nombre" referrerpolicy="no-referrer" />
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" (click)="descargarVista()">⇩ Descargar</button>
+        <button type="button" class="btn-primary" (click)="vistaPrevia.set(null)">Cerrar</button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (dialogoCarga()) {
+  <div class="modal-overlay show" role="dialog" aria-modal="true" aria-label="Agregar documento">
+    <div class="modal-box doc-carga">
+      <h3>Agregar documento</h3>
+      <p>PDF, JPG o PNG de hasta {{ tamanoMaximoMb }} MB. El servidor revisa el contenido real del archivo antes de publicarlo.</p>
+      <div class="edit-form doc-form">
+        <label>
+          Archivo
+          <input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" [disabled]="cargaActiva()" (change)="elegirArchivo($event)" />
+        </label>
+        @if (errorArchivo()) {<p class="doc-error" role="alert">{{ errorArchivo() }}</p>}
+        @if (archivo(); as a) {<small class="hint">{{ a.name }} · {{ tamano(a.size) }}</small>}
+        <label>
+          Categoría (opcional)
+          <input type="text" maxlength="80" [disabled]="cargaActiva()" [value]="categoria()" (input)="categoria.set($any($event.target).value)" />
+        </label>
+        <label>
+          Descripción (opcional)
+          <input type="text" maxlength="500" [disabled]="cargaActiva()" [value]="descripcion()" (input)="descripcion.set($any($event.target).value)" />
+        </label>
+      </div>
+      @if (carga(); as c) {
+        <div class="doc-progreso" role="status" aria-live="polite">
+          <ol class="doc-etapas">
+            <li [class.hecha]="c.etapa !== 'preparando'" [class.actual]="c.etapa === 'preparando'">Preparando</li>
+            <li [class.hecha]="['validando','confirmando','completado'].includes(c.etapa)" [class.actual]="c.etapa === 'cargando'">Cargando</li>
+            <li [class.hecha]="['confirmando','completado'].includes(c.etapa)" [class.actual]="c.etapa === 'validando'">Validando</li>
+            <li [class.hecha]="c.etapa === 'completado'" [class.actual]="c.etapa === 'confirmando'">Confirmando</li>
+          </ol>
+          @if (porcentaje() !== null) {
+            <progress [value]="c.enviados" [max]="c.total"></progress>
+            <small>{{ tamano(c.enviados) }} de {{ tamano(c.total) }} ({{ porcentaje() }}%)</small>
+          } @else if (c.etapa === 'validando') {
+            <small>Revisando el contenido del archivo…</small>
+          }
+          @if (c.etapa === 'completado') {<p class="doc-ok">✓ {{ c.mensaje }}</p>}
+          @if (c.etapa === 'error') {<p class="doc-error" role="alert">{{ c.mensaje }}</p>}
+        </div>
+      }
+      <div class="modal-actions">
+        @if (cargaActiva()) {
+          <button type="button" class="btn-secondary" [disabled]="carga()?.etapa !== 'cargando'" (click)="cancelarCarga()">Cancelar carga</button>
+        } @else {
+          <button type="button" class="btn-secondary" (click)="cerrarCarga()">{{ carga()?.etapa === 'completado' ? 'Cerrar' : 'Cancelar' }}</button>
+          @if (carga()?.etapa !== 'completado') {
+            <button type="button" class="btn-primary" [disabled]="!archivo()" (click)="subir()">{{ carga()?.etapa === 'error' ? 'Reintentar' : 'Cargar' }}</button>
+          }
+        }
+      </div>
+    </div>
+  </div>
+}
+
+<app-confirm-dialog
+  [visible]="porEliminar() !== null"
+  titulo="Eliminar documento"
+  [mensaje]="'¿Eliminar «' + (porEliminar()?.nombre_archivo ?? '') + '»? El archivo se retira del almacenamiento y el registro conserva su historial.'"
+  textoConfirmar="Eliminar"
+  (confirmar)="eliminar()"
+  (cancelar)="porEliminar.set(null)"
+/>

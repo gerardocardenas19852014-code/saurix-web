@@ -37,7 +37,17 @@ import {
   ContactoCaptura,
   Contacto,
   VistaPreviaPerfil,
+  DocumentoPreparado,
+  OrdenDocumentos,
+  PaginaDocumentos,
+  ResultadoValidacionDocumento,
+  TipoDocumento,
 } from '../modelos/clientes.models';
+
+/** Vigencia de los enlaces firmados de vista previa/descarga (se crean al hacer clic, nunca se guardan). */
+const SEGUNDOS_ENLACE_DOCUMENTO = 60;
+/** Función de servidor que valida el contenido real del archivo antes de publicarlo (D-42). */
+const FUNCION_VALIDAR_DOCUMENTO = 'clientes-documento-validar';
 
 /** Columnas explícitas (nunca `select('*')`). */
 const COLUMNAS_CATALOGO = 'id,clave,nombre,descripcion,orden,activo';
@@ -64,7 +74,8 @@ const COLUMNAS_PARAMETROS =
  */
 @Injectable({ providedIn: 'root' })
 export class ClientesApiService {
-  private readonly sb: SupabaseClient = inject(SupabaseService).cliente;
+  private readonly supabase = inject(SupabaseService);
+  private readonly sb: SupabaseClient = this.supabase.cliente;
 
   private get esquema() {
     return this.sb.schema('clientes');
@@ -399,5 +410,120 @@ export class ClientesApiService {
     const { data, error } = await this.sb.schema('inventario').from('tipo_lista_precio').select('id,nombre').eq('activo', true).order('nombre').limit(200);
     if (error) throw error;
     return (data ?? []) as { id: number; nombre: string }[];
+  }
+
+  // ── Documentos (Mandato 91.4.3.4 · script 142) ─────────────────────────────
+
+  /** `fn_documentos_buscar` — solo metadatos de la página pedida + conteo real. Nunca descarga archivos. */
+  documentosBuscar(
+    clienteId: number,
+    filtros: { texto: string; tipo: TipoDocumento | null },
+    orden: OrdenDocumentos,
+    descendente: boolean,
+    desde: number,
+    cantidad: number,
+    signal?: AbortSignal,
+  ): Promise<PaginaDocumentos> {
+    return this.rpc<PaginaDocumentos>(
+      'fn_documentos_buscar',
+      {
+        p_cliente_id: clienteId,
+        // GET: supabase-js convierte null en el texto «null»; los filtros vacíos se OMITEN (el servidor usa su valor por omisión).
+        p_texto: filtros.texto.trim() || undefined,
+        p_tipo: filtros.tipo ?? undefined,
+        p_orden: orden,
+        p_descendente: descendente,
+        p_desde: Math.max(0, desde),
+        p_cantidad: Math.min(100, Math.max(1, cantidad)),
+      },
+      { get: true, signal },
+    );
+  }
+
+  /** Enlace firmado de corta duración, creado bajo demanda (solo documentos disponibles de la empresa). */
+  async documentoEnlace(id: number, descargar: boolean): Promise<{ url: string; nombre: string; tipo: string }> {
+    const acceso = await this.rpc<{ bucket: string; ruta: string; nombre_archivo: string; tipo_mime: string }>('fn_documento_acceso', { p_id: id });
+    const { data, error } = await this.sb.storage
+      .from(acceso.bucket)
+      .createSignedUrl(acceso.ruta, SEGUNDOS_ENLACE_DOCUMENTO, descargar ? { download: acceso.nombre_archivo } : undefined);
+    if (error || !data?.signedUrl) throw error ?? new Error('DOCUMENTO_NO_DISPONIBLE');
+    return { url: data.signedUrl, nombre: acceso.nombre_archivo, tipo: acceso.tipo_mime };
+  }
+
+  /** Paso 1: reserva el registro en cuarentena (idempotente con la clave de operación). */
+  documentoPreparar(
+    clienteId: number,
+    archivo: { nombre: string; tipo: string; tamano: number },
+    datos: { categoria: string | null; descripcion: string | null },
+    claveOperacion: string,
+  ): Promise<DocumentoPreparado> {
+    return this.rpc<DocumentoPreparado>('fn_documento_preparar', {
+      p_cliente_id: clienteId,
+      p_nombre_archivo: archivo.nombre,
+      p_tipo_mime: archivo.tipo,
+      p_tamano_bytes: archivo.tamano,
+      p_categoria: datos.categoria,
+      p_descripcion: datos.descripcion,
+      p_clave_operacion: claveOperacion,
+    });
+  }
+
+  /** Paso 2: sube el archivo a la ruta que asignó el servidor con progreso REAL (bytes enviados del navegador).
+   *  Sin sobrescritura: si el archivo ya llegó en un intento anterior, el servidor responde «ya existe» y se continúa. */
+  async documentoSubir(bucket: string, ruta: string, archivo: File, progreso: (enviados: number, total: number) => void, signal?: AbortSignal): Promise<void> {
+    const { data } = await this.sb.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) throw new Error('SIN_SESION');
+    const url = `${this.supabase.conexion.supabaseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${ruta.split('/').map(encodeURIComponent).join('/')}`;
+    await new Promise<void>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', url);
+      xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+      xhr.setRequestHeader('apikey', this.supabase.conexion.supabaseKey);
+      xhr.setRequestHeader('x-upsert', 'false');
+      xhr.setRequestHeader('Content-Type', archivo.type);
+      xhr.setRequestHeader('cache-control', 'max-age=3600');
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) progreso(e.loaded, e.total);
+      };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) return resolve();
+        // 409 = el objeto ya existe (reintento de una carga que sí llegó): se sigue a la validación.
+        if (xhr.status === 409 || /already exists|Duplicate/i.test(xhr.responseText)) return resolve();
+        reject(new Error(xhr.status === 413 ? 'TAMANO_INVALIDO' : xhr.status === 403 ? 'SIN_PERMISO' : 'Error al cargar el archivo.'));
+      };
+      xhr.onerror = () => reject(new Error('Failed to fetch'));
+      xhr.onabort = () => reject(new Error('aborted'));
+      signal?.addEventListener('abort', () => xhr.abort(), { once: true });
+      xhr.send(archivo);
+    });
+  }
+
+  /** Paso 3: el servidor valida el contenido real; solo si aprueba el documento pasa a «disponible». */
+  async documentoValidar(id: number): Promise<ResultadoValidacionDocumento> {
+    const { data, error } = await this.sb.functions.invoke(FUNCION_VALIDAR_DOCUMENTO, { body: { documento_id: id } });
+    if (error) {
+      // FunctionsHttpError: el cuerpo trae { ok:false, motivo: CODIGO } controlado.
+      const ctx = (error as { context?: Response }).context;
+      let codigo: string | null = null;
+      try {
+        codigo = ctx ? ((await ctx.json()) as { motivo?: string })?.motivo ?? null : null;
+      } catch {
+        codigo = null;
+      }
+      throw new Error(codigo || error.message || 'No se pudo validar el archivo.');
+    }
+    return data as ResultadoValidacionDocumento;
+  }
+
+  /** Eliminación en dos pasos: marca → retira el archivo → confirma. Si se interrumpe, repetir la acción la completa. */
+  async documentoEliminar(id: number): Promise<void> {
+    const r = await this.rpc<{ estado: string; bucket?: string; ruta?: string; sin_cambios?: boolean }>('fn_documento_eliminar_iniciar', { p_id: id });
+    if (r.estado === 'eliminado') return;
+    if (r.bucket && r.ruta) {
+      const { error } = await this.sb.storage.from(r.bucket).remove([r.ruta]);
+      if (error) throw error;
+    }
+    await this.rpc('fn_documento_eliminar_confirmar', { p_id: id });
   }
 }

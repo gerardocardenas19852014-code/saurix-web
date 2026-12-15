@@ -458,6 +458,42 @@ export interface FichaDocumentos {
   documentos: DocumentoCliente[];
 }
 
+/** Mandato 91.4.3.4 — fila del grid de documentos (`clientes.fn_documentos_buscar`). Solo metadatos: el archivo
+ *  nunca se descarga para pintar el grid. */
+export interface DocumentoFila extends DocumentoCliente {
+  usuario: string | null;
+  /** Solo para el autor o quien puede recuperar, cuando la validación rechazó el archivo. */
+  motivo_validacion: string | null;
+  puede_eliminar: boolean;
+}
+
+export interface PaginaDocumentos {
+  total: number;
+  filas: DocumentoFila[];
+}
+
+export type OrdenDocumentos = 'fecha' | 'nombre' | 'tamano' | 'tipo';
+export const TIPOS_DOCUMENTO = ['application/pdf', 'image/jpeg', 'image/png'] as const;
+export type TipoDocumento = (typeof TIPOS_DOCUMENTO)[number];
+/** Debe coincidir con el límite del servidor (script 142) y del bucket. */
+export const TAMANO_MAXIMO_DOCUMENTO = 10 * 1024 * 1024;
+
+export interface DocumentoPreparado {
+  ok: boolean;
+  id: number;
+  bucket: string;
+  ruta: string;
+  estado: string;
+  repetida: boolean;
+}
+
+export interface ResultadoValidacionDocumento {
+  ok: boolean;
+  estado: 'disponible' | 'incompleto' | string;
+  motivo?: string;
+  repetida?: boolean;
+}
+
 export interface FichaVentas {
   lista_precio: string | null;
   lista_precio_predeterminada_id: number | null;

@@ -134,7 +134,7 @@
           } @else if (p?.version; as v) {
             {{ v.descripcion ?? v.fuente }}
           } @else {
-            {{ d.origen === 'oficial' ? 'Datos base de Saurix (script 92)' : 'Registro complementario de Saurix' }}
+            {{ d.origen === 'oficial' ? 'Datos base de Saurix' : 'Registro complementario de Saurix' }}
           }
         </dd>
         @if (p?.version; as v) {

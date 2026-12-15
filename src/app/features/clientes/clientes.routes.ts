@@ -42,7 +42,7 @@ export const CLIENTES_ROUTES: Routes = [
     catalogo: 'tipo_domicilio',
     titulo: 'Tipos de domicilios',
     singular: 'tipo de domicilio',
-    descripcion: 'Finalidad de cada domicilio. El domicilio fiscal se captura en Datos fiscales (D-40).',
+    descripcion: 'Finalidad de cada domicilio. El domicilio fiscal se captura en la pestaña Domicilio fiscal.',
   }),
   catalogo('tipos-contactos', {
     catalogo: 'tipo_contacto',

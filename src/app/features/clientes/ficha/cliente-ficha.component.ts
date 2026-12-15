@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import { Subscription } from 'rxjs';
 import { ToastService } from '../../../shared/services/toast.service';
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
@@ -11,6 +11,8 @@ import { ClienteFormularioComponent } from '../formulario/cliente-formulario.com
 import { DomiciliosSeccionComponent } from './domicilios-seccion.component';
 import { ContactosSeccionComponent } from './contactos-seccion.component';
 import { NotasSeccionComponent } from './notas-seccion.component';
+import { DocumentosSeccionComponent } from './documentos-seccion.component';
+import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { FichaDocumentos, FichaFiscal, FichaGeneral, FichaVentas, OpcionCampo, ValorCampo } from '../modelos/clientes.models';
 
 type Seccion = 'general' | 'fiscal' | 'domicilios' | 'contactos' | 'ventas' | 'documentos' | 'notas';
@@ -25,11 +27,17 @@ type Seccion = 'general' | 'fiscal' | 'domicilios' | 'contactos' | 'ventas' | 'd
  * del cliente anterior. Secciones sin licencia ni se muestran ni se piden
  * (el servidor también las rechaza: SIN_LICENCIA_*). Servicios e Historial
  * integral quedan reservados (Mandatos 92 y 91.6).
+ *
+ * Mandato 91.4.3.4 (119–129): la pestaña Ventas es un RESUMEN comercial: el servidor entrega como máximo 5 ventas y
+ * 5 cotizaciones (fecha desc, id desc) y los indicadores de lista de precios, puntos (libro de movimientos) y saldo
+ * (cuentas por cobrar). Se consulta al abrir la pestaña, se guarda por cliente y solo se vuelve a pedir tras una
+ * edición o con «Actualizar». Sin botón de historial mientras no exista una ventana que acepte el filtro por cliente.
+ * Documentos (130–144) vive en su propio componente (grid del servidor) cuando el script 142 está aplicado.
  */
 @Component({
   selector: 'app-cliente-ficha',
   standalone: true,
-  imports: [DatePipe, DecimalPipe, ConfirmDialogComponent, ClienteFormularioComponent, DomiciliosSeccionComponent, ContactosSeccionComponent, NotasSeccionComponent],
+  imports: [DatePipe, ConfirmDialogComponent, ClienteFormularioComponent, DomiciliosSeccionComponent, ContactosSeccionComponent, NotasSeccionComponent, DocumentosSeccionComponent],
   templateUrl: './cliente-ficha.component.html',
   styleUrls: ['../clientes-comun.scss', './cliente-ficha.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -42,6 +50,7 @@ export class ClienteFichaComponent implements OnInit, OnDestroy {
   protected readonly ctx = contextoClientes();
   protected readonly licClientes = this.ctx.licenciaClientes();
   protected readonly licVentas = this.ctx.licenciaVentas();
+  protected readonly documentosServidor = FUNCIONES_SERVIDOR.documentosServidor;
 
   protected readonly id = signal<number | null>(null);
   protected readonly seccion = signal<Seccion>('general');
@@ -120,6 +129,7 @@ export class ClienteFichaComponent implements OnInit, OnDestroy {
     const ya =
       (s === 'general' && this.general()) || (s === 'fiscal' && this.fiscal()) || (s === 'ventas' && this.ventas()) || (s === 'documentos' && this.documentos());
     if (ya || !['general', 'fiscal', 'ventas', 'documentos'].includes(s)) return;
+    if (s === 'documentos' && this.documentosServidor) return; // el grid consulta con «Buscar»
     const gen = this.generacion;
     this.abortador?.abort();
     const ab = new AbortController();
@@ -160,6 +170,29 @@ export class ClienteFichaComponent implements OnInit, OnDestroy {
     this.versionSecciones.update((v) => v + 1);
     void this.cargarSeccion('general');
     if (this.seccion() !== 'general') void this.cargarSeccion(this.seccion());
+  }
+
+  /** «Actualizar» del resumen comercial: invalida SOLO esa sección (no recarga General ni el resto). */
+  protected actualizarVentas(): void {
+    if (this.cargando() === 'ventas') return;
+    this.ventas.set(null);
+    void this.cargarSeccion('ventas');
+  }
+
+  /** Separador de miles; «—» cuando el servidor no entrega el dato. */
+  protected numero(v: number | null | undefined): string {
+    return v === null || v === undefined || Number.isNaN(Number(v)) ? '—' : Number(v).toLocaleString('es-MX', { maximumFractionDigits: 0 });
+  }
+
+  /** Mismo formato monetario que Ventas (es-MX, moneda única de la empresa). */
+  protected moneda(v: number | null | undefined): string {
+    if (v === null || v === undefined || Number.isNaN(Number(v))) return '—';
+    const n = Number(v);
+    return (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  protected leyenda(n: number, singular: string, plural: string): string {
+    return n === 1 ? `Mostrando la última ${singular}` : `Mostrando las últimas ${n} ${plural}`;
   }
 
   /** Ruta del listado (funciona igual bajo /clientes/clientes y /ventas/clientes). */

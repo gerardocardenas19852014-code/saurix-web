@@ -30,6 +30,16 @@ const CATALOGO_GEOGRAFICO = (environment as { catalogoGeografico?: boolean }).ca
  *  lo declara; en PRODUCCIÓN se agrega al environment DESPUÉS de aplicar y verificar el script 130 (133). */
 const GPS_DOMICILIO_FISCAL = CATALOGO_GEOGRAFICO && (environment as { gpsDomicilioFiscal?: boolean }).gpsDomicilioFiscal === true;
 
+/** Mandato 91.4.3.4 — grid de documentos con paginación/orden del servidor (`clientes.fn_documentos_buscar`,
+ *  `fn_documento_acceso`; script 142). Solo la configuración LOCAL lo declara; en PRODUCCIÓN se agrega DESPUÉS de
+ *  aplicar y verificar el 142. Con false la ficha conserva la lista de solo lectura anterior. */
+const DOCUMENTOS_SERVIDOR = MODULO_CLIENTES && (environment as { documentosServidor?: boolean }).documentosServidor === true;
+
+/** Mandato 91.4.3.4 — CARGA de documentos (D-42). Requiere: 142 aplicado, función `clientes-documento-validar`
+ *  desplegada y `clientes_documentos_habilitados = 'si'`. Aunque la bandera se active, el servidor rechaza la carga
+ *  mientras el parámetro siga en 'no' (DOCUMENTOS_DESHABILITADOS): la bandera solo muestra el botón. */
+const DOCUMENTOS_CARGA = DOCUMENTOS_SERVIDOR && (environment as { documentosCarga?: boolean }).documentosCarga === true;
+
 export const FUNCIONES_SERVIDOR = {
   /** B1 · ventas.fn_clientes_buscar — Clientes: búsqueda en 4 campos con
    *  índices bajo RLS, página, orden y conteo en una llamada. */
@@ -93,4 +103,8 @@ export const FUNCIONES_SERVIDOR = {
   /** Mandato 91.4.3.3 · D-85 (script 130) — GPS del domicilio fiscal (latitud, longitud, precisión y origen en el
    *  núcleo). Con false la pestaña Domicilio fiscal no ofrece geolocalización y no se envían esas llaves. */
   gpsDomicilioFiscal: GPS_DOMICILIO_FISCAL,
+  /** Mandato 91.4.3.4 — grid de documentos server-side (script 142). */
+  documentosServidor: DOCUMENTOS_SERVIDOR,
+  /** Mandato 91.4.3.4 — carga de documentos con validación real en servidor (D-42). */
+  documentosCarga: DOCUMENTOS_CARGA,
 } as const;

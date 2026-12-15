@@ -118,7 +118,7 @@
         </label>
         <label class="full-span">Descripción (opcional)<textarea formControlName="descripcion" rows="2" maxlength="500"></textarea></label>
         @if (esDomicilio && form.controls.finalidad.value === 'fiscal') {
-          <p class="hint full-span">El domicilio fiscal vive en los Datos fiscales del cliente (D-40): este tipo no admite domicilios adicionales.</p>
+          <p class="hint full-span">El domicilio fiscal se captura en la pestaña Domicilio fiscal del cliente: este tipo no admite domicilios adicionales.</p>
         }
         <label class="checkbox-inline"><input type="checkbox" formControlName="activo" />Activo</label>
       </div>

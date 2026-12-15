@@ -180,7 +180,7 @@ export const FUENTES: DefinicionFuente[] = [
     descarga: 'https://gaia.inegi.org.mx/wscatgeo/v2/asentamientos/{cve_ent}/{cve_mun}',
     formato: 'Servicio web JSON del INEGI por municipio; Saurix lo convierte a CSV UTF-8 (cvegeo, cve_ent, cve_mun, cve_loc, cve_asen, nom_asen, tipo_asen, periodo)',
     instrucciones: [
-      'Importa antes estados, municipios, localidades y los tipos oficiales de asentamiento (script 121).',
+      'Importa antes estados, municipios, localidades y los tipos oficiales de asentamiento.',
       'Pulsa «Descargar del servicio oficial de INEGI»: se consultan los 2 478 municipios (4 a la vez) desde este navegador y se arma el archivo; o elige un CSV con esas columnas.',
       'Los asentamientos INEGI no traen código postal: quedan «Sin asignar» hasta relacionarlos con una fuente postal autorizada.',
       'La aplicación es por bloques de 2 000 filas; puedes pausar y reanudar sin duplicar registros.',
@@ -206,7 +206,7 @@ export const FUENTES: DefinicionFuente[] = [
         : 'd_codigo, c_estado, c_mnpio, id_asenta_cpcons o d_asenta con formato no válido',
     descarga: 'https://www.correosdemexico.gob.mx/SSLServicios/ConsultaCP/CodigoPostal_Exportar.aspx',
     formato: 'TXT delimitado por «|», ISO-8859-1, con una línea de leyenda previa',
-    instrucciones: ['Fuente bloqueada: pendiente de autorización de reutilización de Correos de México (D-67).'],
+    instrucciones: ['Fuente bloqueada: pendiente de autorización de reutilización de Correos de México.'],
     autorizacion: 'bloqueada',
     licencia: 'Correos de México indica que el catálogo no puede comercializarse total o parcialmente. Importación bloqueada en el servidor hasta contar con autorización.',
     // Estructura de la exportación web «CodigosPostales.xls» (tabla HTML): solo se usa como referencia de mapeo.

@@ -26,7 +26,7 @@
 .cf-encabezado h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 6px; }
 .cf-cuerpo { border: none; padding: 12px 0 0; margin: 0; min-width: 0; }
 .cf-grid { max-width: none !important; gap: 12px 18px !important; margin-bottom: 6px; }
-.cf-subtitulo { font-family: 'Montserrat', sans-serif; font-size: 13.5px; color: var(--heading-navy); margin: 6px 0 -4px; }
+.cf-subtitulo { font-family: 'Montserrat', sans-serif; font-size: 13.5px; color: var(--heading-navy); margin: 6px 0 4px; line-height: 1.3; }
 .cf-seccion { min-height: 160px; }
 @media (max-width: 900px) {
   .cf-grid.form-grid-3col, .cf-grid.form-grid-4col { grid-template-columns: 1fr 1fr !important; }

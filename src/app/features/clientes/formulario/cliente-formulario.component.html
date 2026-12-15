@@ -145,7 +145,7 @@
                     @for (r of regimenes(); track r.clave) {<option [ngValue]="r.clave">{{ r.clave }} · {{ r.nombre }}</option>}
                   </select>
                 } @else {
-                  <input type="text" readonly data-campo="regimen_fiscal_clave" value="Catálogo de regímenes vacío (carga pendiente del catálogo oficial SAT, D-38)" />
+                  <input type="text" readonly data-campo="regimen_fiscal_clave" value="Catálogo de regímenes fiscales sin registros" />
                 }
                 @if (err('regimen_fiscal_clave'); as e) {<small class="cf-error">{{ e }}</small>}
               </label>
@@ -175,7 +175,7 @@
               </div>
               <p class="hint full-span" style="margin:0;">
                 Los datos fiscales son opcionales para un cliente básico; cuando se capturan, el servidor valida RFC, tipo de persona,
-                uso de CFDI y código postal. El código postal fiscal se toma del domicilio fiscal (una sola fuente, D-40).
+                uso de CFDI y código postal. El código postal fiscal se toma del domicilio fiscal (una sola fuente).
               </p>
             </div>
           </div>
@@ -203,8 +203,8 @@
               <details class="cf-desplegable">
                 <summary>Geolocalización del domicilio fiscal</summary>
                 <p class="hint" style="margin:6px 0 0;">
-                  La ubicación del domicilio fiscal se habilitará al aplicar el script 130 (D-85). Mientras tanto, la ubicación GPS y
-                  Google Maps están disponibles en «Domicilios adicionales». No se solicita ningún permiso de ubicación desde esta pestaña.
+                  La ubicación del domicilio fiscal todavía no está disponible. La ubicación GPS y Google Maps pueden usarse en
+                  «Domicilios adicionales». No se solicita ningún permiso de ubicación desde esta pestaña.
                 </p>
               </details>
             }
