@@ -1,19 +1,23 @@
 <div class="adjuntos-panel">
   <div class="adjuntos-panel-head">
-    <span class="hint" style="margin:0;">📎 {{ etiqueta() }}</span>
-    <label class="upload-btn">
+    <span class="hint" style="margin:0;">📎 {{ etiqueta() }}@if (modoServidor && total() > 0) {&nbsp;<span class="adjuntos-total">({{ total() }})</span>}</span>
+    <label class="upload-btn" [class.deshabilitado]="subiendo()">
       {{ subiendo() ? 'Subiendo…' : '+ Adjuntar' }}
-      <input type="file" (change)="onArchivoSeleccionado($event)" [disabled]="subiendo()" style="display:none;" />
+      <input type="file" (change)="onArchivoSeleccionado($event)" [disabled]="subiendo()" [attr.accept]="modoServidor && formatos().length ? aceptar() : null" style="display:none;" />
     </label>
   </div>
+  @if (modoServidor && formatos().length) {
+    <p class="adjuntos-formatos">Formatos: {{ formatos().join(', ') }}</p>
+  }
 
   @if (soportaComentario()) {
     <input
       type="text"
+      class="adjuntos-comentario"
+      maxlength="500"
       placeholder="Comentario del adjunto (opcional)"
       [value]="comentarioNuevo()"
       (input)="comentarioNuevo.set($any($event.target).value)"
-      style="margin-top:8px; width:100%; font-family:'Montserrat', sans-serif; font-size:14px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--paper-raised); color:var(--text-strong);"
     />
   }
 
@@ -26,10 +30,22 @@
       @for (adjunto of adjuntos(); track adjunto.id) {
         <li class="actividad-item">
           <div class="actividad-item-head">
-            <a [href]="adjunto.contenido" [download]="adjunto.nombreArchivo" style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+            <a
+              class="adjunto-enlace"
+              [href]="adjunto.enlace || '#'"
+              [attr.download]="modoServidor ? null : adjunto.nombreArchivo"
+              [attr.aria-busy]="abriendo() === adjunto.id"
+              (click)="abrir(adjunto, $event)"
+            >
               📄 {{ adjunto.nombreArchivo }}
             </a>
-            <button type="button" class="btn-danger small" title="Eliminar adjunto" (click)="pedirEliminar(adjunto)">✕</button>
+            @if (adjunto.tamano !== null) {
+              <span class="adjunto-meta">{{ tamanoLegible(adjunto.tamano) }}</span>
+            }
+            @if (adjunto.validacion === 'sin_validar') {
+              <span class="adjunto-meta" title="Archivo anterior a la validación en el servidor">sin verificar</span>
+            }
+            <button type="button" class="btn-danger small" title="Eliminar adjunto" aria-label="Eliminar adjunto" (click)="pedirEliminar(adjunto)">✕</button>
           </div>
           @if (adjunto.comentario) {
             <p class="actividad-item-texto">{{ adjunto.comentario }}</p>
@@ -37,6 +53,11 @@
         </li>
       }
     </ul>
+    @if (modoServidor && adjuntos().length < total()) {
+      <button type="button" class="btn-secondary small adjuntos-mas" [disabled]="cargandoMas()" (click)="cargarMas()">
+        {{ cargandoMas() ? 'Cargando…' : 'Ver más (' + (total() - adjuntos().length) + ')' }}
+      </button>
+    }
   }
 </div>
 

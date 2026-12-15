@@ -13,8 +13,11 @@ export const environment = {
    *  mientras `clientes_documentos_habilitados = 'no'`. */
   documentosServidor: true,
   /** Mandato 91.4.3.6 — administración de almacenamiento por empresa (script 145 aplicado y verificado, A-27).
-   *  Ninguna empresa tiene capacidad asignada: todas muestran «Capacidad no configurada». */
+   *  91.4.3.7: capacidad inicial de 500 MB asignada a las empresas activas desde Seguridad › Empresas. */
   cuotasAlmacenamiento: true,
+  /** Mandato 91.4.3.7 — adjuntos de WikiDocs y Proyectos por RPC con permisos del registro padre (script 147, DOC-PROD).
+   *  Se publica JUNTO con el 147: el script retira las escrituras directas que usaba el panel anterior. */
+  adjuntosServidor: true,
   // Proyectos de Supabase disponibles (ver core/services/conexion.ts).
   // Hoy uno solo: todos los clientes ahí, separados por empresa. Para darle
   // a un cliente su propia base, agrega otra entrada con su proyecto.

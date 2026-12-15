@@ -20,6 +20,8 @@ export const environment = {
   documentosCarga: true,
   /** Mandato 91.4.3.5 — capacidad de almacenamiento por empresa (script 145 en la réplica local). */
   cuotasAlmacenamiento: true,
+  /** Mandato 91.4.3.6 — adjuntos de WikiDocs y Proyectos homologados (script 147 en la réplica local). */
+  adjuntosServidor: true,
   conexiones: [
     {
       clave: 'local',

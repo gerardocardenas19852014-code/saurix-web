@@ -40,9 +40,14 @@ const DOCUMENTOS_SERVIDOR = MODULO_CLIENTES && (environment as { documentosServi
  *  mientras el parámetro siga en 'no' (DOCUMENTOS_DESHABILITADOS): la bandera solo muestra el botón. */
 const DOCUMENTOS_CARGA = DOCUMENTOS_SERVIDOR && (environment as { documentosCarga?: boolean }).documentosCarga === true;
 
-/** Mandato 91.4.3.5 (145–148) — capacidad de almacenamiento por empresa (script 145, NO aplicado en PRODUCCIÓN).
- *  Solo la configuración LOCAL lo declara. */
+/** Mandato 91.4.3.5 (145–148) — capacidad de almacenamiento por empresa (script 145, aplicado en PRODUCCIÓN en el
+ *  91.4.3.6 bajo A-27; la bandera de PRODUCCIÓN se activó después de verificarlo). */
 const CUOTAS_ALMACENAMIENTO = DOCUMENTOS_SERVIDOR && (environment as { cuotasAlmacenamiento?: boolean }).cuotasAlmacenamiento === true;
+
+/** Mandato 91.4.3.6 (163–165) — adjuntos de WikiDocs y Proyectos por RPC con permisos del registro padre (script 147).
+ *  En PRODUCCIÓN se activa JUNTO con el script 147 (que retira las escrituras directas a las tablas); con false el panel
+ *  conserva el comportamiento anterior (solo útil para revertir junto con 149f). */
+const ADJUNTOS_SERVIDOR = (environment as { adjuntosServidor?: boolean }).adjuntosServidor === true;
 
 export const FUNCIONES_SERVIDOR = {
   /** B1 · ventas.fn_clientes_buscar — Clientes: búsqueda en 4 campos con
@@ -113,4 +118,6 @@ export const FUNCIONES_SERVIDOR = {
   documentosCarga: DOCUMENTOS_CARGA,
   /** Mandato 91.4.3.5 — indicador y administración de capacidad de almacenamiento (script 145). */
   cuotasAlmacenamiento: CUOTAS_ALMACENAMIENTO,
+  /** Mandato 91.4.3.6 — adjuntos homologados de WikiDocs y Proyectos (script 147). */
+  adjuntosServidor: ADJUNTOS_SERVIDOR,
 } as const;
