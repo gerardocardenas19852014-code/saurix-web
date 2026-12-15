@@ -8,6 +8,11 @@ import { ClientesApiService } from '../servicios/clientes-api.service';
 import { esResultadoIncierto, mensajeErrorClientes } from '../servicios/clientes-errores';
 import { nuevaClaveOperacion } from '../servicios/clientes-sesion';
 import { DocumentoFila, OrdenDocumentos, TAMANO_MAXIMO_DOCUMENTO, TipoDocumento } from '../modelos/clientes.models';
+import {
+  IndicadorAlmacenamientoComponent,
+  ResumenAlmacenamiento,
+  sinEspacio,
+} from '../../../shared/components/indicador-almacenamiento/indicador-almacenamiento.component';
 
 /** Filas por página (SAURIX-CAT-001). */
 export const DOCUMENTOS_POR_PAGINA = 20;
@@ -70,7 +75,7 @@ interface Filtros {
 @Component({
   selector: 'app-documentos-seccion',
   standalone: true,
-  imports: [FormsModule, DataTableComponent, ConfirmDialogComponent],
+  imports: [FormsModule, DataTableComponent, ConfirmDialogComponent, IndicadorAlmacenamientoComponent],
   templateUrl: './documentos-seccion.component.html',
   styleUrls: ['../clientes-comun.scss', './documentos-seccion.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -83,6 +88,10 @@ export class DocumentosSeccionComponent implements OnDestroy {
   readonly soloLectura = input<boolean>(false);
 
   protected readonly cargaHabilitada = FUNCIONES_SERVIDOR.documentosCarga;
+  /** 145–148: capacidad por empresa. Se consulta junto con la primera búsqueda y tras cargar o eliminar (sin polling). */
+  protected readonly cuotas = FUNCIONES_SERVIDOR.cuotasAlmacenamiento;
+  protected readonly almacenamiento = signal<ResumenAlmacenamiento | null>(null);
+  protected readonly sinEspacio = computed(() => sinEspacio(this.almacenamiento()));
   protected readonly porPagina = DOCUMENTOS_POR_PAGINA;
   protected readonly tamanoMaximoMb = TAMANO_MAXIMO_DOCUMENTO / 1024 / 1024;
 
@@ -142,6 +151,7 @@ export class DocumentosSeccionComponent implements OnDestroy {
   }
 
   protected buscar(): void {
+    if (!this.haBuscado()) void this.actualizarAlmacenamiento();
     this.aplicados = { ...this.edicion() };
     this.conFiltros.set(!!this.aplicados.texto.trim() || !!this.aplicados.tipo);
     this.pagina.set(1);
@@ -199,9 +209,20 @@ export class DocumentosSeccionComponent implements OnDestroy {
     }
   }
 
-  /** Vuelve a ejecutar la última búsqueda aplicada (tras cargar o eliminar). */
+  /** Vuelve a ejecutar la última búsqueda aplicada (tras cargar o eliminar) y el uso de almacenamiento. */
   private refrescar(): void {
     if (this.haBuscado()) void this.consultar();
+    void this.actualizarAlmacenamiento();
+  }
+
+  /** «Actualizar» explícito del indicador o después de una operación que cambia el uso. Sin consultas periódicas. */
+  protected async actualizarAlmacenamiento(): Promise<void> {
+    if (!this.cuotas) return;
+    try {
+      this.almacenamiento.set(await this.api.almacenamientoResumen());
+    } catch {
+      this.almacenamiento.set(null); // sin permiso para verlo: simplemente no se muestra
+    }
   }
 
   // ── Vista previa / descarga (bajo demanda) ─────────────────────────────
@@ -278,6 +299,10 @@ export class DocumentosSeccionComponent implements OnDestroy {
 
   protected abrirCarga(): void {
     if (!this.cargaHabilitada || this.soloLectura()) return;
+    if (this.sinEspacio()) {
+      this.toast.error('No hay espacio de almacenamiento suficiente para este documento.');
+      return;
+    }
     this.archivo.set(null);
     this.errorArchivo.set(null);
     this.categoria.set('');
@@ -299,6 +324,11 @@ export class DocumentosSeccionComponent implements OnDestroy {
     if (f.size === 0) return this.errorArchivo.set('El archivo está vacío.');
     if (f.size > TAMANO_MAXIMO_DOCUMENTO) return this.errorArchivo.set(`El archivo supera el máximo de ${this.tamanoMaximoMb} MB.`);
     if (!tipoDeArchivo(f.name, f.type)) return this.errorArchivo.set('Formato no permitido. Solo se aceptan PDF, JPG y PNG.');
+    const disponible = this.almacenamiento()?.disponible_bytes;
+    if (disponible !== null && disponible !== undefined && f.size > disponible) {
+      // Aviso anticipado; el servidor decide con el contador bajo bloqueo.
+      return this.errorArchivo.set('No hay espacio de almacenamiento suficiente para este documento.');
+    }
     this.archivo.set(f);
   }
 
@@ -356,6 +386,7 @@ export class DocumentosSeccionComponent implements OnDestroy {
         paso('error', { mensaje: 'Carga cancelada. Puedes reintentarla sin duplicar el documento.' });
         return;
       }
+      if (/CUOTA_EXCEDIDA/.test((e as { message?: string })?.message ?? '')) void this.actualizarAlmacenamiento();
       const incierto = esResultadoIncierto(e);
       paso('error', {
         mensaje: incierto

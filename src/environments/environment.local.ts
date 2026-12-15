@@ -18,6 +18,8 @@ export const environment = {
   /** Mandato 91.4.3.4 — documentos (script 142 + función de validación en la réplica local). */
   documentosServidor: true,
   documentosCarga: true,
+  /** Mandato 91.4.3.5 — capacidad de almacenamiento por empresa (script 145 en la réplica local). */
+  cuotasAlmacenamiento: true,
   conexiones: [
     {
       clave: 'local',

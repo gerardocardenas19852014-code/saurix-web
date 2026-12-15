@@ -12,6 +12,9 @@ export const environment = {
    *  verificado, A-24). La CARGA sigue deshabilitada: `documentosCarga` no se declara (false) y el servidor la rechaza
    *  mientras `clientes_documentos_habilitados = 'no'`. */
   documentosServidor: true,
+  /** Mandato 91.4.3.6 — administración de almacenamiento por empresa (script 145 aplicado y verificado, A-27).
+   *  Ninguna empresa tiene capacidad asignada: todas muestran «Capacidad no configurada». */
+  cuotasAlmacenamiento: true,
   // Proyectos de Supabase disponibles (ver core/services/conexion.ts).
   // Hoy uno solo: todos los clientes ahí, separados por empresa. Para darle
   // a un cliente su propia base, agrega otra entrada con su proyecto.

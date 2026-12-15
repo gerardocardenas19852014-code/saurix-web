@@ -40,6 +40,10 @@ const DOCUMENTOS_SERVIDOR = MODULO_CLIENTES && (environment as { documentosServi
  *  mientras el parámetro siga en 'no' (DOCUMENTOS_DESHABILITADOS): la bandera solo muestra el botón. */
 const DOCUMENTOS_CARGA = DOCUMENTOS_SERVIDOR && (environment as { documentosCarga?: boolean }).documentosCarga === true;
 
+/** Mandato 91.4.3.5 (145–148) — capacidad de almacenamiento por empresa (script 145, NO aplicado en PRODUCCIÓN).
+ *  Solo la configuración LOCAL lo declara. */
+const CUOTAS_ALMACENAMIENTO = DOCUMENTOS_SERVIDOR && (environment as { cuotasAlmacenamiento?: boolean }).cuotasAlmacenamiento === true;
+
 export const FUNCIONES_SERVIDOR = {
   /** B1 · ventas.fn_clientes_buscar — Clientes: búsqueda en 4 campos con
    *  índices bajo RLS, página, orden y conteo en una llamada. */
@@ -107,4 +111,6 @@ export const FUNCIONES_SERVIDOR = {
   documentosServidor: DOCUMENTOS_SERVIDOR,
   /** Mandato 91.4.3.4 — carga de documentos con validación real en servidor (D-42). */
   documentosCarga: DOCUMENTOS_CARGA,
+  /** Mandato 91.4.3.5 — indicador y administración de capacidad de almacenamiento (script 145). */
+  cuotasAlmacenamiento: CUOTAS_ALMACENAMIENTO,
 } as const;

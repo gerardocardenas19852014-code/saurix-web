@@ -10,6 +10,8 @@ import { ColumnaTabla, DataTableComponent } from '../../../shared/components/dat
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 import { hashPassword } from '../../../shared/utils/password.util';
 import type { ModoTienda } from '../../tienda/tienda.model';
+import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
+import { AlmacenamientoEmpresaComponent } from './almacenamiento-empresa.component';
 
 /** Nombre de cada día, en el mismo orden/índice que Date.getDay() en JS
  *  (0 = domingo) — así horarioAtencion[].dia se puede usar directo para
@@ -52,7 +54,7 @@ interface ModuloEmpresaFila {
 /** Pestañas del modal "Editar/Nueva empresa" (ver empresas.component.html) —
  *  solo reorganiza visualmente el mismo formGroup de siempre, ningun campo
  *  cambia de control ni de nombre. */
-type TabEmpresa = 'general' | 'tienda' | 'entrega' | 'apariencia';
+type TabEmpresa = 'general' | 'tienda' | 'entrega' | 'apariencia' | 'almacenamiento';
 
 /** A que pestaña pertenece cada control — se usa solo para saltar a la
  *  pestaña correcta si "Guardar" falla por un campo invalido que quedo en
@@ -182,7 +184,7 @@ export interface Empresa {
 @Component({
   selector: 'app-empresas',
   standalone: true,
-  imports: [ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent],
+  imports: [ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent, AlmacenamientoEmpresaComponent],
   templateUrl: './empresas.component.html',
   styleUrl: './empresas.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -196,6 +198,8 @@ export class EmpresasComponent implements OnInit, OnDestroy {
   private readonly sb = inject(SupabaseService).cliente;
 
   protected readonly permitido = this.auth.usuarioActual()?.esSuperadmin === true;
+  /** Mandato 91.4.3.5 (145): pestaña «Almacenamiento» (capacidad de documentos) — solo con el script 145 aplicado. */
+  protected readonly cuotasAlmacenamiento = FUNCIONES_SERVIDOR.cuotasAlmacenamiento;
 
   protected readonly empresas = signal<Empresa[]>([]);
   protected readonly cargando = signal(false);

@@ -43,6 +43,7 @@ import {
   ResultadoValidacionDocumento,
   TipoDocumento,
 } from '../modelos/clientes.models';
+import { ResumenAlmacenamiento } from '../../../shared/components/indicador-almacenamiento/indicador-almacenamiento.component';
 
 /** Vigencia de los enlaces firmados de vista previa/descarga (se crean al hacer clic, nunca se guardan). */
 const SEGUNDOS_ENLACE_DOCUMENTO = 60;
@@ -514,6 +515,11 @@ export class ClientesApiService {
       throw new Error(codigo || error.message || 'No se pudo validar el archivo.');
     }
     return data as ResultadoValidacionDocumento;
+  }
+
+  /** Mandato 91.4.3.5 (146) — uso y capacidad de la empresa en sesión (contador del servidor; sin recorrer archivos). */
+  almacenamientoResumen(signal?: AbortSignal): Promise<ResumenAlmacenamiento> {
+    return this.rpc<ResumenAlmacenamiento>('fn_almacenamiento_resumen', {}, { get: true, signal });
   }
 
   /** Eliminación en dos pasos: marca → retira el archivo → confirma. Si se interrumpe, repetir la acción la completa. */

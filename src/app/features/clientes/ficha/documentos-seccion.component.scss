@@ -10,6 +10,8 @@
   height: 36px; box-sizing: border-box; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper-raised);
   color: var(--text-strong); font: inherit; font-size: 13.5px; width: 100%; min-width: 0; max-width: none;
 }
+.doc-almacenamiento { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 10px; }
+.doc-almacenamiento app-indicador-almacenamiento { flex: 1 1 auto; min-width: 0; }
 .doc-aviso { margin: 0 0 10px; padding: 8px 12px; border-left: 3px solid var(--amber); background: var(--paper-raised); border-radius: 6px; font-size: 13px; color: var(--ink-soft); }
 .doc-vista { max-width: min(920px, 96vw); width: auto; }
 .doc-vista img { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto 14px; object-fit: contain; border-radius: 8px; background: var(--paper); }

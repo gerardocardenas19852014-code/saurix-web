@@ -2,7 +2,7 @@
   <button type="submit" hidden aria-hidden="true" tabindex="-1"></button>
   <div class="doc-acciones">
     @if (cargaHabilitada && !soloLectura()) {
-      <button type="button" class="toolbar-btn" title="Agregar documento" (click)="abrirCarga()">+ Agregar documento</button>
+      <button type="button" class="toolbar-btn" [disabled]="sinEspacio()" [title]="sinEspacio() ? 'No hay espacio de almacenamiento suficiente' : 'Agregar documento'" (click)="abrirCarga()">+ Agregar documento</button>
     }
     <button type="submit" class="btn-primary small" title="Buscar">🔍 Buscar</button>
     <button type="button" class="btn-secondary small" title="Limpiar filtros (no consulta)" (click)="limpiar()">Limpiar filtros</button>
@@ -26,6 +26,12 @@
 
 @if (!cargaHabilitada) {
   <p class="doc-aviso" role="status">La carga de documentos todavía no está disponible.</p>
+}
+@if (cuotas && almacenamiento()) {
+  <div class="doc-almacenamiento">
+    <app-indicador-almacenamiento [resumen]="almacenamiento()" />
+    <button type="button" class="btn-secondary small" title="Actualizar el uso de almacenamiento" (click)="actualizarAlmacenamiento()">↻</button>
+  </div>
 }
 
 @if (!haBuscado()) {

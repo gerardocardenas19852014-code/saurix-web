@@ -292,3 +292,39 @@ describe('91.4.3.4 · API de documentos', () => {
     expect((vistos[1] as [string, Record<string, unknown>])[1]).toMatchObject({ p_texto: 'acta', p_tipo: 'application/pdf', p_orden: 'nombre', p_desde: 40, p_cantidad: 100 });
   });
 });
+
+describe('91.4.3.5 · capacidad de almacenamiento en Documentos (146–148)', () => {
+  it('se consulta solo con la primera búsqueda; sin espacio deshabilita «Agregar» y avisa', async () => {
+    banderas['moduloClientes'] = true;
+    banderas['documentosServidor'] = true;
+    banderas['documentosCarga'] = true;
+    banderas['cuotasAlmacenamiento'] = true;
+    llamadas.length = 0;
+    avisos.length = 0;
+    respuestas = {
+      documentosBuscar: () => ({ total: 0, filas: [] }),
+      almacenamientoResumen: () => ({ cuota_bytes: 1048576, cuota_origen: 'empresa', ocupado_bytes: 1048576, reservado_bytes: 0, confirmado_bytes: 1048576,
+        disponible_bytes: 0, porcentaje: 100, documentos: 3, pendientes: 0, estado: 'lleno', fecha_cuota: null }),
+    };
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({ imports: [DocumentosSeccionComponent], providers: proveedores(['clientes']) }).compileComponents();
+    const f = TestBed.createComponent(DocumentosSeccionComponent);
+    f.componentRef.setInput('clienteId', 7);
+    f.detectChanges();
+    await asentar(f);
+    const el = f.nativeElement as HTMLElement;
+    const c = f.componentInstance as unknown as Record<string, any>;
+    expect(llamadas.length).toBe(0);
+    c['buscar']();
+    await asentar(f);
+    c['buscar']();
+    await asentar(f);
+    expect(llamadas.filter((x) => x.k === 'almacenamientoResumen').length).toBe(1);
+    expect(el.textContent).toContain('Se alcanzó la capacidad de almacenamiento');
+    const agregar = [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('Agregar documento'))!;
+    expect(agregar.disabled).toBe(true);
+    c['abrirCarga']();
+    expect(avisos.at(-1)).toBe('No hay espacio de almacenamiento suficiente para este documento.');
+    banderas['cuotasAlmacenamiento'] = false;
+  });
+});
