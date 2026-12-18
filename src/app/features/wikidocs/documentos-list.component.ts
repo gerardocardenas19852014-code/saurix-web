@@ -16,6 +16,7 @@ import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/c
 import { ToastService } from '../../shared/services/toast.service';
 import { PreferenciasGridService } from '../../shared/services/preferencias-grid.service';
 import { insertarEmbeds } from '../../shared/utils/embeds.util';
+import { escaparHtml, sanearHtml } from '../../shared/utils/html-seguro.util';
 import { generarTablaContenido } from '../../shared/utils/tabla-contenido.util';
 import { truncarTexto } from '../../shared/utils/texto.util';
 import { SelectBuscableComponent, OpcionBuscable } from '../../shared/components/select-buscable/select-buscable.component';
@@ -431,7 +432,8 @@ export class DocumentosListComponent implements OnInit {
    *  veces (una vez para el índice, otra para el contenido mostrado). */
   private readonly tocYContenido = computed(() => {
     const doc = this.documentoActual();
-    const html = doc ? this.aHtml(doc.contenido) : '';
+    // 91.4.3.8 (181/182): lista blanca estructural ANTES de mostrar; el HTML guardado no se considera confiable.
+    const html = doc ? sanearHtml(this.aHtml(doc.contenido)) : '';
     return generarTablaContenido(insertarEmbeds(html));
   });
 
@@ -501,6 +503,10 @@ export class DocumentosListComponent implements OnInit {
     onCleanup(() => clearTimeout(idTimeout));
   });
 
+  /** El HTML ya pasó por `sanearHtml` (lista blanca: sin scripts, eventos, iframes ajenos, SVG ni URL activas). Se marca
+   *  como confiable SOLO para conservar los embeds de YouTube/Drive que arma la propia app (`insertarEmbeds`) con
+   *  identificadores validados por expresión regular; el sanitizador de Angular los eliminaría. Ninguna otra ruta
+   *  entrega contenido a este `bypass` (91.4.3.8, corrección 181). */
   protected readonly contenidoRenderizado = computed<SafeHtml>(() => {
     return this.sanitizer.bypassSecurityTrustHtml(this.tocYContenido().html);
   });
@@ -1725,7 +1731,7 @@ export class DocumentosListComponent implements OnInit {
   }
 
   private renderParaDescarga(documento: Documento): string {
-    return insertarEmbeds(this.aHtml(documento.contenido));
+    return insertarEmbeds(sanearHtml(this.aHtml(documento.contenido)));
   }
 
   /** Genera un PDF del documento actual a partir del mismo HTML ya usado
@@ -1752,7 +1758,7 @@ export class DocumentosListComponent implements OnInit {
       'position:absolute; left:-9999px; top:0; width:700px; padding:24px; ' +
       'font-family: Helvetica, Arial, sans-serif; color:#111; background:#fff;';
     contenedor.innerHTML =
-      `<h1 style="font-size:22px;margin:0 0 4px;">${documento.titulo}</h1>` +
+      `<h1 style="font-size:22px;margin:0 0 4px;">${escaparHtml(documento.titulo)}</h1>` +
       `<p style="font-size:11px;color:#666;margin:0 0 16px;">Última modificación: ${this.formatearFecha(documento)}</p>` +
       this.renderParaDescarga(documento);
     document.body.appendChild(contenedor);
@@ -1817,7 +1823,7 @@ export class DocumentosListComponent implements OnInit {
 
   descargar(documento: Documento): void {
     const meta = `Última modificación: ${this.formatearFecha(documento)}`;
-    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${documento.titulo}</title></head><body><h1>${documento.titulo}</h1><p>${meta}</p>${this.renderParaDescarga(documento)}</body></html>`;
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escaparHtml(documento.titulo)}</title></head><body><h1>${escaparHtml(documento.titulo)}</h1><p>${meta}</p>${this.renderParaDescarga(documento)}</body></html>`;
     this.descargarBlob(`${documento.titulo || 'documento'}.html`, html);
   }
 
@@ -1982,14 +1988,14 @@ export class DocumentosListComponent implements OnInit {
     }
 
     const titulo = this.seccionFijaNombre || 'Sección';
-    const partes = [`<h1>${titulo}</h1>`];
+    const partes = [`<h1>${escaparHtml(titulo)}</h1>`];
     todos.forEach((doc, indice) => {
       if (indice > 0) partes.push('<hr>');
-      partes.push(`<h2>${doc.titulo}</h2>`);
+      partes.push(`<h2>${escaparHtml(doc.titulo)}</h2>`);
       partes.push(`<p>Última modificación: ${this.formatearFecha(doc)}</p>`);
       partes.push(this.renderParaDescarga(doc));
     });
-    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${titulo}</title></head><body>${partes.join('')}</body></html>`;
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escaparHtml(titulo)}</title></head><body>${partes.join('')}</body></html>`;
     this.descargarBlob(`${titulo}.html`, html);
   }
 
