@@ -26,6 +26,7 @@ import {
 import { construirTicketHtml, estiloTicket, formatMoneda, redondear } from '../ventas.util';
 import { exportarCsv } from '../../../shared/utils/csv.util';
 import { exportarTablaPdf } from '../../../shared/utils/pdf-tabla.util';
+import { fechaLocalISO, zonaComercial } from '../../../shared/utils/dia-comercial.util';
 
 /** Cada renglón del listado — ya resuelto por el servidor (cliente/vendedor
  *  por nombre, total, etc. vía ventas.fn_historial_ventas_listar()), nunca
@@ -192,7 +193,7 @@ export class HistorialVentasComponent implements OnInit, OnDestroy {
       ...base,
       p_orden: HistorialVentasComponent.ORDEN_V2[this.campoOrden()] ?? 'fecha',
       p_direccion: this.direccionOrden(),
-      p_zona: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+      p_zona: zonaComercial(),
     });
   }
 
@@ -302,7 +303,7 @@ export class HistorialVentasComponent implements OnInit, OnDestroy {
   });
 
   private hoyISO(): string {
-    return new Date().toISOString().slice(0, 10);
+    return fechaLocalISO(); // 91.4.3.12 (H-03): día local, no UTC
   }
 
   private formatearFecha(fecha: string): string {

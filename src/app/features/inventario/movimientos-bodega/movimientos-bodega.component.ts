@@ -15,6 +15,7 @@ import { MovimientoInventarioService } from './movimiento-inventario.service';
 import { MovimientoMasivoComponent } from './movimiento-masivo/movimiento-masivo.component';
 import { exportarCsv } from '../../../shared/utils/csv.util';
 import { exportarTablaPdf } from '../../../shared/utils/pdf-tabla.util';
+import { formatearFechaDia } from '../../../shared/utils/dia-comercial.util';
 
 type TipoMovimiento = 'entrada' | 'traspaso' | 'salida';
 type TabMovimientosBodega = 'existencia' | 'historial' | 'transito';
@@ -530,7 +531,7 @@ export class MovimientosBodegaComponent implements OnInit, OnDestroy {
       filas: [
         ...(notaListado ? [[notaListado, '', '', '', '', '', '']] : []),
         ...filasListado.map((f) => [
-          new Date(f.fecha).toLocaleDateString('es-MX'),
+          formatearFechaDia(f.fecha),
           f.productoNombre,
           this.nombreTipoHistorial(f),
           f.origenNombre ?? '—',

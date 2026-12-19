@@ -5,6 +5,7 @@ import { ToastService } from '../../../shared/services/toast.service';
 import { exportarCsv } from '../../../shared/utils/csv.util';
 import { exportarTablaPdf } from '../../../shared/utils/pdf-tabla.util';
 import { formatMoneda } from '../ventas.util';
+import { fechaLocalISO, funcionNoDisponible, zonaComercial } from '../../../shared/utils/dia-comercial.util';
 
 type Pestana = 'resumen' | 'metodos' | 'canales' | 'top';
 
@@ -92,7 +93,7 @@ export class DashboardVentasComponent implements OnInit {
   protected readonly toast = inject(ToastService);
   protected readonly formatMoneda = formatMoneda;
 
-  private readonly hoyISO = new Date().toISOString().slice(0, 10);
+  private readonly hoyISO = fechaLocalISO(); // 91.4.3.12 (H-03): día local, no UTC
 
   protected readonly pestana = signal<Pestana>('resumen');
 
@@ -159,7 +160,9 @@ export class DashboardVentasComponent implements OnInit {
   private async cargarResumen(): Promise<void> {
     this.resumenCargado = true;
     this.cargandoResumen.set(true);
-    const { data, error } = await this.sb.schema('ventas').rpc('fn_dashboard_ventas_resumen', { p_hoy: this.hoyISO });
+    // 91.4.3.12 (H-03): «hoy» y «ayer» con la zona del navegador (script 171); sin v2 en el servidor usa la anterior.
+    let { data, error } = await this.sb.schema('ventas').rpc('fn_dashboard_ventas_resumen_v2', { p_hoy: this.hoyISO, p_zona: zonaComercial() });
+    if (funcionNoDisponible(error)) ({ data, error } = await this.sb.schema('ventas').rpc('fn_dashboard_ventas_resumen', { p_hoy: this.hoyISO }));
     if (error) {
       this.toast.error('No se pudo cargar el resumen del Dashboard: ' + error.message);
       this.cargandoResumen.set(false);

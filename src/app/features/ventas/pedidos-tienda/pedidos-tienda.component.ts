@@ -10,6 +10,7 @@ import { formatMoneda } from '../ventas.util';
 import { CargaVentaPedidoTiendaService } from '../carga-venta-pedido-tienda.service';
 import { EstadoPedidoTienda, FilaPedidoTienda, OrigenPedidoTienda, PedidoTienda } from './pedido-tienda.model';
 import { PedidoTiendaService } from './pedido-tienda.service';
+import { fechaLocalISO } from '../../../shared/utils/dia-comercial.util';
 
 /**
  * "Pedidos web" — bandeja de los pedidos que llegan de la tienda pública
@@ -132,7 +133,7 @@ export class PedidosTiendaComponent implements OnInit, OnDestroy {
   }
 
   private hoyISO(): string {
-    return new Date().toISOString().slice(0, 10);
+    return fechaLocalISO(); // 91.4.3.12 (H-03): día local, no UTC
   }
 
   private tamanioPagina(): number {

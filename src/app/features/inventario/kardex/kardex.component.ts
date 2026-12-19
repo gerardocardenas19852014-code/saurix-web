@@ -9,6 +9,7 @@ import { ToastService } from '../../../shared/services/toast.service';
 import { Bodega } from '../bodegas/bodega.model';
 import { exportarCsv } from '../../../shared/utils/csv.util';
 import { exportarTablaPdf } from '../../../shared/utils/pdf-tabla.util';
+import { formatearFechaDia, funcionNoDisponible, zonaComercial } from '../../../shared/utils/dia-comercial.util';
 
 type TipoMovimiento = 'entrada' | 'traspaso' | 'salida';
 
@@ -332,7 +333,7 @@ export class KardexComponent implements OnInit, OnDestroy {
   ): Promise<{ filas: FilaKardex[]; total: number }> {
     const tamanio = cantidadExplicita ?? this.tamanioPagina();
     const desde = desdeExplicito ?? (this.paginaActual() - 1) * tamanio;
-    const { data, error } = await this.sb.schema('inventario').rpc('fn_kardex_listar', {
+    const argumentos = {
       p_producto_id: filtros.productoId,
       p_bodega_id: filtros.bodegaId || null,
       p_tipo: filtros.tipo || null,
@@ -340,7 +341,11 @@ export class KardexComponent implements OnInit, OnDestroy {
       p_hasta_fecha: filtros.hasta || null,
       p_desde: desde,
       p_cantidad: tamanio,
-    });
+    };
+    // 91.4.3.12 (H-03): día comercial con la zona del navegador (script 171). Si el servidor todavía no tiene la
+    // versión v2, se usa la anterior (día UTC) para no interrumpir la consulta.
+    let { data, error } = await this.sb.schema('inventario').rpc('fn_kardex_listar_v2', { ...argumentos, p_zona: zonaComercial() });
+    if (funcionNoDisponible(error)) ({ data, error } = await this.sb.schema('inventario').rpc('fn_kardex_listar', argumentos));
     if (error) {
       this.toast.error('No se pudo cargar el kardex: ' + error.message);
       return { filas: [], total: 0 };
@@ -462,7 +467,7 @@ export class KardexComponent implements OnInit, OnDestroy {
       filas: [
         ...(notaListado ? [[notaListado, '', '', '', '', '', '', '']] : []),
         ...filasListado.map((f) => [
-          new Date(f.fecha).toLocaleDateString('es-MX'),
+          formatearFechaDia(f.fecha),
           this.nombreTipo(f.tipo),
           f.origenNombre ?? '—',
           f.destinoNombre ?? '—',

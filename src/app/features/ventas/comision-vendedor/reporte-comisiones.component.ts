@@ -7,6 +7,7 @@ import { PreferenciasGridService } from '../../../shared/services/preferencias-g
 import { Usuario } from '../../seguridad/usuarios/usuario.model';
 import { formatMoneda } from '../ventas.util';
 import { TipoComisionVendedor } from './comision-vendedor.model';
+import { fechaLocalISO, inicioMesLocalISO } from '../../../shared/utils/dia-comercial.util';
 
 interface FilaReporteComision {
   usuarioId: number;
@@ -107,12 +108,12 @@ export class ReporteComisionesComponent implements OnInit, OnDestroy {
   private secuenciaListado = 0;
 
   private hoyISO(): string {
-    return new Date().toISOString().slice(0, 10);
+    return fechaLocalISO(); // 91.4.3.12 (H-03): día local, no UTC
   }
 
   private primerDiaMesISO(): string {
     const hoy = new Date();
-    return new Date(hoy.getFullYear(), hoy.getMonth(), 1).toISOString().slice(0, 10);
+    return inicioMesLocalISO(hoy);
   }
 
   async ngOnInit(): Promise<void> {

@@ -44,6 +44,7 @@ import {
   TipoDocumento,
 } from '../modelos/clientes.models';
 import { ResumenAlmacenamiento } from '../../../shared/components/indicador-almacenamiento/indicador-almacenamiento.component';
+import { fechaLocalISO } from '../../../shared/utils/dia-comercial.util';
 
 /** Vigencia de los enlaces firmados de vista previa/descarga (se crean al hacer clic, nunca se guardan). */
 const SEGUNDOS_ENLACE_DOCUMENTO = 60;
@@ -375,7 +376,7 @@ export class ClientesApiService {
   /** Usuarios vigentes de la empresa (responsable / vendedor). RLS de
    *  seguridad.usuario ya limita a la empresa en sesión. Acotado a 500. */
   async usuariosVigentes(incluirIds: number[] = []): Promise<UsuarioOpcion[]> {
-    const hoy = new Date().toISOString().slice(0, 10);
+    const hoy = fechaLocalISO(); // 91.4.3.12 (H-03)
     const ids = incluirIds.filter((i) => Number.isFinite(i));
     let q = this.sb.schema('seguridad').from('usuario').select('id,nombre_usuario,nombre,apellido_paterno');
     q = ids.length

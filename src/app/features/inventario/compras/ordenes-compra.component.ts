@@ -19,6 +19,7 @@ import { OrdenCompraItem } from './orden-compra-item.model';
 import { OrdenCompraService, LineaRecepcion } from './orden-compra.service';
 import { OrdenCompraBorradorService } from './orden-compra-borrador.service';
 import { EscaneoCodigoComponent } from '../../../shared/components/escaneo-codigo/escaneo-codigo.component';
+import { fechaLocalISO, formatearFechaDia } from '../../../shared/utils/dia-comercial.util';
 
 interface FilaOrdenCompra {
   id: number;
@@ -277,7 +278,7 @@ export class OrdenesCompraComponent implements OnInit, OnDestroy {
     { campo: 'folio', ordenable: false, etiqueta: 'Folio' },
     { campo: 'proveedorNombre', ordenable: false, etiqueta: 'Proveedor' },
     { campo: 'bodegaNombre', ordenable: false, etiqueta: 'Bodega destino' },
-    { campo: 'fecha', ordenable: false, etiqueta: 'Fecha', formatear: (f) => new Date(f.fecha).toLocaleDateString('es-MX') },
+    { campo: 'fecha', ordenable: false, etiqueta: 'Fecha', formatear: (f) => formatearFechaDia(f.fecha) },
     { campo: 'total', ordenable: false, etiqueta: 'Total', formatear: (f) => formatMoneda(f.total) },
     {
       campo: 'estado',
@@ -290,7 +291,7 @@ export class OrdenesCompraComponent implements OnInit, OnDestroy {
   protected readonly form = this.fb.nonNullable.group({
     proveedorId: [0, Validators.required],
     bodegaDestinoId: [0, Validators.required],
-    fecha: [new Date().toISOString().slice(0, 10), Validators.required],
+    fecha: [fechaLocalISO(), Validators.required],
     fechaEntregaEstimada: [''],
     notas: [''],
   });
@@ -485,7 +486,7 @@ export class OrdenesCompraComponent implements OnInit, OnDestroy {
       return { filas: [], total: 0 };
     }
     const filas = (data ?? []) as Record<string, unknown>[];
-    const hoyTexto = new Date().toISOString().slice(0, 10);
+    const hoyTexto = fechaLocalISO();
     return {
       filas: filas.map((f) => {
         const estado = f['estado'] as EstadoOrdenCompra;
@@ -560,7 +561,7 @@ export class OrdenesCompraComponent implements OnInit, OnDestroy {
     this.form.reset({
       proveedorId: 0,
       bodegaDestinoId: 0,
-      fecha: new Date().toISOString().slice(0, 10),
+      fecha: fechaLocalISO(),
       fechaEntregaEstimada: '',
       notas: '',
     });
