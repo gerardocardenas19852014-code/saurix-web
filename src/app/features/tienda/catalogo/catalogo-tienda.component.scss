@@ -1432,3 +1432,19 @@
     padding: 5px 14px;
   }
 }
+
+/* 91.4.3.12 (H-15/H-17): error del paso y aviso de horario. */
+.tienda-error-paso {
+  margin: 4px 0 0;
+  color: #b42318;
+  font-weight: 600;
+  font-size: 13px;
+}
+.tienda-aviso-horario {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fff7e6;
+  color: #7a4b00;
+  font-size: 13px;
+}

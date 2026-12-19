@@ -676,8 +676,16 @@
           </label>
           <label class="tienda-campo">
             Tu teléfono
-            <input type="tel" formControlName="telefono" placeholder="Para que te contacten" />
+            <input type="tel" inputmode="tel" formControlName="telefono" placeholder="10 dígitos, ej. 844 123 4567" />
           </label>
+          @if (errorDatos(); as err) {
+            <p class="tienda-error-paso" role="alert">{{ err }}</p>
+          }
+          @if (estadoHorario(); as h) {
+            @if (!h.abierto) {
+              <p class="tienda-aviso-horario">🕒 {{ h.texto }}. Puedes preparar tu pedido; la tienda lo revisará en su horario de atención.</p>
+            }
+          }
         }
 
         @if (pasoModal() === 'entrega') {
@@ -898,6 +906,12 @@
               <textarea formControlName="notas" rows="2" placeholder="Ej. avisar al llegar…"></textarea>
             </label>
           }
+          @if (entregaADomicilio()) {
+            <label class="tienda-campo">
+              Dirección de entrega (calle, número, colonia y referencias)
+              <textarea formControlName="direccion" rows="2" maxlength="200" placeholder="Útil si no compartes tu ubicación"></textarea>
+            </label>
+          }
         }
 
         @if (pasoModal() === 'revisar') {
@@ -966,6 +980,11 @@
               <p class="tienda-resumen-dato">
                 <strong>Ubicación:</strong> {{ ubicacion() ? '✓ Agregada' : 'No se compartió' }}
               </p>
+              @if (formCliente.controls.direccion.value) {
+                <p class="tienda-resumen-dato"><strong>Dirección:</strong> {{ formCliente.controls.direccion.value }}</p>
+              } @else if (!ubicacion() && entregaADomicilio()) {
+                <p class="tienda-aviso-horario" role="alert">Sin ubicación ni dirección: la tienda tendrá que preguntarte a dónde entregar. Puedes regresar con «← Atrás» y escribir tu dirección.</p>
+              }
               @if (formCliente.controls.notas.value) {
                 <p class="tienda-resumen-dato"><strong>Referencias:</strong> {{ formCliente.controls.notas.value }}</p>
               }
@@ -1007,6 +1026,11 @@
               <p class="tienda-resumen-dato">
                 <strong>Ubicación:</strong> {{ ubicacion() ? '✓ Agregada' : 'No se compartió' }}
               </p>
+              @if (formCliente.controls.direccion.value) {
+                <p class="tienda-resumen-dato"><strong>Dirección:</strong> {{ formCliente.controls.direccion.value }}</p>
+              } @else if (!ubicacion() && entregaADomicilio()) {
+                <p class="tienda-aviso-horario" role="alert">Sin ubicación ni dirección: la tienda tendrá que preguntarte a dónde entregar. Puedes regresar con «← Atrás» y escribir tu dirección.</p>
+              }
               @if (formCliente.controls.notas.value) {
                 <p class="tienda-resumen-dato"><strong>Referencias:</strong> {{ formCliente.controls.notas.value }}</p>
               }
@@ -1026,11 +1050,21 @@
               <p class="tienda-resumen-dato">
                 <strong>Ubicación:</strong> {{ ubicacion() ? '✓ Agregada' : 'No se compartió' }}
               </p>
+              @if (formCliente.controls.direccion.value) {
+                <p class="tienda-resumen-dato"><strong>Dirección:</strong> {{ formCliente.controls.direccion.value }}</p>
+              } @else if (!ubicacion() && entregaADomicilio()) {
+                <p class="tienda-aviso-horario" role="alert">Sin ubicación ni dirección: la tienda tendrá que preguntarte a dónde entregar. Puedes regresar con «← Atrás» y escribir tu dirección.</p>
+              }
               @if (formCliente.controls.notas.value) {
                 <p class="tienda-resumen-dato"><strong>Notas:</strong> {{ formCliente.controls.notas.value }}</p>
               }
             }
           </div>
+          @if (estadoHorario(); as h) {
+            @if (!h.abierto) {
+              <p class="tienda-aviso-horario">🕒 {{ h.texto }}. Revisar o enviar el pedido fuera de horario no significa que ya fue aceptado; la tienda lo atenderá en su horario de atención.</p>
+            }
+          }
           <p class="tienda-nota-manual">
             El pedido queda sujeto a confirmación de disponibilidad por parte del negocio — enviar por WhatsApp no
             significa que ya fue aceptado.
@@ -1041,7 +1075,10 @@
           @if (!d.empresa.telefono) {
             <p class="tienda-estado">Esta tienda todavía no configuró un teléfono para recibir pedidos.</p>
           } @else if (pasoModal() === 'datos') {
-            <button type="button" class="tienda-enviar-boton" (click)="siguientePasoDatos()">Siguiente →</button>
+            <div class="tienda-modal-footer-pasos">
+              <button type="button" class="tienda-paso-volver" (click)="volverAlCarrito()">← Volver al carrito</button>
+              <button type="button" class="tienda-enviar-boton" (click)="siguientePasoDatos()">Siguiente →</button>
+            </div>
           } @else if (pasoModal() === 'entrega') {
             <div class="tienda-modal-footer-pasos">
               <button type="button" class="tienda-paso-volver" (click)="pasoAnterior()">← Atrás</button>

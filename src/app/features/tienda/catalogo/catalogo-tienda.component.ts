@@ -1,7 +1,7 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { Meta, Title } from '@angular/platform-browser';
 import QRCode from 'qrcode';
 import { TiendaPublicaService } from '../tienda-publica.service';
@@ -179,8 +179,16 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
   protected readonly pasoModal = signal<'datos' | 'entrega' | 'revisar'>('datos');
   protected readonly formCliente = this.fb.nonNullable.group({
     nombre: ['', [Validators.required, Validators.maxLength(80)]],
-    telefono: ['', [Validators.required, Validators.maxLength(30)]],
+    telefono: ['', [Validators.required, Validators.maxLength(30), validarTelefonoMexico]],
     notas: ['', [Validators.maxLength(300)]],
+    /** 91.4.3.12 (H-11): dirección o referencias escritas, para entregar aunque no se comparta el GPS. Opcional. */
+    direccion: ['', [Validators.maxLength(200)]],
+  });
+
+  /** 91.4.3.12 (H-11): la modalidad elegida entrega a domicilio (no es recolección). */
+  protected readonly entregaADomicilio = computed(() => {
+    const m = this.modalidadEntrega();
+    return m === 'envio_propio' || m === 'plataforma' || (m === null && this.modalidadesDisponibles().length === 0);
   });
 
   // ── Ubicación por GPS (reemplaza un campo de dirección escrita a mano:
@@ -1033,6 +1041,20 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
   }
 
   // ── Navegación entre los 3 pasos visuales del modal de enviar ────────
+  /** 91.4.3.12 (H-15): primer dato faltante o inválido del paso «Tus datos», para decirlo con claridad. */
+  protected readonly errorDatos = signal<string | null>(null);
+
+  /** 91.4.3.12 (H-15): salida visible (y con Escape): cierra el formulario y regresa al carrito sin borrar lo capturado. */
+  protected volverAlCarrito(): void {
+    this.errorDatos.set(null);
+    this.modalEnviarAbierto.set(false);
+  }
+
+  @HostListener('document:keydown.escape')
+  protected alPresionarEscape(): void {
+    if (this.modalEnviarAbierto()) this.volverAlCarrito();
+  }
+
   protected siguientePasoDatos(): void {
     // Solo nombre/teléfono son obligatorios en este paso — si faltan, se
     // marcan como tocados para que se vea el error en rojo, igual que al
@@ -1042,8 +1064,16 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
     if (nombre.invalid || telefono.invalid) {
       nombre.markAsTouched();
       telefono.markAsTouched();
+      this.errorDatos.set(
+        nombre.invalid
+          ? 'Escribe tu nombre.'
+          : telefono.hasError('required')
+            ? 'Escribe tu teléfono.'
+            : 'Revisa tu teléfono: debe tener 10 dígitos (por ejemplo 844 123 4567). Puedes escribirlo con espacios o guiones.',
+      );
       return;
     }
+    this.errorDatos.set(null);
     this.pasoModal.set('entrega');
   }
 
@@ -1138,9 +1168,13 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
         return partes.join('\n');
       })
       .join('\n');
+    // 91.4.3.12 (H-11): con o sin GPS, la dirección escrita viaja en el mensaje para que la tienda sepa a dónde entregar.
+    const direccion = this.formCliente.controls.direccion.value.trim();
     const ubicacionTexto = ubicacion
-      ? `https://www.google.com/maps?q=${ubicacion.lat},${ubicacion.lng}`
-      : 'No se comparti\u00f3 ubicaci\u00f3n.';
+      ? `https://www.google.com/maps?q=${ubicacion.lat},${ubicacion.lng}` + (direccion ? `\nDirecci\u00f3n: ${direccion}` : '')
+      : direccion
+        ? `Direcci\u00f3n: ${direccion} (sin ubicaci\u00f3n GPS)`
+        : 'No se comparti\u00f3 ubicaci\u00f3n ni direcci\u00f3n.';
 
     if (modalidad === 'recoleccion') {
       return [
@@ -1285,7 +1319,8 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
       .crearPedidoPendiente(this.clave, {
         nombre: v.nombre.trim(),
         telefono: v.telefono.trim(),
-        notas: v.notas.trim(),
+        // 91.4.3.12 (H-11): la dirección escrita queda en las notas del pedido (sin cambiar el contrato del servidor).
+        notas: [v.direccion.trim() ? `Dirección: ${v.direccion.trim()}` : '', v.notas.trim()].filter(Boolean).join(' · '),
         lat: ubicacion?.lat ?? null,
         lng: ubicacion?.lng ?? null,
         items: this.carrito(),
@@ -1460,4 +1495,15 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
       // funcionando igual, nomás sin el ícono personalizado al agregarlo.
     }
   }
+}
+
+/** 91.4.3.12 (H-10): teléfono de México — 10 dígitos nacionales; se aceptan espacios, guiones, paréntesis y el
+ *  prefijo de país +52 (o 52 / 521) si el cliente lo escribe. No se agrega ni se inventa ningún prefijo. */
+export function validarTelefonoMexico(control: AbstractControl): ValidationErrors | null {
+  const valor = String(control.value ?? '').trim();
+  if (!valor) return null; // «required» se valida aparte
+  if (!/^[+\d\s().-]+$/.test(valor)) return { telefono: true };
+  const digitos = valor.replace(/\D/g, '');
+  const valido = digitos.length === 10 || (digitos.length === 12 && digitos.startsWith('52')) || (digitos.length === 13 && digitos.startsWith('521'));
+  return valido ? null : { telefono: true };
 }
