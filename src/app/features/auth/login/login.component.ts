@@ -131,11 +131,9 @@ export class LoginComponent {
     if (!this.sb) return;
     this.enviandoRecuperacion.set(true);
     try {
-      const { data: email } = await this.sb.schema('seguridad').rpc('email_para_login', { p_usuario: usuario });
-      if (email) {
-        const destino = new URL('restablecer', document.baseURI).href;
-        await this.sb.auth.resetPasswordForEmail(email as string, { redirectTo: destino });
-      }
+      // El correo se resuelve en el servidor (Edge acceso-usuarios); la respuesta es la misma exista o no la cuenta.
+      const destino = new URL('restablecer', document.baseURI).href;
+      await this.sb.functions.invoke('acceso-usuarios', { body: { accion: 'recuperar', usuario, redirectTo: destino } });
       this.recuperacionEnviada.set(true);
     } catch {
       this.toast.error('No se pudo enviar el correo. Intenta más tarde.');

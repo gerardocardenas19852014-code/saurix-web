@@ -103,24 +103,41 @@ export class AuthService {
   private async iniciarSesionSupabase(nombreUsuario: string, password: string): Promise<Usuario> {
     const sb = this.sb;
     const generico = 'Usuario o contraseña incorrectos.';
-    const { data: email, error: errEmail } = await sb
-      .schema('seguridad')
-      .rpc('email_para_login', { p_usuario: nombreUsuario.trim() });
-    if (errEmail) throw new Error('No se pudo conectar con el servidor. Revisa tu conexión.');
-    if (!email) throw new Error(generico);
-
+    const demasiados = 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.';
+    const usuario = nombreUsuario.trim();
     const hash = await hashPassword(password);
-    let intento = await sb.auth.signInWithPassword({ email: email as string, password: hash });
-    if (intento.error) {
-      const enClaro = await sb.auth.signInWithPassword({ email: email as string, password });
-      if (enClaro.error) {
-        if (intento.error.status === 429 || enClaro.error.status === 429) {
-          throw new Error('Demasiados intentos. Espera unos minutos e inténtalo de nuevo.');
+    let intento: Awaited<ReturnType<typeof sb.auth.signInWithPassword>>;
+
+    if (usuario.includes('@')) {
+      // Con correo: Supabase Auth directamente (no hay nada que resolver).
+      intento = await sb.auth.signInWithPassword({ email: usuario, password: hash });
+      if (intento.error) {
+        const enClaro = await sb.auth.signInWithPassword({ email: usuario, password });
+        if (enClaro.error) {
+          if (intento.error.status === 429 || enClaro.error.status === 429) throw new Error(demasiados);
+          throw new Error(generico);
         }
-        throw new Error(generico);
+        intento = enClaro;
+        await sb.auth.updateUser({ password: hash });
       }
-      intento = enClaro;
-      await sb.auth.updateUser({ password: hash });
+    } else {
+      // Con nombre de usuario: el correo se resuelve EN EL SERVIDOR (Edge acceso-usuarios, Mandato 91.4.3.11 · V11).
+      // El navegador nunca recibe el correo de la cuenta; usuario inexistente y contraseña incorrecta responden igual.
+      const { data, error } = await sb.functions.invoke('acceso-usuarios', {
+        body: { accion: 'iniciar', usuario, password_hash: hash, password },
+      });
+      if (error) {
+        const estado = (error as { context?: { status?: number } }).context?.status;
+        if (estado === 429) throw new Error(demasiados);
+        if (estado === 401) throw new Error(generico);
+        throw new Error('No se pudo conectar con el servidor. Revisa tu conexión.');
+      }
+      const respuesta = data as { access_token?: string; refresh_token?: string; migrar?: boolean };
+      if (!respuesta?.access_token || !respuesta.refresh_token) throw new Error(generico);
+      const sesion = await sb.auth.setSession({ access_token: respuesta.access_token, refresh_token: respuesta.refresh_token });
+      if (sesion.error || !sesion.data.user) throw new Error(generico);
+      intento = { data: { user: sesion.data.user, session: sesion.data.session! }, error: null } as typeof intento;
+      if (respuesta.migrar) await sb.auth.updateUser({ password: hash });
     }
 
     let perfil: Usuario;
