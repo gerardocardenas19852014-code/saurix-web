@@ -172,8 +172,12 @@ export class ClienteFichaComponent implements OnInit, OnDestroy {
     this.ventas.set(null);
     this.documentos.set(null);
     this.versionSecciones.update((v) => v + 1);
-    void this.cargarSeccion('general');
-    if (this.seccion() !== 'general') void this.cargarSeccion(this.seccion());
+    // 91.4.3.12 (H-07): antes se pedían General y la pestaña activa a la vez y la segunda petición abortaba la
+    // primera (un solo AbortController): el encabezado se quedaba en «Cargando…» tras inactivar desde otra pestaña.
+    // Ahora se recarga primero General (encabezado, estado y acción Reactivar) y después la pestaña activa.
+    void this.cargarSeccion('general').then(() => {
+      if (this.seccion() !== 'general') void this.cargarSeccion(this.seccion());
+    });
   }
 
   /** «Actualizar» del resumen comercial: invalida SOLO esa sección (no recarga General ni el resto). */

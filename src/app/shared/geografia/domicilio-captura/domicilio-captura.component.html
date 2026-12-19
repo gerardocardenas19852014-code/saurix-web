@@ -155,7 +155,7 @@
                 <li>
                   <button type="button" (click)="elegirCombinacion(c)">
                     <span class="dc-comb-nombre">{{ c.nombre }}</span>
-                    <small>{{ c.tipo_asentamiento ?? '' }}{{ c.localidad ? ' · ' + c.localidad : '' }}{{ c.ciudad ? ' · ' + c.ciudad : '' }} · {{ c.municipio }}, {{ c.estado }}</small>
+                    <small [attr.title]="c.localidad ? 'Localidad: ' + c.localidad + ' · Municipio: ' + c.municipio : null">{{ c.tipo_asentamiento ?? '' }}{{ c.localidad && !mismoNombre(c.localidad, c.municipio) ? ' · Loc. ' + c.localidad : '' }}{{ c.ciudad && !mismoNombre(c.ciudad, c.municipio) ? ' · ' + c.ciudad : '' }} · Mpio. {{ c.municipio }}, {{ c.estado }}</small>
                     @if (c.clave) {<small class="dc-clave">Clave {{ c.clave }}</small>}
                     @if (c.origen === 'complementario') {<small class="dc-badge">Complementario</small>}
                   </button>
@@ -195,7 +195,7 @@
             <label>Ciudad (si aplica)<input type="text" maxlength="150" [attr.name]="id + '-sol-ciudad'" autocomplete="saurix-solicitud-ciudad" [ngModel]="s.ciudad_localidad" (ngModelChange)="cambiarSolicitud('ciudad_localidad', $event)" /></label>
             <label class="dc-completo">Referencia o justificación<input type="text" maxlength="500" [attr.name]="id + '-sol-just'" autocomplete="off" placeholder="p.ej. fraccionamiento nuevo, entregado en 2026" [ngModel]="s.justificacion" (ngModelChange)="cambiarSolicitud('justificacion', $event)" /></label>
           </div>
-          <p class="hint">{{ v.municipio ?? '(sin municipio)' }}, {{ v.estado ?? '(sin estado)' }}{{ v.localidad_id ? ' · ' + v.localidad : '' }}</p>
+          <p class="hint" [attr.title]="v.localidad_id ? 'Localidad: ' + v.localidad + ' · Municipio: ' + (v.municipio ?? '') : null">{{ v.municipio ? 'Mpio. ' + v.municipio : '(sin municipio)' }}, {{ v.estado ?? '(sin estado)' }}{{ v.localidad_id ? (mismoNombre(v.localidad, v.municipio) ? ' · localidad del mismo nombre' : ' · Loc. ' + v.localidad) : '' }}</p>
           <span class="dc-acciones">
             <button type="button" class="btn-secondary small" (click)="solicitud.set(null)">Cancelar</button>
             <button type="button" class="btn-primary small" [disabled]="enviandoSolicitud()" (click)="enviarSolicitud()">

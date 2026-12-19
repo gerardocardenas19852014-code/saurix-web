@@ -262,6 +262,13 @@ export class DomicilioCapturaComponent implements OnDestroy {
   }
 
   /** Texto libre en un campo que normalmente controla el catálogo: se desvincula (sin perder lo escrito). */
+  /** 91.4.3.12 (H-14): ¿localidad/ciudad y municipio se llaman igual (p. ej. Saltillo)? Solo afecta la presentación:
+   *  los dos valores e identificadores se conservan. */
+  protected mismoNombre(a: string | null | undefined, b: string | null | undefined): boolean {
+    const n = (x: string | null | undefined) => (x ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+    return !!a && !!b && n(a) === n(b);
+  }
+
   protected cambiarTextoLibre(campo: 'estado' | 'municipio' | 'ciudad' | 'localidad' | 'colonia', valor: string): void {
     const idCampo = { estado: 'estado_id', municipio: 'municipio_id', ciudad: 'ciudad_id', localidad: 'localidad_id', colonia: 'asentamiento_id' }[campo] as keyof DomicilioGeo;
     this.emitir({ [campo]: valor || null, [idCampo]: null } as Partial<DomicilioGeo>);

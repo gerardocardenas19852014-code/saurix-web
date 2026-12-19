@@ -15,6 +15,9 @@
           @if (g.es_generico) {<span class="grid-badge grid-badge-warning">Público en General</span>}
           <span class="grid-badge" [class.grid-badge-success]="g.activo" [class.grid-badge-muted]="!g.activo">{{ g.activo ? 'Activo' : 'Inactivo' }}</span>
         </div>
+      } @else if (error()) {
+        <h1>No se pudo cargar el cliente</h1>
+        <button type="button" class="btn-secondary small" (click)="invalidar()">Reintentar</button>
       } @else {
         <h1>Cargando…</h1>
       }
