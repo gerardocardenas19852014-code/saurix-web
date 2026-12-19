@@ -56,6 +56,15 @@ export class GeografiaApiService {
     return p;
   }
 
+  /** Estado de autorización por fuente según el SERVIDOR (91.4.3.11 · 235). Sin la función (servidor anterior) → {}. */
+  async fuentesAutorizacion(): Promise<Record<string, string>> {
+    try {
+      return (await this.rpc<Record<string, string>>('fn_fuentes_autorizacion', {})) ?? {};
+    } catch {
+      return {};
+    }
+  }
+
   /** Limpia la memoria de catálogos (p.ej. después de aplicar una versión o cambiar de empresa). */
   invalidarCache(): void {
     this.cache.clear();

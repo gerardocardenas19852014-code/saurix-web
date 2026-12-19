@@ -6,7 +6,7 @@
   se carga por lotes, se compara con la versión vigente y solo se aplica al confirmar. Los registros referenciados nunca se eliminan.
 </p>
 
-@let def = fuente();
+@let def = definicion();
 @let paso_ = pasoActual();
 <ol class="geo-stepper" aria-label="Pasos de la importación">
   @for (t of pasos; track t; let i = $index) {
@@ -21,7 +21,7 @@
     <label>
       Catálogo oficial
       <select [ngModel]="def.fuente" (ngModelChange)="elegirFuente($event)" [disabled]="ocupado() || paso_ >= 3">
-        @for (f of fuentes; track f.fuente) {<option [value]="f.fuente">{{ f.nombre }}{{ f.autorizacion === 'bloqueada' ? ' — bloqueada' : '' }}</option>}
+        @for (f of fuentes; track f.fuente) {<option [value]="f.fuente">{{ f.nombre }}{{ efectiva(f).autorizacion === 'bloqueada' ? ' — bloqueada' : '' }}</option>}
       </select>
     </label>
     <dl class="geo-detalle">
@@ -39,7 +39,7 @@
         @if (def.autorizacion === 'bloqueada') {
           <span class="grid-badge grid-badge-warning">Fuente bloqueada: pendiente de autorización de reutilización</span>
         } @else {
-          <span class="grid-badge grid-badge-success">Reutilización permitida</span>
+          <span class="grid-badge grid-badge-success">{{ def.fuente === 'SEPOMEX_CP' ? 'Autorizada para uso interno (C-08)' : 'Reutilización permitida' }}</span>
         }
       </dd>
       <dt>Condiciones</dt><dd>{{ def.licencia }}</dd>

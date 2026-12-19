@@ -64,6 +64,24 @@ export class ActualizacionCatalogosComponent implements OnInit, OnDestroy {
   protected readonly pasos = ['Fuente', 'Archivo', 'Validar', 'Confirmar', 'Resultado'];
 
   protected readonly fuente = signal<DefinicionFuente>(FUENTES[0]);
+  /** Autorización real de cada fuente según el servidor (no se muestra una fuente como autorizada antes de que lo esté). */
+  private readonly autorizacionServidor = signal<Record<string, string>>({});
+  protected readonly definicion = computed<DefinicionFuente>(() => this.efectiva(this.fuente()));
+  protected efectiva(f: DefinicionFuente): DefinicionFuente {
+    if (f.autorizacion !== 'bloqueada' || this.autorizacionServidor()[f.fuente] !== 'autorizada') return f;
+    return {
+      ...f,
+      autorizacion: 'libre',
+      licencia:
+        'Uso interno autorizado por el propietario (C-08, 19/12/2026). Correos de México proporciona el catálogo en forma gratuita; ' +
+        'no se permite su comercialización total o parcial ni su distribución a terceros. Saurix no lo vende ni lo exporta como producto.',
+      instrucciones: [
+        'Descarga el TXT nacional («T o d o s» · TXT) del portal oficial y selecciónalo aquí.',
+        'La validación concilia cada asentamiento postal con INEGI (mismo estado, municipio, nombre y tipo); los ambiguos quedan pendientes de revisión.',
+        'Se aplica por estado; puedes pausar y continuar. Repetir el mismo archivo no duplica información.',
+      ],
+    };
+  }
   protected readonly alcance = signal<'nacional' | 'parcial'>('nacional');
   protected readonly fechaOficial = signal('');
   protected readonly archivo = signal<File | null>(null);
@@ -82,6 +100,7 @@ export class ActualizacionCatalogosComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     document.documentElement.setAttribute('data-wide', 'grid');
     void this.cargarVersiones();
+    void this.api.fuentesAutorizacion().then((a) => this.autorizacionServidor.set(a));
   }
 
   /** Una consulta pequeña (≤ 50 versiones), no un catálogo: solo metadatos de importaciones. */
@@ -305,6 +324,7 @@ export class ActualizacionCatalogosComponent implements OnInit, OnDestroy {
         usuario: this.auth.usuarioActual()?.nombreUsuario ?? '',
       });
       void this.cargarVersiones();
+    void this.api.fuentesAutorizacion().then((a) => this.autorizacionServidor.set(a));
       this.toast.exito(`Versión #${v.id} aplicada.`);
       this.paso.set('terminado');
     } catch (e) {

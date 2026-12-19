@@ -1,7 +1,10 @@
 // Mandato 91.4.2 — estilos compartidos de Seguridad › Catálogos generales.
 .geo-detalle { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 10px 0; font-size: 13.5px; }
 .geo-detalle dt { color: var(--ink-soft); }
-.geo-detalle dd { margin: 0; overflow-wrap: anywhere; color: var(--text-strong); }
+.geo-detalle dd { margin: 0; overflow-wrap: anywhere; color: var(--text-strong); min-width: 0; }
+/* 91.4.3.11 · 235: las píldoras de estado dentro de la tarjeta se ajustan al ancho (antes desbordaban «Fuente»). */
+.geo-detalle .grid-badge { white-space: normal; max-width: 100%; align-items: flex-start; line-height: 1.35; height: auto; }
+.geo-detalle .grid-badge::before { margin-top: 5px; }
 .geo-pasos { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; align-items: start; }
 .geo-paso { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--paper-raised); display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .geo-paso h3 { margin: 0; font-size: 14.5px; }
