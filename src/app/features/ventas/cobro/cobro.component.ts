@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
@@ -30,6 +30,9 @@ import {
   FormatoTicket,
   formatMoneda,
   redondear,
+  aCentavos,
+  subtotalLineasCentavos,
+  totalLineasCentavos,
 } from '../ventas.util';
 import { imprimirHtml } from '../../../shared/utils/imprimir.util';
 import { nombreCompletoUsuario } from '../../seguridad/usuarios/usuario.model';
@@ -39,7 +42,7 @@ import { ClienteFormModalComponent } from '../clientes/cliente-form-modal.compon
 import { ClienteAltaRapidaComponent, ClienteSeleccionado } from '../../clientes/alta-rapida/cliente-alta-rapida.component';
 import { TurnoCaja } from '../turno/turno-caja.model';
 import { TurnoCajaService } from '../turno/turno-caja.service';
-import { CANALES_SUGERIDOS, folioSugeridoDespuesDe, folioSugeridoVenta, nuevaClaveOperacion, ResultadoInciertoError, VentaService } from '../venta/venta.service';
+import { CANALES_SUGERIDOS, folioSugeridoDespuesDe, folioSugeridoVenta, nuevaClaveOperacion, RechazoVentaError, ResultadoInciertoError, VentaService } from '../venta/venta.service';
 import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { MetodoPago, METODOS_PAGO, Venta } from '../venta/venta.model';
 import { CargaVentaPedidoTienda, CargaVentaPedidoTiendaService } from '../carga-venta-pedido-tienda.service';
@@ -262,6 +265,10 @@ export class CobroComponent implements OnInit, OnDestroy {
    *  cambia. Vive en memoria: tras recargar el navegador el carrito también se pierde (no se persiste),
    *  por lo que no hay reintento posible con otra clave sobre el mismo carrito. */
   private claveOperacionCobro: { clave: string; huella: string } | null = null;
+  /** 91.4.3.12 (H-05): id del cliente genérico «Público en General» (valor predeterminado del ticket). */
+  private clienteGenericoId: number | null = null;
+  /** 91.4.3.12 (H-04): última actualización de existencias al retomar la ventana (evita repetirla en ráfaga). */
+  private ultimaActualizacionExistencias = 0;
   /** Doble clic / doble Enter en "Agregar" de Venta simple (ver informe,
    *  sección de validaciones): mismo criterio que procesandoVenta arriba. */
   protected readonly procesandoVentaSimple = signal(false);
@@ -308,13 +315,11 @@ export class CobroComponent implements OnInit, OnDestroy {
     montoRecibido: [null as number | null],
   });
 
-  protected readonly subtotalCarrito = computed(() =>
-    redondear(this.carrito().reduce((acc, i) => acc + i.cantidad * i.precioUnitario, 0)),
-  );
-  protected readonly descuentoCarrito = computed(() =>
-    redondear(this.carrito().reduce((acc, i) => acc + i.cantidad * i.precioUnitario * (i.descuentoPct / 100), 0)),
-  );
-  protected readonly totalCarrito = computed(() => redondear(this.subtotalCarrito() - this.descuentoCarrito()));
+  // 91.4.3.12 (H-01/H-02): subtotal y total exactos en centavos, igual que el servidor; el descuento
+  // mostrado es la diferencia, de modo que subtotal − descuento = total siempre cuadra en pantalla.
+  protected readonly subtotalCarrito = computed(() => subtotalLineasCentavos(this.carrito()) / 100);
+  protected readonly totalCarrito = computed(() => totalLineasCentavos(this.carrito()) / 100);
+  protected readonly descuentoCarrito = computed(() => (subtotalLineasCentavos(this.carrito()) - totalLineasCentavos(this.carrito())) / 100);
 
   /** Mandato 90.3 -- barra inferior "Ver ticket" en celular: cuenta
    *  PRODUCTOS DISTINTOS, no líneas del carrito (un mismo producto puede
@@ -355,8 +360,11 @@ export class CobroComponent implements OnInit, OnDestroy {
     redondear(Math.max(0, this.totalCarrito() - this.descuentoPuntosSeleccionado())),
   );
 
-  protected readonly totalPagado = computed(() => redondear(this.pagos().reduce((acc, p) => acc + p.monto, 0)));
-  protected readonly faltantePorPagar = computed(() => redondear(this.totalConPuntos() - this.totalPagado()));
+  protected readonly totalPagado = computed(() => this.pagos().reduce((acc, p) => acc + aCentavos(p.monto), 0) / 100);
+  /** Faltante en pesos calculado en centavos enteros: $0.01 pendiente NO es "pagado" (H-01). */
+  protected readonly faltantePorPagar = computed(() => (aCentavos(this.totalConPuntos()) - aCentavos(this.totalPagado())) / 100);
+  /** El cobro se puede confirmar solo si los pagos cubren el total EXACTO al centavo (H-01/H-02). */
+  protected readonly cobroCubierto = computed(() => this.pagos().length > 0 && aCentavos(this.totalConPuntos()) === aCentavos(this.totalPagado()));
   /** Suma del cambio de TODOS los pagos en efectivo ya agregados — para la
    *  jerarquía visual del modal Cobrar (ver informe, sección de UX):
    *  "Falta" si todavía falta cubrir el total; si no, "Cambio: $X.XX" si de
@@ -410,6 +418,7 @@ export class CobroComponent implements OnInit, OnDestroy {
     this.bodegaVentaId.set(this.bodegas()[0]?.id ?? null);
 
     const generico = await this.clienteService.obtenerOCrearGenerico();
+    this.clienteGenericoId = generico.id;
     this.clientesConocidos.set(generico.id, generico);
     this.clienteId.set(generico.id);
     this.clienteSeleccionado.set(generico);
@@ -553,7 +562,10 @@ export class CobroComponent implements OnInit, OnDestroy {
       this.productos.set(reset ? filas : [...this.productos(), ...filas]);
       this.totalProductos.set(total);
       for (const p of filas) this.productosConocidos.set(p.id, p);
-      await this.cargarExistenciaYPrecioPara(filas.map((p) => p.id));
+      // 91.4.3.12 (H-04): una búsqueda nueva también actualiza la existencia de los productos ya conocidos
+      // de esta página (antes se conservaba la cifra de la primera vez que se vieron).
+      const yaConocidos = filas.map((p) => p.id).filter((id) => this.idsConExistenciaYPrecioCargados.has(id));
+      await Promise.all([this.cargarExistenciaYPrecioPara(filas.map((p) => p.id)), reset ? this.refrescarExistencias(yaConocidos) : Promise.resolve()]);
     } finally {
       if (miSecuencia === this.secuenciaBusquedaProductos) this.cargandoProductos.set(false);
     }
@@ -599,6 +611,38 @@ export class CobroComponent implements OnInit, OnDestroy {
     ]);
     this.existenciasBodega.update((lista) => [...lista, ...existencias.filas]);
     this.preciosLista.update((lista) => [...lista, ...precios.filas]);
+  }
+
+  /** 91.4.3.12 (H-04): vuelve a leer SOLO la existencia de los productos indicados (carrito y página visible)
+   *  y la reemplaza en memoria, sin recargar el catálogo ni tocar el carrito. Sin consultas periódicas: se usa
+   *  al retomar la ventana, al volver a buscar y cuando el servidor rechaza un cobro por existencia. */
+  private async refrescarExistencias(ids: number[]): Promise<void> {
+    const unicos = [...new Set(ids)];
+    if (unicos.length === 0) return;
+    try {
+      const existencias = await firstValueFrom(
+        this.data.listarPagina<ExistenciaBodega>('ExistenciaBodega', { productoId: unicos }, 0, unicos.length * TOPE_FILAS_POR_PRODUCTO),
+      );
+      this.existenciasBodega.update((lista) => [...lista.filter((e) => !unicos.includes(e.productoId)), ...existencias.filas]);
+    } catch {
+      // no crítico: el servidor vuelve a validar la existencia al cobrar (script 170).
+    }
+  }
+
+  /** 91.4.3.12 (H-04): al regresar a la pestaña/ventana de Cobro se actualiza la existencia del carrito y de la
+   *  página visible (otra caja pudo vender, cancelar o devolver). Como mucho una vez cada 10 s; nunca en segundo plano. */
+  @HostListener('window:focus')
+  @HostListener('document:visibilitychange')
+  protected alRetomarCobro(): void {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    const ahora = Date.now();
+    if (ahora - this.ultimaActualizacionExistencias < 10_000) return;
+    this.ultimaActualizacionExistencias = ahora;
+    const ids = [
+      ...this.carrito().map((i) => i.productoId).filter((id): id is number => id !== null),
+      ...this.productos().map((p) => p.id),
+    ];
+    void this.refrescarExistencias(ids);
   }
 
   precioProducto(producto: Producto): number {
@@ -913,12 +957,43 @@ export class CobroComponent implements OnInit, OnDestroy {
     this.carrito.update((lista) => lista.map((i, idx) => (idx === index ? { ...i, descuentoPct: pct } : i)));
   }
 
+  /** 91.4.3.12 (H-05): «Cancelar venta» pide confirmar; «Volver» conserva el borrador tal cual. */
+  protected readonly confirmandoDescarte = signal(false);
+
   cancelarVentaActual(): void {
-    if (this.carrito().length === 0) return;
-    this.carrito.set([]);
-    this.limpiarOrigenSiCarritoVacio();
+    if (this.carrito().length === 0 && this.pagos().length === 0) return;
+    this.confirmandoDescarte.set(true);
+  }
+
+  volverAlTicket(): void {
+    this.confirmandoDescarte.set(false);
+  }
+
+  confirmarDescarteTicket(): void {
+    this.confirmandoDescarte.set(false);
+    this.restablecerTicket();
     this.ticketMovilAbierto.set(false); // regresa al catálogo en celular, ver Cambio 2
-    this.toast.info('Venta cancelada.');
+    this.toast.info('Ticket descartado. El siguiente ticket inicia con Público en General.');
+  }
+
+  /** 91.4.3.12 (H-05): deja el ticket en sus valores predeterminados — sin productos ni pagos, cliente
+   *  genérico (y su lista de precio), sin canal, sin puntos, sin pedido de origen y sin clave de operación
+   *  (la siguiente venta usa una clave nueva). Se usa al descartar y después de cada cobro exitoso, para que
+   *  el cliente, el canal o el crédito del ticket anterior nunca pasen a la siguiente operación. */
+  private restablecerTicket(): void {
+    this.carrito.set([]);
+    this.pagos.set([]);
+    this.puntosACanjear.set(0);
+    this.canalVenta.set('');
+    this.claveOperacionCobro = null;
+    this.modalPagoAbierto.set(false);
+    this.limpiarOrigenSiCarritoVacio();
+    const generico = this.clienteGenericoId !== null ? this.clientesConocidos.get(this.clienteGenericoId) ?? null : null;
+    if (generico) {
+      this.clienteId.set(generico.id);
+      this.clienteSeleccionado.set(generico);
+      this.listaPrecioId.set(generico.listaPrecioPredeterminadaId ?? null);
+    }
   }
 
   // ── Venta simple ───────────────────────────────────────────────────────
@@ -1055,9 +1130,20 @@ export class CobroComponent implements OnInit, OnDestroy {
       return;
     }
     const valor = this.pagoForm.getRawValue();
-    const faltante = this.faltantePorPagar();
-    if (valor.monto > faltante + 0.01) {
-      this.toast.advertencia(`El monto no puede ser mayor al saldo pendiente (${this.formatMoneda(faltante)}).`);
+    // 91.4.3.12 (H-01/H-02): todo en centavos enteros, sin tolerancia de $0.01.
+    const faltanteC = aCentavos(this.faltantePorPagar());
+    const montoC = aCentavos(valor.monto);
+    if (montoC <= 0) {
+      this.toast.advertencia('Captura un importe mayor a cero.');
+      return;
+    }
+    if (montoC > faltanteC) {
+      const excedente = this.formatMoneda((montoC - faltanteC) / 100);
+      this.toast.advertencia(
+        valor.metodoPago === 'Crédito'
+          ? `El crédito no puede rebasar el saldo pendiente (${this.formatMoneda(faltanteC / 100)}). Sobran ${excedente}; un excedente no se convierte en cambio.`
+          : `El importe aplicado no puede ser mayor al saldo pendiente (${this.formatMoneda(faltanteC / 100)}). Sobran ${excedente}. Para dar cambio captura el efectivo recibido.`,
+      );
       return;
     }
     if (valor.metodoPago === 'Crédito' && this.clienteSeleccionado()?.esGenerico) {
@@ -1066,12 +1152,21 @@ export class CobroComponent implements OnInit, OnDestroy {
     }
 
     const esEfectivo = valor.metodoPago === 'Efectivo';
-    const montoRecibido = esEfectivo && valor.montoRecibido ? valor.montoRecibido : null;
-    const cambio = montoRecibido !== null && montoRecibido > valor.monto ? redondear(montoRecibido - valor.monto) : null;
+    // Vacío (null/'') = no se capturó lo recibido (opcional, regla vigente); 0 capturado SÍ cuenta (y es insuficiente).
+    const recibidoCapturado = esEfectivo && valor.montoRecibido !== null && (valor.montoRecibido as unknown) !== '';
+    const recibidoC = recibidoCapturado ? aCentavos(valor.montoRecibido) : null;
+    if (recibidoC !== null && recibidoC < montoC) {
+      this.toast.advertencia(
+        `El efectivo recibido (${this.formatMoneda(recibidoC / 100)}) no cubre el importe aplicado (${this.formatMoneda(montoC / 100)}): faltan ${this.formatMoneda((montoC - recibidoC) / 100)}. Corrige lo recibido o aplica un importe menor.`,
+      );
+      return;
+    }
+    const montoRecibido = recibidoC !== null ? recibidoC / 100 : null;
+    const cambio = recibidoC !== null && recibidoC > montoC ? (recibidoC - montoC) / 100 : null;
 
     this.pagos.update((lista) => [
       ...lista,
-      { metodoPago: valor.metodoPago, monto: redondear(valor.monto), montoRecibido, cambio },
+      { metodoPago: valor.metodoPago, monto: montoC / 100, montoRecibido, cambio },
     ]);
 
     const nuevoFaltante = Math.max(0, this.faltantePorPagar());
@@ -1095,9 +1190,18 @@ export class CobroComponent implements OnInit, OnDestroy {
 
   cambioEstimado(): number | null {
     const valor = this.pagoForm.getRawValue();
-    if (valor.metodoPago !== 'Efectivo' || !valor.montoRecibido) return null;
-    const cambio = valor.montoRecibido - valor.monto;
-    return cambio > 0 ? redondear(cambio) : null;
+    if (valor.metodoPago !== 'Efectivo' || valor.montoRecibido === null || (valor.montoRecibido as unknown) === '') return null;
+    const cambioC = aCentavos(valor.montoRecibido) - aCentavos(valor.monto);
+    return cambioC > 0 ? cambioC / 100 : null;
+  }
+
+  /** 91.4.3.12 (H-01): cuánto falta por recibir cuando lo capturado en «Efectivo recibido» es menor
+   *  que el importe a aplicar (incluye un 0 capturado). null si no aplica. */
+  faltanteRecibido(): number | null {
+    const valor = this.pagoForm.getRawValue();
+    if (valor.metodoPago !== 'Efectivo' || valor.montoRecibido === null || (valor.montoRecibido as unknown) === '') return null;
+    const faltaC = aCentavos(valor.monto) - aCentavos(valor.montoRecibido);
+    return faltaC > 0 ? faltaC / 100 : null;
   }
 
   async confirmarCobro(): Promise<void> {
@@ -1105,9 +1209,15 @@ export class CobroComponent implements OnInit, OnDestroy {
     const usuario = this.auth.usuarioActual();
     const clienteId = this.clienteId();
     if (!turno || !usuario || clienteId === null) return;
+    if (this.procesandoVenta()) return; // doble clic / Enter repetido: una sola solicitud en curso
 
-    if (this.faltantePorPagar() > 0.01) {
-      this.toast.advertencia('Falta cubrir el total de la venta.');
+    if (!this.cobroCubierto()) {
+      const faltante = this.faltantePorPagar();
+      this.toast.advertencia(
+        faltante > 0
+          ? `Falta cubrir ${this.formatMoneda(faltante)} del total de la venta.`
+          : `Los pagos rebasan el total por ${this.formatMoneda(-faltante)}. Quita o corrige un pago.`,
+      );
       return;
     }
 
@@ -1196,11 +1306,9 @@ export class CobroComponent implements OnInit, OnDestroy {
       }
       this.claveOperacionCobro = null; // éxito: el siguiente cobro usa una clave nueva
 
-      this.carrito.set([]);
-      this.pagos.set([]);
-      this.puntosACanjear.set(0);
-      this.canalVenta.set('');
-      this.modalPagoAbierto.set(false);
+      // 91.4.3.12 (H-05): el siguiente ticket arranca con los valores predeterminados (cliente genérico,
+      // sin canal, sin puntos ni pagos, clave nueva); el panel de la venta usa los datos ya congelados.
+      this.restablecerTicket();
       this.ticketMovilAbierto.set(false); // regresa al catálogo en celular, ver Cambio 2
 
       if (!creadaEnEstaSolicitud) {
@@ -1251,7 +1359,12 @@ export class CobroComponent implements OnInit, OnDestroy {
         this.toast.advertencia(error.message);
         return;
       }
-      throw error;
+      // 91.4.3.12: un rechazo del servidor (o cualquier otro error) se muestra al cajero; antes solo
+      // quedaba en la consola. El carrito, los pagos y la clave de operación se conservan para corregir.
+      this.toast.error(error instanceof Error ? error.message : 'No se pudo registrar la venta.');
+      if (error instanceof RechazoVentaError && error.codigo === 'EXISTENCIA_INSUFICIENTE') {
+        await this.refrescarExistencias(idsVendidos);
+      }
     } finally {
       this.procesandoVenta.set(false);
     }

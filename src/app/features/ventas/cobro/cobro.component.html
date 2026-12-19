@@ -227,8 +227,16 @@
       </div>
 
       <div class="pos-ticket-acciones">
-        <button type="button" class="btn-secondary" (click)="cancelarVentaActual()">Cancelar venta</button>
-        <button type="button" class="btn-primary" (click)="abrirPago()">Cobrar</button>
+        @if (confirmandoDescarte()) {
+          <span class="descartar-confirmacion" role="alertdialog" aria-label="Confirmar descarte del ticket">
+            ¿Descartar este ticket? No se registra ninguna venta.
+            <button type="button" class="btn-danger" (click)="confirmarDescarteTicket()">Descartar ticket</button>
+            <button type="button" class="btn-secondary" (click)="volverAlTicket()">Volver</button>
+          </span>
+        } @else {
+          <button type="button" class="btn-secondary" (click)="cancelarVentaActual()">Descartar ticket</button>
+          <button type="button" class="btn-primary" (click)="abrirPago()">Cobrar</button>
+        }
       </div>
 </ng-template>
 
@@ -392,7 +400,7 @@
         </div>
       }
 
-      @if (faltantePorPagar() > 0.01) {
+      @if (faltantePorPagar() > 0) {
         <form class="edit-form" [formGroup]="pagoForm" (ngSubmit)="agregarPago()" style="margin-bottom: 14px;">
           <label>
             Monto a aplicar con {{ pagoForm.controls.metodoPago.value }}
@@ -406,6 +414,9 @@
             @if (cambioEstimado()) {
               <p class="hint">Cambio a entregar: {{ formatMoneda(cambioEstimado() ?? 0) }}</p>
             }
+            @if (faltanteRecibido(); as falta) {
+              <p class="hint hint-error" role="alert">El efectivo recibido no cubre el importe: faltan {{ formatMoneda(falta) }}.</p>
+            }
           }
           <div class="modal-actions" style="justify-content: flex-start;">
             <button type="submit" class="btn-secondary">{{ etiquetaBotonAgregarPago() }}</button>
@@ -415,9 +426,11 @@
 
       <div class="pos-ticket-totales" style="margin-bottom: 14px;">
         <div class="pos-ticket-total-linea"><span>Aplicado</span><span>{{ formatMoneda(totalPagado()) }}</span></div>
-        <div class="pos-ticket-total-linea pos-ticket-total-grande" [class.pos-ticket-total-falta]="faltantePorPagar() > 0.01" [class.pos-ticket-total-ok]="faltantePorPagar() <= 0.01">
-          @if (faltantePorPagar() > 0.01) {
+        <div class="pos-ticket-total-linea pos-ticket-total-grande" [class.pos-ticket-total-falta]="!cobroCubierto()" [class.pos-ticket-total-ok]="cobroCubierto()">
+          @if (faltantePorPagar() > 0) {
             <span>Restante</span><span>{{ formatMoneda(faltantePorPagar()) }}</span>
+          } @else if (faltantePorPagar() < 0) {
+            <span>Excedente</span><span>{{ formatMoneda(-faltantePorPagar()) }}</span>
           } @else if (cambioTotalPagos() > 0) {
             <span>Cambio</span><span>{{ formatMoneda(cambioTotalPagos()) }}</span>
           } @else {
@@ -428,7 +441,7 @@
 
       <div class="modal-actions">
         <button type="button" class="btn-secondary" (click)="modalPagoAbierto.set(false)">Seguir editando</button>
-        <button type="button" class="btn-primary" [disabled]="faltantePorPagar() > 0.01 || procesandoVenta()" (click)="confirmarCobro()">
+        <button type="button" class="btn-primary" [disabled]="!cobroCubierto() || procesandoVenta()" (click)="confirmarCobro()">
           {{ procesandoVenta() ? 'Registrando…' : 'Confirmar cobro' }}
         </button>
       </div>

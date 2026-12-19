@@ -57,7 +57,26 @@ export function errorRegistroVenta(error: { message?: string; code?: string } | 
   if (mensaje.includes('VERSION_DESACTUALIZADA')) {
     return new Error('Saurix se actualizó. Recarga la página para continuar cobrando (tu carrito no se registró).');
   }
-  return new Error(mensaje || 'No se pudo registrar la venta.');
+  return rechazoVenta(error) ?? new Error(mensaje || 'No se pudo registrar la venta.');
+}
+
+/** 91.4.3.12 (H-01/H-02/H-04): rechazos de integridad del servidor (script 170) → texto para el cajero, sin el
+ *  código técnico. La venta NO se registró y el carrito se conserva para corregirlo. null si no es un rechazo. */
+export function rechazoVenta(error: { message?: string } | null): RechazoVentaError | null {
+  const mensaje = error?.message ?? '';
+  const codigo = /^(EFECTIVO_INSUFICIENTE|PAGO_INSUFICIENTE|PAGO_EXCEDENTE|PAGO_INVALIDO|CREDITO_NO_PERMITIDO|EXISTENCIA_INSUFICIENTE|LINEA_INVALIDA):\s*/.exec(mensaje);
+  return codigo ? new RechazoVentaError(codigo[1], mensaje.slice(codigo[0].length) + ' La venta no se registró.') : null;
+}
+
+/** 91.4.3.12: rechazo controlado del servidor al registrar una venta (sin efectos). */
+export class RechazoVentaError extends Error {
+  constructor(
+    readonly codigo: string,
+    mensaje: string,
+  ) {
+    super(mensaje);
+    this.name = 'RechazoVentaError';
+  }
 }
 
 /** Clave de operación nueva (UUID v4) — se genera ANTES del primer intento y se conserva en los reintentos. */
@@ -150,7 +169,7 @@ export class VentaService {
       ...(conClave ? { p_clave_operacion: params.claveOperacion } : {}),
       ...(conClave && params.cotizacionId ? { p_cotizacion_id: params.cotizacionId } : {}),
     });
-    if (error) throw conClave ? errorRegistroVenta(error) : new Error(error.message);
+    if (error) throw conClave ? errorRegistroVenta(error) : (rechazoVenta(error) ?? new Error(error.message));
 
     const venta = await firstValueFrom(this.data.getById<Venta>('Venta', ventaId as number));
     if (!venta) throw new Error('La venta se registró pero no se pudo recuperar.');
@@ -225,7 +244,7 @@ export class VentaService {
       p_puntos_a_canjear: params.puntosACanjear ?? 0,
       ...(conClave ? { p_clave_operacion: params.claveOperacion } : {}),
     });
-    if (error) throw conClave ? errorRegistroVenta(error) : new Error(error.message);
+    if (error) throw conClave ? errorRegistroVenta(error) : (rechazoVenta(error) ?? new Error(error.message));
 
     const resultado = data as { ventaId: number; creadaEnEstaSolicitud: boolean };
     const venta = await firstValueFrom(this.data.getById<Venta>('Venta', resultado.ventaId));

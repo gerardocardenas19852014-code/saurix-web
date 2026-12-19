@@ -477,3 +477,20 @@
     min-height: 40px;
   }
 }
+
+/* 91.4.3.12 (H-01): aviso cuando el efectivo recibido no cubre el importe aplicado. */
+.hint-error {
+  color: var(--color-peligro, #b42318);
+  font-weight: 600;
+}
+
+/* 91.4.3.12 (H-05): confirmación en línea para descartar el ticket. */
+.descartar-confirmacion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  font-size: 13px;
+  font-weight: 600;
+}

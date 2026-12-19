@@ -17,6 +17,45 @@ export function redondear(valor: number): number {
   return Math.round(valor * 100) / 100;
 }
 
+/** 91.4.3.12 (H-01/H-02): importe → centavos enteros. Todas las comparaciones de cobro se hacen en
+ *  centavos para que un faltante o excedente de $0.01 nunca se trate como "pagado". */
+export function aCentavos(valor: number | null | undefined): number {
+  return Math.round(Number(valor ?? 0) * 100);
+}
+
+/** Línea de venta para el cálculo exacto del total (cantidad, precio y % con máximo 2 decimales,
+ *  igual que las columnas numeric(14,2)/numeric(5,2) del servidor). */
+export interface LineaImporte {
+  cantidad: number;
+  precioUnitario: number;
+  descuentoPct: number;
+}
+
+/** 91.4.3.12 (H-01/H-02): total de la venta en centavos calculado EXACTAMENTE como
+ *  ventas.fn_venta_registrar: Σ cantidad × precio × (1 − % / 100) sin redondeos intermedios y
+ *  redondeo final a centavos alejándose de cero. Usa enteros escalados (BigInt) para que con
+ *  cantidades fraccionarias (1.5 × $6.67 = $10.005 → $10.01) el navegador cobre lo mismo que
+ *  registra el servidor, que exige que los pagos sumen ese total al centavo. */
+export function totalLineasCentavos(lineas: readonly LineaImporte[]): number {
+  let suma = 0n; // escala 1e8 (centavos de cantidad × centavos de precio × centésimas de %)
+  for (const l of lineas) {
+    const c = BigInt(Math.round(l.cantidad * 100));
+    const p = BigInt(Math.round(l.precioUnitario * 100));
+    const pct = BigInt(Math.round(l.descuentoPct * 100));
+    suma += c * p * (10000n - pct);
+  }
+  const escala = 1000000n; // 1e8 → centavos
+  const negativo = suma < 0n;
+  const abs = negativo ? -suma : suma;
+  const centavos = (abs + escala / 2n) / escala;
+  return Number(negativo ? -centavos : centavos);
+}
+
+/** Subtotal (sin descuentos) en centavos, mismo criterio exacto. */
+export function subtotalLineasCentavos(lineas: readonly LineaImporte[]): number {
+  return totalLineasCentavos(lineas.map((l) => ({ ...l, descuentoPct: 0 })));
+}
+
 
 /** Formato de papel del ticket — Cambio 8 del prompt maestro
  *  Ventas→Cobro (2026-11). '80mm' es el default de SIEMPRE (térmica
