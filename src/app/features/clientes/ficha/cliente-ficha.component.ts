@@ -14,6 +14,7 @@ import { NotasSeccionComponent } from './notas-seccion.component';
 import { DocumentosSeccionComponent } from './documentos-seccion.component';
 import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { FichaDocumentos, FichaFiscal, FichaGeneral, FichaVentas, OpcionCampo, ValorCampo } from '../modelos/clientes.models';
+import { etiquetaEstadoVenta } from '../../ventas/ventas.util';
 
 type Seccion = 'general' | 'fiscal' | 'domicilios' | 'contactos' | 'ventas' | 'documentos' | 'notas';
 
@@ -144,7 +145,10 @@ export class ClienteFichaComponent implements OnInit, OnDestroy {
         if (gen === this.generacion) this.fiscal.set(f);
       } else if (s === 'ventas') {
         const v = await this.api.fichaVentas(id, ab.signal);
-        if (gen === this.generacion) this.ventas.set(v);
+        // 91.4.3.12 (H-06): devuelto por venta (≤ 5 ventas) para no mostrar «Completada» por el importe original
+        // cuando hubo reembolso.
+        const devuelto = (await this.api.devueltoPorVenta((v.ultimas_ventas ?? []).map((x) => x.id)).catch(() => null)) ?? new Map<number, number>();
+        if (gen === this.generacion) this.ventas.set({ ...v, ultimas_ventas: (v.ultimas_ventas ?? []).map((x) => ({ ...x, devuelto: devuelto.get(x.id) ?? 0 })) });
       } else if (s === 'documentos') {
         const d = await this.api.fichaDocumentos(id, ab.signal);
         if (gen === this.generacion) this.documentos.set(d);
@@ -185,6 +189,11 @@ export class ClienteFichaComponent implements OnInit, OnDestroy {
   }
 
   /** Mismo formato monetario que Ventas (es-MX, moneda única de la empresa). */
+  /** 91.4.3.12 (H-06): «Completada · devuelta» / «· dev. parcial» sin perder el estado contable. */
+  protected estadoVenta(estado: string, total: number, devuelto: number): string {
+    return etiquetaEstadoVenta(estado, total, devuelto);
+  }
+
   protected moneda(v: number | null | undefined): string {
     if (v === null || v === undefined || Number.isNaN(Number(v))) return '—';
     const n = Number(v);

@@ -16,6 +16,8 @@ export class ConfirmDialogComponent {
    *  reutilizar el componente en el aviso de "cambios sin guardar" del
    *  shell (ShellComponent) sin tocar ninguno de los usos existentes. */
   readonly textoConfirmar = input<string>('Eliminar');
+  /** 91.4.3.12 (H-12): texto del botón que cierra sin hacer nada (p. ej. «Volver»). */
+  readonly textoCancelar = input<string>('Cancelar');
 
   readonly confirmar = output<void>();
   readonly cancelar = output<void>();

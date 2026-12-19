@@ -138,8 +138,8 @@
                 <ul class="sec-lista">
                   @for (x of v.ultimas_ventas; track x.id) {
                     <li class="cf-mov">
-                      <div class="sec-datos"><strong>{{ x.folio }}</strong><small>{{ x.fecha | date: 'dd/MM/yyyy' }} · {{ x.estado }}</small></div>
-                      <strong class="cf-importe">{{ moneda(x.total) }}</strong>
+                      <div class="sec-datos"><strong>{{ x.folio }}</strong><small>{{ x.fecha | date: 'dd/MM/yyyy' }} · {{ estadoVenta(x.estado, x.total, x.devuelto ?? 0) }}</small></div>
+                      <strong class="cf-importe">{{ moneda(x.total) }}@if ((x.devuelto ?? 0) > 0) {<small class="cf-devuelto">devuelto -{{ moneda(x.devuelto ?? 0) }} · neto {{ moneda(x.total - (x.devuelto ?? 0)) }}</small>}</strong>
                     </li>
                   }
                 </ul>

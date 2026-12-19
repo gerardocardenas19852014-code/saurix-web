@@ -36,3 +36,11 @@
   .cf-indicadores { grid-template-columns: 1fr; }
   .cf-indicador:last-child { grid-column: auto; }
 }
+
+/* 91.4.3.12 (H-06): importe devuelto y neto bajo el total de la venta. */
+.cf-devuelto {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--danger, #b42318);
+}

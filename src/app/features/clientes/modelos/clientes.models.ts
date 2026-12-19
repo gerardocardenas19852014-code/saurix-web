@@ -499,7 +499,8 @@ export interface FichaVentas {
   lista_precio_predeterminada_id: number | null;
   puntos_acumulados: number;
   saldo_pendiente: number;
-  ultimas_ventas: { id: number; folio: string; fecha: string; total: number; estado: string }[];
+  /** devuelto: 91.4.3.12 (H-06), lo calcula la ficha en el navegador (no viene del servidor). */
+  ultimas_ventas: { id: number; folio: string; fecha: string; total: number; estado: string; devuelto?: number }[];
   ultimas_cotizaciones: { id: number; folio: string; fecha: string; total: number; estado: string }[];
 }
 

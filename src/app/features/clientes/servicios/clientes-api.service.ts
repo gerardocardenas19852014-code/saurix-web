@@ -221,6 +221,18 @@ export class ClientesApiService {
   fichaDocumentos(id: number, signal?: AbortSignal): Promise<FichaDocumentos> {
     return this.rpc<FichaDocumentos>('fn_cliente_ficha', { p_id: id, p_seccion: 'documentos' }, { get: true, signal });
   }
+  /** 91.4.3.12 (H-06): lo devuelto por venta, SOLO para las ventas indicadas (las ≤ 5 de la ficha). Bajo RLS. */
+  async devueltoPorVenta(ventaIds: number[]): Promise<Map<number, number>> {
+    const mapa = new Map<number, number>();
+    if (ventaIds.length === 0) return mapa;
+    const { data, error } = await this.sb.schema('ventas').from('devolucion').select('venta_id,total_reembolsado').in('venta_id', ventaIds);
+    if (error) return mapa; // no crítico: la ficha sigue mostrando el importe original
+    for (const d of (data ?? []) as { venta_id: number; total_reembolsado: number }[]) {
+      mapa.set(d.venta_id, Math.round(((mapa.get(d.venta_id) ?? 0) + Number(d.total_reembolsado ?? 0)) * 100) / 100);
+    }
+    return mapa;
+  }
+
   fichaVentas(id: number, signal?: AbortSignal): Promise<FichaVentas> {
     return this.rpc<FichaVentas>('fn_cliente_ficha', { p_id: id, p_seccion: 'ventas' }, { get: true, signal });
   }

@@ -347,3 +347,10 @@ export function generarTicketPdfBlob(datos: DatosTicket, formato: FormatoTicket)
 
   return doc.output('blob');
 }
+
+/** 91.4.3.12 (H-06): estado visible de una venta sin perder el estado contable. «Completada» con devolución total se
+ *  muestra como «Completada · devuelta»; con devolución parcial, «Completada · dev. parcial». Cancelada no cambia. */
+export function etiquetaEstadoVenta(estado: string, total: number, devuelto: number): string {
+  if (estado !== 'Completada' || !(devuelto > 0)) return estado;
+  return Math.round(devuelto * 100) >= Math.round(total * 100) ? 'Completada · devuelta' : 'Completada · dev. parcial';
+}

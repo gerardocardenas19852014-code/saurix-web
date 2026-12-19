@@ -88,8 +88,8 @@
     <div class="modal-box" style="max-width: 640px; width: 94%;" (click)="$event.stopPropagation()">
       <div class="page-header" style="margin-bottom: 12px;">
         <h3>Venta {{ venta.folio }}</h3>
-        <span class="grid-badge" [class]="venta.estado === 'Completada' ? 'grid-badge-success' : 'grid-badge-muted'">
-          {{ venta.estado }}
+        <span class="grid-badge" [class]="venta.estado === 'Completada' && totalDevueltoDetalle() < venta.total ? 'grid-badge-success' : 'grid-badge-muted'">
+          {{ etiquetaEstado(venta.estado, venta.total, totalDevueltoDetalle()) }}
         </span>
       </div>
 
@@ -120,6 +120,7 @@
           <div class="pos-ticket-total-linea pos-ticket-total-grande"><span>Total</span><span>{{ formatMoneda(venta.total) }}</span></div>
           @if (totalDevueltoDetalle() > 0) {
             <div class="pos-ticket-total-linea" style="color: var(--danger);"><span>Devuelto</span><span>-{{ formatMoneda(totalDevueltoDetalle()) }}</span></div>
+            <div class="pos-ticket-total-linea"><span>Neto</span><span>{{ formatMoneda(venta.total - totalDevueltoDetalle()) }}</span></div>
           }
         </div>
 
@@ -237,7 +238,9 @@
 <app-confirm-dialog
   [visible]="ventaACancelar() !== null"
   titulo="Cancelar venta"
-  [mensaje]="'¿Cancelar la venta ' + (ventaACancelar()?.folio ?? '') + '? Se repondrá la existencia de los productos vendidos. Esta acción no se puede deshacer.'"
+  textoConfirmar="Cancelar venta"
+  textoCancelar="Volver"
+  [mensaje]="mensajeCancelacion()"
   (confirmar)="confirmarCancelar()"
   (cancelar)="ventaACancelar.set(null)"
 />

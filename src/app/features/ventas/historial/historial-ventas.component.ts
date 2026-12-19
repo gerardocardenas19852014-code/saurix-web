@@ -23,7 +23,7 @@ import {
   LineaDevolucionEntrada,
   lineaDevolucionEnCeros,
 } from '../devolucion/devolucion.service';
-import { construirTicketHtml, estiloTicket, formatMoneda, redondear } from '../ventas.util';
+import { construirTicketHtml, estiloTicket, etiquetaEstadoVenta, formatMoneda, redondear } from '../ventas.util';
 import { exportarCsv } from '../../../shared/utils/csv.util';
 import { exportarTablaPdf } from '../../../shared/utils/pdf-tabla.util';
 import { fechaLocalISO, zonaComercial } from '../../../shared/utils/dia-comercial.util';
@@ -42,6 +42,9 @@ interface FilaHistorialVenta {
   total: number;
   estado: string;
   canal: string | null;
+  /** 91.4.3.12 (H-06): importe reembolsado por devoluciones (0 si no hay) y neto = total − devuelto. */
+  devuelto?: number;
+  neto?: number;
 }
 
 /** CSV exporta TODO lo que cumple el filtro actual (no solo la página
@@ -221,10 +224,14 @@ export class HistorialVentasComponent implements OnInit, OnDestroy {
     { campo: 'clienteNombre', etiqueta: 'Cliente' },
     { campo: 'vendedorNombre', etiqueta: 'Vendedor', ordenable: FUNCIONES_SERVIDOR.historialVentasV2 ? false : undefined },
     { campo: 'total', etiqueta: 'Total', formatear: (v) => formatMoneda(v.total) },
+    // 91.4.3.12 (H-06): el reembolso ya no queda oculto en el detalle: devuelto y neto en el listado.
+    { campo: 'devuelto', etiqueta: 'Devuelto', ordenable: false, formatear: (v) => (v.devuelto ? '-' + formatMoneda(v.devuelto) : '—') },
+    { campo: 'neto', etiqueta: 'Neto', ordenable: false, formatear: (v) => (v.estado === 'Cancelada' ? formatMoneda(0) : formatMoneda(v.neto ?? v.total)) },
     {
       campo: 'estado',
       etiqueta: 'Estado',
-      claseValor: (v) => (v.estado === 'Completada' ? 'grid-badge-success' : 'grid-badge-muted'),
+      formatear: (v) => etiquetaEstadoVenta(v.estado, v.total, v.devuelto ?? 0),
+      claseValor: (v) => (v.estado === 'Completada' && !(v.devuelto && v.devuelto >= v.total) ? 'grid-badge-success' : 'grid-badge-muted'),
     },
     {
       campo: 'canal',
@@ -338,6 +345,29 @@ export class HistorialVentasComponent implements OnInit, OnDestroy {
     this.ventasPagina.set(resultado.filas);
     this.totalVentasFiltradas.set(resultado.total);
     this.cargando.set(false);
+    void this.completarDevoluciones(resultado.filas, miSecuencia);
+  }
+
+  /** 91.4.3.12 (H-06): suma lo devuelto SOLO de las ventas de la página visible (una consulta acotada por ids). */
+  private async completarDevoluciones(filas: FilaHistorialVenta[], secuencia: number): Promise<void> {
+    const ids = filas.map((f) => f.id);
+    if (ids.length === 0) return;
+    try {
+      const pagina = await firstValueFrom(
+        this.data.listarPagina<Devolucion>('Devolucion', { ventaId: ids }, 0, Math.max(50, ids.length * 10), undefined, { conteo: 'ninguno' }),
+      );
+      if (secuencia !== this.secuenciaListado) return;
+      const devuelto = new Map<number, number>();
+      for (const d of pagina.filas) devuelto.set(d.ventaId, (devuelto.get(d.ventaId) ?? 0) + Number(d.totalReembolsado ?? 0));
+      this.ventasPagina.update((lista) =>
+        lista.map((f) => {
+          const dev = redondear(devuelto.get(f.id) ?? 0);
+          return { ...f, devuelto: dev, neto: redondear(f.total - dev) };
+        }),
+      );
+    } catch {
+      // no crítico: el detalle sigue mostrando la devolución.
+    }
   }
 
   /** ventas.fn_historial_ventas_listar() hace TODO el trabajo en
@@ -594,6 +624,22 @@ export class HistorialVentasComponent implements OnInit, OnDestroy {
       this.guardandoDevolucion.set(false);
     }
   }
+
+  /** 91.4.3.12 (H-06): etiqueta de estado para el detalle (misma regla que el listado). */
+  protected etiquetaEstado(estado: string, total: number, devuelto: number): string {
+    return etiquetaEstadoVenta(estado, total, devuelto);
+  }
+
+  /** 91.4.3.12 (H-12): la confirmación identifica folio, importe y el efecto real en inventario. */
+  protected readonly mensajeCancelacion = computed(() => {
+    const venta = this.ventaACancelar();
+    if (!venta) return '';
+    const conProducto = this.itemsDetalle().filter((i) => i.productoId !== null && i.cantidad > 0);
+    const piezas = conProducto.reduce((acc, i) => acc + Number(i.cantidad), 0);
+    const detalle = conProducto.map((i) => `${i.cantidad} × ${i.descripcion}`).join(', ');
+    const efecto = piezas > 0 ? `Se repondrán ${piezas} pieza(s) a inventario (${detalle}).` : 'No hay productos de inventario que reponer.';
+    return `Se cancelará la venta ${venta.folio} por ${formatMoneda(venta.total)}. ${efecto} El folio se conserva con estado Cancelada y no se puede deshacer.`;
+  });
 
   pedirCancelar(venta: Venta): void {
     this.ventaACancelar.set(venta);
