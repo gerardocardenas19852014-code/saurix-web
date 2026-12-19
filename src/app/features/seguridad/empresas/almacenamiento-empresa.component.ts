@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { CapacidadServicioComponent } from './capacidad-servicio.component';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { ToastService } from '../../../shared/services/toast.service';
 import { mensajeErrorClientes } from '../../clientes/servicios/clientes-errores';
@@ -29,7 +30,7 @@ interface Reconciliacion {
 @Component({
   selector: 'app-almacenamiento-empresa',
   standalone: true,
-  imports: [FormsModule, IndicadorAlmacenamientoComponent],
+  imports: [FormsModule, IndicadorAlmacenamientoComponent, CapacidadServicioComponent],
   template: `
     <div class="ae">
       <p class="hint ae-alcance">
@@ -65,6 +66,7 @@ interface Reconciliacion {
           </div>
         }
       }
+      <app-capacidad-servicio />
     </div>
   `,
   styles: [`
