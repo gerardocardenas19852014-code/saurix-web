@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, HostListener, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
@@ -183,6 +183,17 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
     notas: ['', [Validators.maxLength(300)]],
     /** 91.4.3.12 (H-11): dirección o referencias escritas, para entregar aunque no se comparta el GPS. Opcional. */
     direccion: ['', [Validators.maxLength(200)]],
+  });
+
+  /** D-H11 (91.4.3.13): señal del texto de dirección (para que las validaciones reaccionen al escribir). */
+  protected readonly textoDireccion = signal('');
+  /** D-H11: entrega a domicilio, sin ubicación GPS válida y sin dirección escrita → no se puede avanzar.
+   *  En recolección nunca se exige dirección ni GPS. */
+  protected readonly faltaDireccionEntrega = computed(() => {
+    if (!this.entregaADomicilio()) return false;
+    const u = this.ubicacion();
+    const ubicacionValida = !!u && Number.isFinite(u.lat) && Number.isFinite(u.lng) && Math.abs(u.lat) <= 90 && Math.abs(u.lng) <= 180;
+    return !ubicacionValida && this.textoDireccion().trim().length === 0;
   });
 
   /** 91.4.3.12 (H-11): la modalidad elegida entrega a domicilio (no es recolección). */
@@ -588,6 +599,8 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
   /** Compuerta del botón "Siguiente" del paso Entrega. */
   protected readonly puedeAvanzarEntrega = computed(() => {
     const modalidad = this.modalidadEntrega();
+    // D-H11 (91.4.3.13): entrega a domicilio sin ubicación válida exige dirección escrita (no vacía ni solo espacios).
+    if (this.faltaDireccionEntrega()) return false;
     if (this.modalidadesDisponibles().length === 0) return true; // flujo de siempre, nunca bloquea
     if (!modalidad) return false; // debe elegir una tarjeta
 
@@ -616,8 +629,140 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
    *  pedido, para crearPedidoPendiente() (ver enviarPorWhatsapp()). */
   private clave = '';
 
+  // ── D-H16 (91.4.3.13): carrito conservado durante la sesión del navegador (sessionStorage) SOLO en tiendas
+  //    con pedidos en línea. Clave por tienda (empresa); se guardan los datos mínimos del producto (id, nombre para
+  //    revalidar, precios vistos, opciones y cantidad): sin datos personales, ubicación ni credenciales. Al
+  //    restaurar y antes de confirmar se revalida contra el catálogo vigente; si algo cambió se avisa y se pide
+  //    revisar. Se limpia al completar el pedido o vaciarlo. Nunca en menú visual. ──
+  protected readonly avisoCarrito = signal<string | null>(null);
+  private carritoRestaurado = false;
+  private readonly guardarCarritoSesion = effect(() => {
+    const lineas = this.carrito();
+    const modo = this.config()?.empresa.modo;
+    if (!this.clave || modo !== 'pedidos_online' || !this.carritoRestaurado) return;
+    try {
+      if (lineas.length === 0) sessionStorage.removeItem(this.claveCarritoSesion());
+      else
+        sessionStorage.setItem(
+          this.claveCarritoSesion(),
+          JSON.stringify({
+            v: 1,
+            lineas: lineas.map((l) => ({
+              productoId: l.productoId,
+              nombreProducto: l.nombreProducto,
+              precioBase: l.precioBase,
+              cantidad: l.cantidad,
+              opciones: l.opcionesElegidas.map((o) => ({ valorId: o.valorId, precioAdicional: o.precioAdicional })),
+            })),
+          }),
+        );
+    } catch {
+      // sin sessionStorage (modo privado estricto): el carrito simplemente no se conserva al recargar.
+    }
+  });
+
+  private claveCarritoSesion(): string {
+    return `saurix.tienda.carrito.v1.${this.clave.toLowerCase()}`;
+  }
+
+  /** Revalida líneas contra el catálogo vigente (búsqueda en servidor por nombre, sin descargar el catálogo).
+   *  Devuelve las líneas actualizadas y los cambios detectados para avisar al cliente. */
+  private async revalidarLineas(
+    guardadas: { productoId: number; nombreProducto: string; precioBase: number; cantidad: number; opciones: { valorId: number; precioAdicional: number }[] }[],
+  ): Promise<{ lineas: LineaCarritoTienda[]; cambios: string[] }> {
+    const lineas: LineaCarritoTienda[] = [];
+    const cambios: string[] = [];
+    const cache = new Map<number, ProductoTienda | null>();
+    for (const g of guardadas) {
+      if (!Number.isInteger(g.productoId) || !(g.cantidad > 0)) continue;
+      if (!cache.has(g.productoId)) {
+        try {
+          const pagina = await this.tiendaService.catalogoPagina(this.clave, { busqueda: g.nombreProducto, cantidad: 50 });
+          cache.set(g.productoId, pagina.productos.find((p) => p.id === g.productoId) ?? null);
+        } catch {
+          cache.set(g.productoId, null);
+        }
+      }
+      const actual = cache.get(g.productoId);
+      if (!actual || !actual.disponible) {
+        cambios.push(`«${g.nombreProducto}» ya no está disponible y se quitó.`);
+        continue;
+      }
+      const valores = new Map(actual.opciones.flatMap((grupo) => grupo.valores.map((v) => [v.id, { grupo, v }] as const)));
+      const elegidas: LineaCarritoTienda['opcionesElegidas'] = [];
+      let opcionFaltante = false;
+      for (const o of g.opciones ?? []) {
+        const encontrado = valores.get(o.valorId);
+        if (!encontrado) {
+          opcionFaltante = true;
+          continue;
+        }
+        if (Number(encontrado.v.precioAdicional) !== Number(o.precioAdicional)) cambios.push(`Cambió el precio de una opción de «${actual.nombre}».`);
+        elegidas.push({ grupoNombre: encontrado.grupo.nombre, valorNombre: encontrado.v.nombre, precioAdicional: Number(encontrado.v.precioAdicional), valorId: encontrado.v.id });
+      }
+      if (opcionFaltante) cambios.push(`Una opción de «${actual.nombre}» ya no existe; revisa ese producto.`);
+      if (Number(actual.precio) !== Number(g.precioBase)) cambios.push(`«${actual.nombre}» cambió de precio: ahora $${Number(actual.precio).toFixed(2)}.`);
+      lineas.push({
+        claveLinea: this.claveLineaDe(actual.id, elegidas),
+        productoId: actual.id,
+        nombreProducto: actual.nombre,
+        precioBase: Number(actual.precio),
+        fotoProducto: actual.fotoThumbUrl,
+        opcionesElegidas: elegidas,
+        cantidad: g.cantidad,
+      });
+    }
+    return { lineas, cambios };
+  }
+
+  /** Restaura el carrito guardado en esta sesión (una sola vez, al cargar la configuración de la tienda). */
+  private async restaurarCarritoSesion(): Promise<void> {
+    if (this.carritoRestaurado) return;
+    if (this.config()?.empresa.modo !== 'pedidos_online') {
+      this.carritoRestaurado = true;
+      return;
+    }
+    try {
+      const crudo = sessionStorage.getItem(this.claveCarritoSesion());
+      const guardado = crudo ? (JSON.parse(crudo) as { v: number; lineas: Parameters<CatalogoTiendaComponent['revalidarLineas']>[0] }) : null;
+      if (guardado?.v === 1 && Array.isArray(guardado.lineas) && guardado.lineas.length && this.carrito().length === 0) {
+        const { lineas, cambios } = await this.revalidarLineas(guardado.lineas);
+        this.carrito.set(lineas);
+        this.avisoCarrito.set(
+          cambios.length
+            ? `Recuperamos tu carrito, pero hubo cambios: ${cambios.join(' ')} Revísalo antes de enviar.`
+            : lineas.length
+              ? 'Recuperamos el carrito de esta visita.'
+              : null,
+        );
+      }
+    } catch {
+      // dato corrupto o de otra versión: se ignora.
+    }
+    this.carritoRestaurado = true;
+  }
+
+  /** Revalidación previa a confirmar (D-H16): si cambió algo, actualiza el carrito, avisa y NO continúa. */
+  private async carritoSigueVigente(): Promise<boolean> {
+    const actuales = this.carrito().map((l) => ({
+      productoId: l.productoId,
+      nombreProducto: l.nombreProducto,
+      precioBase: l.precioBase,
+      cantidad: l.cantidad,
+      opciones: l.opcionesElegidas.map((o) => ({ valorId: o.valorId, precioAdicional: o.precioAdicional })),
+    }));
+    const { lineas, cambios } = await this.revalidarLineas(actuales);
+    if (cambios.length === 0) return true;
+    this.carrito.set(lineas);
+    this.avisoCarrito.set(`Tu carrito cambió: ${cambios.join(' ')} Revísalo antes de enviar.`);
+    return false;
+  }
+
+  private subDireccion?: { unsubscribe(): void };
+
   ngOnInit(): void {
     this.clave = this.route.snapshot.paramMap.get('clave') ?? '';
+    this.subDireccion = this.formCliente.controls.direccion.valueChanges.subscribe((v) => this.textoDireccion.set(v ?? ''));
     try {
       this.ultimoPedidoDisponible.set(!!localStorage.getItem(this.claveUltimoPedido()));
     } catch {
@@ -651,6 +796,7 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
         }
         this.config.set(config);
         this.actualizarMetadatos(config.empresa);
+        void this.restaurarCarritoSesion();
       })
       .catch(() => this.error.set('No se pudo cargar la tienda. Intenta de nuevo en un momento.'));
 
@@ -759,6 +905,7 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.subDireccion?.unsubscribe();
     if (this.temporizadorBusqueda) clearTimeout(this.temporizadorBusqueda);
     this.mediaQueryPanelFijo?.removeEventListener('change', this.onCambioPanelFijo);
     // No deja el título/metadatos de ESTA tienda puestos si el navegador
@@ -1017,10 +1164,13 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
   //    el comentario grande en 27_tienda_publica.sql. La empresa recibe el
   //    mensaje, valida con el cliente y ella captura la venta a mano en
   //    Ventas → Cobro (usando el campo "Canal" para marcarla). ────────────
-  abrirEnvio(): void {
+  async abrirEnvio(): Promise<void> {
     // Exclusivo de 'pedidos_online' — en 'menu_orden' el cierre es "Mostrar en
     // caja", no este flujo de datos/entrega/GPS/WhatsApp.
     if (this.modoTienda() !== 'pedidos_online' || this.carrito().length === 0) return;
+    // D-H16: antes de confirmar se revalidan productos, precios, opciones y disponibilidad.
+    if (!(await this.carritoSigueVigente())) return;
+    this.avisoCarrito.set(null);
     // Limpio para no arrastrar nota/ubicación de un pedido anterior ya
     // enviado en esta misma visita.
     this.formCliente.patchValue({ notas: '' });
@@ -1294,6 +1444,11 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
   }
 
   enviarPorWhatsapp(): void {
+    // D-H11: sin ubicación válida, la entrega a domicilio necesita dirección escrita (defensa además del paso Entrega).
+    if (this.faltaDireccionEntrega()) {
+      this.pasoModal.set('entrega');
+      return;
+    }
     if (this.formCliente.invalid) {
       this.formCliente.markAllAsTouched();
       return;

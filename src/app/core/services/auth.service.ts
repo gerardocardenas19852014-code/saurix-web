@@ -7,6 +7,7 @@ import { hashPassword } from '../../shared/utils/password.util';
 import { SupabaseService } from './supabase.service';
 import { filaACamel } from './supabase-data-client.service';
 import { LicenciaModulosService } from './licencia-modulos.service';
+import { cargarZonaComercial, establecerZonaComercial } from '../../shared/utils/dia-comercial.util';
 
 const STORAGE_KEY = 'saurix.sesion';
 const MODULO_BITACORA = 'Seguridad / Usuarios';
@@ -63,6 +64,7 @@ export class AuthService {
       this.validarAcceso(perfil);
       this.establecerSesion(perfil);
       await this.licencia.cargar();
+      await cargarZonaComercial(this.sb); // 91.4.3.13 (D-ZONA): zona del día comercial de la empresa
     } catch {
       await this.sb.auth.signOut();
       this.limpiarSesionLocal();
@@ -86,6 +88,7 @@ export class AuthService {
   }
 
   private limpiarSesionLocal(): void {
+    establecerZonaComercial(null);
     this.usuarioActual.set(null);
     try {
       localStorage.removeItem(STORAGE_KEY);
@@ -163,6 +166,7 @@ export class AuthService {
       .subscribe({ error: () => undefined });
     this.establecerSesion(actualizado);
     await this.licencia.cargar();
+    await cargarZonaComercial(this.sb); // 91.4.3.13 (D-ZONA): zona del día comercial de la empresa
     return actualizado;
   }
 

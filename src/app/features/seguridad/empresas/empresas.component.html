@@ -121,6 +121,20 @@
               </span>
               <input type="number" class="form-control" formControlName="maxUsuarios" min="1" placeholder="Sin límite" />
             </label>
+            @if (zonaDisponible()) {
+              <label>
+                <span class="label-con-tip">
+                  Zona horaria del día comercial
+                  <button type="button" class="info-tip" aria-label="Más información"><span class="info-tip-texto">Define en qué día cae cada venta y movimiento (Kardex, Historial, tablero), sin importar el dispositivo. Vacío = Ciudad de México.</span></button>
+                </span>
+                <select class="form-control" formControlName="zonaHoraria">
+                  <option value="">Predeterminada (Ciudad de México)</option>
+                  @for (z of zonasHorarias; track z.zona) {
+                    <option [value]="z.zona">{{ z.etiqueta }}</option>
+                  }
+                </select>
+              </label>
+            }
           </div>
         }
 

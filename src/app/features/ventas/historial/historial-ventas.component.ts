@@ -26,7 +26,7 @@ import {
 import { construirTicketHtml, estiloTicket, etiquetaEstadoVenta, formatMoneda, redondear } from '../ventas.util';
 import { exportarCsv } from '../../../shared/utils/csv.util';
 import { exportarTablaPdf } from '../../../shared/utils/pdf-tabla.util';
-import { fechaLocalISO, zonaComercial } from '../../../shared/utils/dia-comercial.util';
+import { fechaLocalISO, zonaComercial, formatearFechaHoraComercial } from '../../../shared/utils/dia-comercial.util';
 
 /** Cada renglón del listado — ya resuelto por el servidor (cliente/vendedor
  *  por nombre, total, etc. vía ventas.fn_historial_ventas_listar()), nunca
@@ -314,7 +314,7 @@ export class HistorialVentasComponent implements OnInit, OnDestroy {
   }
 
   private formatearFecha(fecha: string): string {
-    return new Date(fecha).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' });
+    return formatearFechaHoraComercial(fecha); // 91.4.3.13 (D-ZONA): misma hora en cualquier dispositivo
   }
 
   ngOnInit(): void {

@@ -5,7 +5,7 @@ import { ToastService } from '../../../shared/services/toast.service';
 import { exportarCsv } from '../../../shared/utils/csv.util';
 import { exportarTablaPdf } from '../../../shared/utils/pdf-tabla.util';
 import { formatMoneda } from '../ventas.util';
-import { fechaLocalISO, funcionNoDisponible, zonaComercial } from '../../../shared/utils/dia-comercial.util';
+import { fechaLocalISO, funcionNoDisponible } from '../../../shared/utils/dia-comercial.util';
 
 type Pestana = 'resumen' | 'metodos' | 'canales' | 'top';
 
@@ -160,8 +160,8 @@ export class DashboardVentasComponent implements OnInit {
   private async cargarResumen(): Promise<void> {
     this.resumenCargado = true;
     this.cargandoResumen.set(true);
-    // 91.4.3.12 (H-03): «hoy» y «ayer» con la zona del navegador (script 171); sin v2 en el servidor usa la anterior.
-    let { data, error } = await this.sb.schema('ventas').rpc('fn_dashboard_ventas_resumen_v2', { p_hoy: this.hoyISO, p_zona: zonaComercial() });
+    // 91.4.3.13 (D-ZONA · H-03): «hoy» y «ayer» en la zona de la empresa (171 v2); sin v2 en el servidor usa la anterior.
+    let { data, error } = await this.sb.schema('ventas').rpc('fn_dashboard_ventas_resumen_v2', { p_hoy: this.hoyISO });
     if (funcionNoDisponible(error)) ({ data, error } = await this.sb.schema('ventas').rpc('fn_dashboard_ventas_resumen', { p_hoy: this.hoyISO }));
     if (error) {
       this.toast.error('No se pudo cargar el resumen del Dashboard: ' + error.message);
@@ -195,10 +195,10 @@ export class DashboardVentasComponent implements OnInit {
     this.metodosCargado = true;
     this.cargandoMetodos.set(true);
     const miSecuencia = ++this.secuenciaMetodos;
-    const { data, error } = await this.sb.schema('ventas').rpc('fn_dashboard_ventas_metodos_pago', {
-      p_desde_fecha: this.metodosDesde() || null,
-      p_hasta_fecha: this.metodosHasta() || null,
-    });
+    const argsMetodos = { p_desde_fecha: this.metodosDesde() || null, p_hasta_fecha: this.metodosHasta() || null };
+    // 91.4.3.13 (D-ZONA): límites de día en la zona de la empresa (171 v2), con respaldo a la versión anterior.
+    let { data, error } = await this.sb.schema('ventas').rpc('fn_dashboard_ventas_metodos_pago_v2', argsMetodos);
+    if (funcionNoDisponible(error)) ({ data, error } = await this.sb.schema('ventas').rpc('fn_dashboard_ventas_metodos_pago', argsMetodos));
     if (miSecuencia !== this.secuenciaMetodos) return; // una búsqueda más nueva ya respondió — descartar esta
     if (error) {
       this.toast.error('No se pudieron cargar los métodos de pago: ' + error.message);
@@ -218,10 +218,9 @@ export class DashboardVentasComponent implements OnInit {
     this.canalesCargado = true;
     this.cargandoCanales.set(true);
     const miSecuencia = ++this.secuenciaCanales;
-    const { data, error } = await this.sb.schema('ventas').rpc('fn_dashboard_ventas_canales', {
-      p_desde_fecha: this.canalesDesde() || null,
-      p_hasta_fecha: this.canalesHasta() || null,
-    });
+    const argsCanales = { p_desde_fecha: this.canalesDesde() || null, p_hasta_fecha: this.canalesHasta() || null };
+    let { data, error } = await this.sb.schema('ventas').rpc('fn_dashboard_ventas_canales_v2', argsCanales);
+    if (funcionNoDisponible(error)) ({ data, error } = await this.sb.schema('ventas').rpc('fn_dashboard_ventas_canales', argsCanales));
     if (miSecuencia !== this.secuenciaCanales) return;
     if (error) {
       this.toast.error('No se pudieron cargar los canales: ' + error.message);

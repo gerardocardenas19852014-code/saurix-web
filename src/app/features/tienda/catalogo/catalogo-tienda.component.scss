@@ -1448,3 +1448,12 @@
   color: #7a4b00;
   font-size: 13px;
 }
+
+/* D-H16: aviso de carrito recuperado o con cambios. */
+.tienda-aviso-carrito {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 16px;
+}

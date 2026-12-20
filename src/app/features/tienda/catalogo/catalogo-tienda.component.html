@@ -68,6 +68,13 @@
         }
       </div>
     </header>
+    @if (avisoCarrito(); as aviso) {
+      <div class="tienda-aviso-horario tienda-aviso-carrito" role="status">
+        {{ aviso }}
+        <button type="button" class="tienda-paso-volver" (click)="carritoAbierto.set(true); avisoCarrito.set(null)">Revisar carrito</button>
+        <button type="button" class="tienda-cerrar" aria-label="Cerrar aviso" (click)="avisoCarrito.set(null)">✕</button>
+      </div>
+    }
 
     <!-- HERO: pieza protagonista con foto grande — título=nombre de la
          empresa, texto=descripción pública (mismos datos que ya se
@@ -909,8 +916,11 @@
           @if (entregaADomicilio()) {
             <label class="tienda-campo">
               Dirección de entrega (calle, número, colonia y referencias)
-              <textarea formControlName="direccion" rows="2" maxlength="200" placeholder="Útil si no compartes tu ubicación"></textarea>
+              <textarea formControlName="direccion" rows="2" maxlength="200" placeholder="Obligatoria si no compartes tu ubicación"></textarea>
             </label>
+            @if (faltaDireccionEntrega()) {
+              <p class="tienda-error-paso" role="alert">Para entregar a domicilio escribe tu dirección o comparte tu ubicación.</p>
+            }
           }
         }
 

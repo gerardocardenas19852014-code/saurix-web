@@ -15,6 +15,7 @@ import { DocumentosSeccionComponent } from './documentos-seccion.component';
 import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { FichaDocumentos, FichaFiscal, FichaGeneral, FichaVentas, OpcionCampo, ValorCampo } from '../modelos/clientes.models';
 import { etiquetaEstadoVenta } from '../../ventas/ventas.util';
+import { formatearFechaDia } from '../../../shared/utils/dia-comercial.util';
 
 type Seccion = 'general' | 'fiscal' | 'domicilios' | 'contactos' | 'ventas' | 'documentos' | 'notas';
 
@@ -193,6 +194,11 @@ export class ClienteFichaComponent implements OnInit, OnDestroy {
   }
 
   /** Mismo formato monetario que Ventas (es-MX, moneda única de la empresa). */
+  /** 91.4.3.13 (D-ZONA): día comercial de una marca de tiempo en la zona de la empresa (igual en cualquier dispositivo). */
+  protected diaComercial(valor: string | null | undefined): string {
+    return formatearFechaDia(valor);
+  }
+
   /** 91.4.3.12 (H-06): «Completada · devuelta» / «· dev. parcial» sin perder el estado contable. */
   protected estadoVenta(estado: string, total: number, devuelto: number): string {
     return etiquetaEstadoVenta(estado, total, devuelto);

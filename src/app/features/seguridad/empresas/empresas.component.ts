@@ -12,6 +12,7 @@ import { hashPassword } from '../../../shared/utils/password.util';
 import type { ModoTienda } from '../../tienda/tienda.model';
 import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { AlmacenamientoEmpresaComponent } from './almacenamiento-empresa.component';
+import { funcionNoDisponible, ZONAS_HORARIAS_MEXICO } from '../../../shared/utils/dia-comercial.util';
 
 /** Nombre de cada día, en el mismo orden/índice que Date.getDay() en JS
  *  (0 = domingo) — así horarioAtencion[].dia se puede usar directo para
@@ -92,6 +93,8 @@ const TAB_POR_CONTROL: Record<string, TabEmpresa> = {
 };
 
 export interface Empresa {
+  /** 91.4.3.13 (D-ZONA): zona horaria IANA del día comercial; null = hereda la predeterminada del sistema. */
+  zonaHoraria?: string | null;
   id: number;
   clave: string;
   nombre: string;
@@ -265,6 +268,8 @@ export class EmpresasComponent implements OnInit, OnDestroy {
     activo: [true],
     // Vacío = sin límite de usuarios.
     maxUsuarios: this.fb.control<number | null>(null, [Validators.min(1)]),
+    // 91.4.3.13 (D-ZONA): '' = hereda la zona predeterminada (Ciudad de México).
+    zonaHoraria: [''],
     // ── Tienda pública ────────────────────────────────────────────────
     catalogoPublicoActivo: [false],
     modoTienda: this.fb.nonNullable.control<ModoTienda>('pedidos_online'),
@@ -334,6 +339,7 @@ export class EmpresasComponent implements OnInit, OnDestroy {
   });
 
   ngOnInit(): void {
+    void this.sb.schema('seguridad').rpc('fn_dia_comercial', {}).then(({ error }) => this.zonaDisponible.set(!funcionNoDisponible(error)));
     // Usa todo el ancho disponible (ver html[data-wide='grid'] en styles.scss),
     // igual que Usuarios, en vez del ancho angosto por defecto.
     document.documentElement.setAttribute('data-wide', 'grid');
@@ -426,6 +432,7 @@ export class EmpresasComponent implements OnInit, OnDestroy {
       nombre: '',
       activo: true,
       maxUsuarios: null,
+      zonaHoraria: '',
       catalogoPublicoActivo: false,
       modoTienda: 'pedidos_online' as ModoTienda,
       descripcionPublica: '',
@@ -485,6 +492,7 @@ export class EmpresasComponent implements OnInit, OnDestroy {
       nombre: empresa.nombre,
       activo: empresa.activo,
       maxUsuarios: empresa.maxUsuarios ?? null,
+      zonaHoraria: empresa.zonaHoraria ?? '',
       catalogoPublicoActivo: empresa.catalogoPublicoActivo ?? false,
       modoTienda: empresa.modoTienda ?? ('pedidos_online' as ModoTienda),
       descripcionPublica: empresa.descripcionPublica ?? '',
@@ -564,6 +572,13 @@ export class EmpresasComponent implements OnInit, OnDestroy {
     );
   }
 
+  /** 91.4.3.13 (D-ZONA): zonas disponibles y si el servidor ya tiene la columna (171 v2); sin ella no se envía el campo. */
+  protected readonly zonasHorarias = ZONAS_HORARIAS_MEXICO;
+  protected readonly zonaDisponible = signal(false);
+  private zonaParaGuardar(zona: string): { zonaHoraria?: string | null } {
+    return this.zonaDisponible() ? { zonaHoraria: zona.trim() || null } : {};
+  }
+
   guardarEmpresa(): void {
     if (this.formEmpresa.invalid) {
       this.formEmpresa.markAllAsTouched();
@@ -614,6 +629,7 @@ export class EmpresasComponent implements OnInit, OnDestroy {
           nombre: valor.nombre.trim(),
           activo: valor.activo,
           maxUsuarios: valor.maxUsuarios,
+          ...this.zonaParaGuardar(valor.zonaHoraria),
           ...tiendaPublica,
         })
       : this.data.alta<Empresa>('Empresa', {
@@ -621,6 +637,7 @@ export class EmpresasComponent implements OnInit, OnDestroy {
           nombre: valor.nombre.trim(),
           activo: valor.activo,
           maxUsuarios: valor.maxUsuarios,
+          ...this.zonaParaGuardar(valor.zonaHoraria),
           ...tiendaPublica,
         });
     peticion.subscribe({

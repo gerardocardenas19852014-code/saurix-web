@@ -4,6 +4,7 @@ import { DatePipe } from '@angular/common';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { ToastService } from '../../../shared/services/toast.service';
 import { formatMoneda } from '../productos/producto.util';
+import { rpcDiaComercial } from '../../../shared/utils/dia-comercial.util';
 
 type TipoMovimiento = 'entrada' | 'traspaso' | 'salida';
 
@@ -143,7 +144,7 @@ export class InventarioDashboardComponent implements OnInit, OnDestroy {
    *  (reutilizada de Movimientos entre bodegas): ORDER BY fecha DESC, id
    *  DESC + LIMIT 10 ya en PostgreSQL, con nombre de producto ya unido. */
   private async cargarUltimosMovimientos(): Promise<void> {
-    const { data, error } = await this.sb.schema('inventario').rpc('fn_movimientos_historial', {
+    const { data, error } = await rpcDiaComercial(this.sb, 'inventario', 'fn_movimientos_historial_v2', 'fn_movimientos_historial', {
       p_producto_id: null,
       p_bodega_id: null,
       p_desde_fecha: null,

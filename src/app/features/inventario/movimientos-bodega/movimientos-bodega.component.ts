@@ -15,7 +15,7 @@ import { MovimientoInventarioService } from './movimiento-inventario.service';
 import { MovimientoMasivoComponent } from './movimiento-masivo/movimiento-masivo.component';
 import { exportarCsv } from '../../../shared/utils/csv.util';
 import { exportarTablaPdf } from '../../../shared/utils/pdf-tabla.util';
-import { formatearFechaDia } from '../../../shared/utils/dia-comercial.util';
+import { formatearFechaDia, rpcDiaComercial } from '../../../shared/utils/dia-comercial.util';
 
 type TipoMovimiento = 'entrada' | 'traspaso' | 'salida';
 type TabMovimientosBodega = 'existencia' | 'historial' | 'transito';
@@ -432,7 +432,7 @@ export class MovimientosBodegaComponent implements OnInit, OnDestroy {
   private async cargarHistorialSupabase(): Promise<{ filas: FilaHistorial[]; total: number }> {
     const tamanio = Math.max(1, this.preferenciasGrid.tamanoPagina());
     const desde = (this.paginaActualHistorial() - 1) * tamanio;
-    const { data, error } = await this.sb.schema('inventario').rpc('fn_movimientos_historial', this.parametrosHistorial(desde, tamanio));
+    const { data, error } = await rpcDiaComercial(this.sb, 'inventario', 'fn_movimientos_historial_v2', 'fn_movimientos_historial', this.parametrosHistorial(desde, tamanio));
     if (error) return { filas: [], total: 0 };
     const filas = (data ?? []) as Record<string, unknown>[];
     return { filas: filas.map((f) => this.mapearFilaHistorial(f)), total: Number(filas[0]?.['total'] ?? 0) };
@@ -480,7 +480,7 @@ export class MovimientosBodegaComponent implements OnInit, OnDestroy {
     let desde = 0;
     let total = Infinity;
     while (desde < total) {
-      const { data, error } = await this.sb.schema('inventario').rpc('fn_movimientos_historial', this.parametrosHistorial(desde, TAMANO_LOTE_EXPORTAR));
+      const { data, error } = await rpcDiaComercial(this.sb, 'inventario', 'fn_movimientos_historial_v2', 'fn_movimientos_historial', this.parametrosHistorial(desde, TAMANO_LOTE_EXPORTAR));
       if (error) break;
       const filas = (data ?? []) as Record<string, unknown>[];
       if (filas.length === 0) break;
@@ -505,7 +505,7 @@ export class MovimientosBodegaComponent implements OnInit, OnDestroy {
   /** PDF acotado a TOPE_FILAS_PDF (reporte, no un volcado completo) —
    *  mismo criterio que valor-stock.component.ts → exportarPdfProductos(). */
   async exportarPdfHistorial(): Promise<void> {
-    const { data, error } = await this.sb.schema('inventario').rpc('fn_movimientos_historial', this.parametrosHistorial(0, TOPE_FILAS_PDF));
+    const { data, error } = await rpcDiaComercial(this.sb, 'inventario', 'fn_movimientos_historial_v2', 'fn_movimientos_historial', this.parametrosHistorial(0, TOPE_FILAS_PDF));
     const filas = !error ? ((data ?? []) as Record<string, unknown>[]) : [];
     const filasListado = filas.map((f) => this.mapearFilaHistorial(f));
     const totalFiltrado = Number(filas[0]?.['total'] ?? filasListado.length);

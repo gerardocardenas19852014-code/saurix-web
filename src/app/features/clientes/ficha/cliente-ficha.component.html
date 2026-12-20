@@ -40,7 +40,7 @@
 
   @if (g && !g.activo) {
     <p class="form-error" style="margin:0 0 10px;">
-      Cliente inactivo desde {{ g.fecha_inactivacion | date: 'dd/MM/yyyy' }}{{ g.motivo_inactivacion ? ': ' + g.motivo_inactivacion : '' }}.
+      Cliente inactivo desde {{ diaComercial(g.fecha_inactivacion) }}{{ g.motivo_inactivacion ? ': ' + g.motivo_inactivacion : '' }}.
       Su historial se conserva.
     </p>
   }
@@ -141,7 +141,7 @@
                 <ul class="sec-lista">
                   @for (x of v.ultimas_ventas; track x.id) {
                     <li class="cf-mov">
-                      <div class="sec-datos"><strong>{{ x.folio }}</strong><small>{{ x.fecha | date: 'dd/MM/yyyy' }} · {{ estadoVenta(x.estado, x.total, x.devuelto ?? 0) }}</small></div>
+                      <div class="sec-datos"><strong>{{ x.folio }}</strong><small>{{ diaComercial(x.fecha) }} · {{ estadoVenta(x.estado, x.total, x.devuelto ?? 0) }}</small></div>
                       <strong class="cf-importe">{{ moneda(x.total) }}@if ((x.devuelto ?? 0) > 0) {<small class="cf-devuelto">devuelto -{{ moneda(x.devuelto ?? 0) }} · neto {{ moneda(x.total - (x.devuelto ?? 0)) }}</small>}</strong>
                     </li>
                   }
@@ -159,7 +159,7 @@
                 <ul class="sec-lista">
                   @for (x of v.ultimas_cotizaciones; track x.id) {
                     <li class="cf-mov">
-                      <div class="sec-datos"><strong>{{ x.folio }}</strong><small>{{ x.fecha | date: 'dd/MM/yyyy' }} · {{ x.estado }}</small></div>
+                      <div class="sec-datos"><strong>{{ x.folio }}</strong><small>{{ diaComercial(x.fecha) }} · {{ x.estado }}</small></div>
                       <strong class="cf-importe">{{ moneda(x.total) }}</strong>
                     </li>
                   }
