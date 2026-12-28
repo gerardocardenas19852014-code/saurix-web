@@ -1,4 +1,6 @@
+import { inject } from '@angular/core';
 import { Routes } from '@angular/router';
+import { AuthService } from '../../core/services/auth.service';
 import { FUNCIONES_SERVIDOR } from '../../core/config/funciones-servidor';
 
 export const VENTAS_ROUTES: Routes = [
@@ -33,9 +35,10 @@ export const VENTAS_ROUTES: Routes = [
       ]
     : []),
   {
+    // Estabilización 004: el catálogo se administra en Catálogos generales; los enlaces guardados siguen funcionando.
     path: 'regimenes-fiscales',
-    loadComponent: () =>
-      import('./regimenes-fiscales/regimenes-fiscales.component').then((m) => m.RegimenesFiscalesComponent),
+    pathMatch: 'full' as const,
+    redirectTo: () => (inject(AuthService).usuarioActual()?.esSuperadmin ? '/catalogos-generales/regimenes-fiscales' : '/ventas'),
   },
   {
     path: 'dashboard',

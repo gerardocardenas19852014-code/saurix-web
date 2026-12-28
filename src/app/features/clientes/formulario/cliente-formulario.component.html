@@ -142,10 +142,13 @@
                 @if (regimenes().length) {
                   <select data-campo="regimen_fiscal_clave" [ngModel]="x.regimen_fiscal_clave" (ngModelChange)="cambiar('regimen_fiscal_clave', $event)">
                     <option [ngValue]="null">(sin régimen)</option>
-                    @for (r of regimenes(); track r.clave) {<option [ngValue]="r.clave">{{ r.clave }} · {{ r.nombre }}</option>}
+                    @for (r of regimenesOfrecidos(); track r.clave) {<option [ngValue]="r.clave">{{ r.clave }} · {{ r.nombre }}</option>}
                   </select>
                 } @else {
                   <input type="text" readonly data-campo="regimen_fiscal_clave" value="Catálogo de regímenes fiscales sin registros" />
+                  <small class="hint">
+                    @if (administraCatalogos) {<a [routerLink]="rutaRegimenes" target="_blank">Cargar en Catálogos generales › Fiscales</a>} @else {El administrador de Saurix lo carga en Catálogos generales › Fiscales.}
+                  </small>
                 }
                 @if (err('regimen_fiscal_clave'); as e) {<small class="cf-error">{{ e }}</small>}
               </label>
@@ -159,6 +162,7 @@
                 } @else {
                   <input type="text" maxlength="4" data-campo="uso_cfdi_clave" style="text-transform:uppercase;" placeholder="Clave, p.ej. G03" [ngModel]="x.uso_cfdi_clave" (ngModelChange)="cambiar('uso_cfdi_clave', $event)" />
                 }
+                @if (usoNoCompatible()) {<small class="cf-aviso">Este uso no es compatible con el régimen o tipo de persona elegidos (SAT).</small>}
                 @if (err('uso_cfdi_clave'); as e) {<small class="cf-error">{{ e }}</small>}
               </label>
               <label [class.cf-campo-error]="err('correo_facturacion')">

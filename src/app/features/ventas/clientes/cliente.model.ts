@@ -17,7 +17,7 @@ export interface Cliente {
    *  sigue guardando el RFC genérico de extranjero 'XEXX010101000' (otra
    *  convención del SAT, distinta de la de "Público en General"). */
   esExtranjero: boolean;
-  /** Clave de catálogo (ver RegimenFiscal en regimen-fiscal.model.ts, Ventas /
+  /** Clave de catálogo (c_RegimenFiscal del SAT, Catálogos generales › Fiscales; antes en Ventas /
    *  Administración / Regímenes fiscales) — texto libre por compatibilidad,
    *  ya no un arreglo fijo en este archivo. */
   regimenFiscalClave: string | null;

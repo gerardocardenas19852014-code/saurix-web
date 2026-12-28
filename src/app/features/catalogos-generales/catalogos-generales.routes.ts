@@ -17,6 +17,11 @@ export const CATALOGOS_GENERALES_ROUTES: Routes = [
         data: { clave },
         loadComponent: () => import('./geografia/catalogo-geografico.component').then((m) => m.CatalogoGeograficoComponent),
       })),
+      ...([['regimenes-fiscales', 'regimen_fiscal'], ['usos-cfdi', 'uso_cfdi']] as const).map(([path, catalogo]) => ({
+        path,
+        data: { catalogo },
+        loadComponent: () => import('./fiscales/catalogo-fiscal.component').then((m) => m.CatalogoFiscalComponent),
+      })),
       {
         path: 'solicitudes-alta',
         loadComponent: () => import('./geografia/solicitudes-alta.component').then((m) => m.SolicitudesAltaComponent),

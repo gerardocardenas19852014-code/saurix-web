@@ -105,13 +105,6 @@ const GRUPOS: GrupoModulo[] = [
     titulo: 'Catálogos',
     enlaces: [
       {
-        ruta: 'regimenes-fiscales',
-        icono: '🧾',
-        color: 'slate',
-        titulo: 'Regímenes fiscales',
-        descripcion: 'Catálogo editable de regímenes fiscales del SAT, para el formulario de Clientes.',
-      },
-      {
         ruta: 'comisiones-vendedores',
         icono: '🤝',
         color: 'slate',

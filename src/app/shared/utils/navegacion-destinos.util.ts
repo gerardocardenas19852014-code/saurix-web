@@ -29,6 +29,8 @@ export const DESTINOS: DestinoPaleta[] = [
   { label: 'Asentamientos', grupo: 'Catálogos generales', ruta: '/catalogos-generales/asentamientos', icono: '🏘️' },
   { label: 'Tipos de asentamiento', grupo: 'Catálogos generales', ruta: '/catalogos-generales/tipos-asentamiento', icono: '🏷️' },
   { label: 'Tipos de vialidad', grupo: 'Catálogos generales', ruta: '/catalogos-generales/tipos-vialidad', icono: '🛣️' },
+  { label: 'Regímenes fiscales', grupo: 'Catálogos generales', ruta: '/catalogos-generales/regimenes-fiscales', icono: '🧾' },
+  { label: 'Usos de CFDI', grupo: 'Catálogos generales', ruta: '/catalogos-generales/usos-cfdi', icono: '📄' },
   { label: 'Solicitudes de alta', grupo: 'Catálogos generales', ruta: '/catalogos-generales/solicitudes-alta', icono: '📨' },
   { label: 'Actualización de catálogos', grupo: 'Catálogos generales', ruta: '/catalogos-generales/actualizacion', icono: '⬆️' },
 
@@ -88,7 +90,6 @@ export const DESTINOS: DestinoPaleta[] = [
   { label: 'Programa de lealtad', grupo: 'Ventas', ruta: '/ventas/configuracion-lealtad', icono: '🎁' },
   { label: 'Reporte de comisiones', grupo: 'Ventas', ruta: '/ventas/reporte-comisiones', icono: '🤝' },
   { label: 'Clientes', grupo: 'Ventas', ruta: '/ventas/clientes', icono: '👤' },
-  { label: 'Regímenes fiscales', grupo: 'Ventas', ruta: '/ventas/regimenes-fiscales', icono: '🧾' },
 
   // Mandato 91.4 — módulo Clientes (sin Prospectos ni reportes: 91.5/91.6).
   { label: 'Inicio', grupo: 'Clientes', ruta: '/clientes', icono: '⌂' },

@@ -87,6 +87,11 @@
           <label class="full-span-2">
             Régimen fiscal (opcional)
             <app-select-buscable [opciones]="opcionesRegimenFiscal()" formControlName="regimenFiscalClave" placeholder="Buscar régimen…" />
+            @if (catalogoRegimenVacio()) {
+              <small class="hint">El catálogo de regímenes fiscales no tiene registros.
+                @if (administraCatalogos) {<a [routerLink]="rutaRegimenes" target="_blank" style="text-decoration: underline;">Cargar en Catálogos generales › Fiscales</a>} @else {El administrador de Saurix lo carga en Catálogos generales › Fiscales.}
+              </small>
+            }
           </label>
           <label [class.cfm-campo-error]="mostrarError('usoCfdiClave')">
             Uso de CFDI (opcional)
@@ -98,6 +103,7 @@
             } @else {
               <input type="text" formControlName="usoCfdiClave" maxlength="4" style="text-transform: uppercase;" placeholder="p. ej. G03" />
             }
+            @if (usoNoCompatible()) {<small class="hint">Este uso no es compatible con el régimen o tipo de persona elegidos (SAT).</small>}
             @if (mostrarError('usoCfdiClave')) {<small class="cfm-error">Clave no válida (p. ej. G03).</small>}
           </label>
           <label class="full-span-2" [class.cfm-campo-error]="mostrarError('correoFacturacion')">

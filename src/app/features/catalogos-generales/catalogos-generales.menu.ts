@@ -41,6 +41,14 @@ export const GRUPOS_CATALOGOS_GENERALES: GrupoCatalogos[] = [
     ],
   },
   {
+    // Estabilización 004: catálogos del SAT (scripts 182 y 184). Se administran solo aquí; Clientes y Ventas los consultan.
+    titulo: 'Fiscales',
+    enlaces: [
+      { ruta: 'regimenes-fiscales', icono: '🧾', color: 'indigo', titulo: 'Regímenes fiscales', descripcion: 'Catálogo c_RegimenFiscal del SAT.' },
+      { ruta: 'usos-cfdi', icono: '📄', color: 'indigo', titulo: 'Usos de CFDI', descripcion: 'Catálogo c_UsoCFDI del SAT y sus regímenes.' },
+    ],
+  },
+  {
     titulo: 'Administración',
     enlaces: [
       { ruta: 'solicitudes-alta', icono: '📨', color: 'slate', titulo: 'Solicitudes de alta', descripcion: 'Asentamientos que las empresas no encontraron.' },

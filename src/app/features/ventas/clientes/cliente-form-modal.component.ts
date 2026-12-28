@@ -10,7 +10,10 @@ import { ToastService } from '../../../shared/services/toast.service';
 import { SelectBuscableComponent, OpcionBuscable } from '../../../shared/components/select-buscable/select-buscable.component';
 import { TipoListaPrecio } from '../../inventario/tipos-lista-precio/tipo-lista-precio.model';
 import { Cliente } from './cliente.model';
-import { RegimenFiscal } from '../regimenes-fiscales/regimen-fiscal.model';
+import { AuthService } from '../../../core/services/auth.service';
+import { RouterLink } from '@angular/router';
+import { COLUMNAS_REGIMEN, COLUMNAS_USO, RUTA_REGIMENES, RegimenFiscalOpcion, UsoCfdiOpcion, regimenesAplicables, usoIncompatible, usosCompatibles } from '../../../shared/fiscal/catalogo-fiscal.models';
+import { fechaLocalISO } from '../../../shared/utils/dia-comercial.util';
 import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { DomicilioCapturaComponent } from '../../../shared/geografia/domicilio-captura/domicilio-captura.component';
 import { DOMICILIO_GEO_VACIO, DomicilioGeo } from '../../../shared/geografia/geografia.models';
@@ -30,7 +33,6 @@ const CONTROLES_PESTANA: { control: 'nombre' | 'correo' | 'rfc' | 'usoCfdiClave'
   { control: 'usoCfdiClave', pestana: 'fiscal' },
   { control: 'correoFacturacion', pestana: 'fiscal' },
 ];
-interface UsoCfdiVentas { clave: string; descripcion: string; aplica_fisica: boolean; aplica_moral: boolean }
 const LLAVES_ID_GEO = ['pais_id', 'estado_id', 'municipio_id', 'ciudad_id', 'localidad_id', 'asentamiento_id', 'solicitud_alta_id', 'tipo_vialidad_id'] as const;
 
 interface CoincidenciaVentas {
@@ -75,7 +77,7 @@ interface ResultadoGuardarVentas {
 @Component({
   selector: 'app-cliente-form-modal',
   standalone: true,
-  imports: [ReactiveFormsModule, NgTemplateOutlet, SelectBuscableComponent, DomicilioCapturaComponent],
+  imports: [RouterLink, ReactiveFormsModule, NgTemplateOutlet, SelectBuscableComponent, DomicilioCapturaComponent],
   templateUrl: './cliente-form-modal.component.html',
   styleUrl: './cliente-form-modal.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -95,10 +97,6 @@ export class ClienteFormModalComponent {
    *  asignarle una lista predeterminada al cliente es opcional. */
   protected readonly opcionesListaPrecio = signal<OpcionBuscable[]>([{ valor: 0, etiqueta: 'Precio general' }]);
 
-  /** Incluye "Sin régimen capturado" (valor '') porque regimenFiscalClave es
-   *  opcional — ver catálogo editable en Ventas / Administración / Regímenes
-   *  fiscales (RegimenesFiscalesComponent), ya no es un arreglo fijo en código. */
-  protected readonly opcionesRegimenFiscal = signal<OpcionBuscable[]>([{ valor: '', etiqueta: 'Sin régimen capturado' }]);
 
   /** Cambio 9: la sección "Datos fiscales y domicilio" arranca colapsada
    *  para un cliente nuevo (captura rápida desde Cobro) y se abre sola al
@@ -143,12 +141,23 @@ export class ClienteFormModalComponent {
   protected readonly intentoGuardar = signal(false);
   /** Se incrementa con cada cambio del formulario (los FormControl no son signals). */
   private readonly versionForm = signal(0);
-  protected readonly usosCfdi = signal<UsoCfdiVentas[]>([]);
-  private readonly tipoPersona = signal<string>('');
-  protected readonly usosAplicables = computed(() => {
-    const tp = this.tipoPersona();
-    return this.usosCfdi().filter((u) => !tp || (tp === 'fisica' ? u.aplica_fisica : u.aplica_moral));
-  });
+  protected readonly usosCfdi = signal<UsoCfdiOpcion[]>([]);
+  private readonly tipoPersona = signal<'' | 'fisica' | 'moral'>('');
+  // Estabilización 004: claves vigentes del SAT aplicables a la persona; el uso además debe aceptar el régimen elegido.
+  private readonly hoy = fechaLocalISO();
+  private readonly regimenes = signal<RegimenFiscalOpcion[] | null>(null);
+  /** Consulta terminada y sin registros: se indica dónde se administra (el enlace, solo a quien puede). */
+  protected readonly catalogoRegimenVacio = computed(() => this.regimenes()?.length === 0);
+  protected readonly rutaRegimenes = RUTA_REGIMENES;
+  protected readonly administraCatalogos = inject(AuthService).usuarioActual()?.esSuperadmin === true;
+  protected readonly regimenElegido = signal('');
+  protected readonly usoElegido = signal('');
+  protected readonly opcionesRegimenFiscal = computed<OpcionBuscable[]>(() => [
+    { valor: '', etiqueta: 'Sin régimen capturado' },
+    ...regimenesAplicables(this.regimenes() ?? [], this.tipoPersona(), this.regimenElegido(), this.hoy).map((r) => ({ valor: r.clave, etiqueta: `${r.clave} — ${r.nombre}` })),
+  ]);
+  protected readonly usosAplicables = computed(() => usosCompatibles(this.usosCfdi(), this.tipoPersona(), this.regimenElegido(), this.usoElegido(), this.hoy));
+  protected readonly usoNoCompatible = computed(() => usoIncompatible(this.usosCfdi(), this.tipoPersona(), this.regimenElegido(), this.usoElegido(), this.hoy));
   /** true cuando ya se leyeron del núcleo los datos fiscales extendidos del cliente en edición (o es un alta). */
   private fiscalesCargados = false;
   private lecturaFiscal = 0;
@@ -199,7 +208,9 @@ export class ClienteFormModalComponent {
 
   constructor() {
     this.form.events.pipe(takeUntilDestroyed()).subscribe(() => this.versionForm.update((n) => n + 1));
-    this.form.controls.tipoPersona.valueChanges.pipe(takeUntilDestroyed()).subscribe((v) => this.tipoPersona.set(v ?? ''));
+    this.form.controls.tipoPersona.valueChanges.pipe(takeUntilDestroyed()).subscribe((v) => this.tipoPersona.set((v ?? '') as '' | 'fisica' | 'moral'));
+    this.form.controls.regimenFiscalClave.valueChanges.pipe(takeUntilDestroyed()).subscribe((v) => this.regimenElegido.set(v ?? ''));
+    this.form.controls.usoCfdiClave.valueChanges.pipe(takeUntilDestroyed()).subscribe((v) => this.usoElegido.set((v ?? '').toUpperCase()));
     // Mandato 90.5 (Bloque L): los catálogos del formulario (listas de
     // precio y regímenes fiscales) se piden la PRIMERA vez que el modal se
     // abre, ya no al crear el componente — Cobro lo tiene siempre montado y
@@ -439,23 +450,20 @@ export class ClienteFormModalComponent {
     void this.sb
       .schema('clientes')
       .from('uso_cfdi')
-      .select('clave,descripcion,aplica_fisica,aplica_moral')
+      .select(COLUMNAS_USO)
       .eq('activo', true)
       .order('clave')
       .limit(100)
-      .then(({ data }) => this.usosCfdi.set((data ?? []) as UsoCfdiVentas[]));
+      .then(({ data }) => this.usosCfdi.set((data ?? []) as UsoCfdiOpcion[]));
 
-    this.data.list<RegimenFiscal>('RegimenFiscal').subscribe({
-      next: (regimenes) => {
-        this.opcionesRegimenFiscal.set([
-          { valor: '', etiqueta: 'Sin régimen capturado' },
-          ...regimenes
-            .filter((r) => r.activo !== false)
-            .map((r) => ({ valor: r.clave, etiqueta: r.clave + ' — ' + r.nombre })),
-        ]);
-      },
-      error: () => {},
-    });
+    void this.sb
+      .schema('clientes')
+      .from('regimen_fiscal')
+      .select(COLUMNAS_REGIMEN)
+      .eq('activo', true)
+      .order('clave')
+      .limit(200)
+      .then(({ data }) => { if (data) this.regimenes.set(data as RegimenFiscalOpcion[]); });
 
   }
 

@@ -86,12 +86,12 @@
 .geo-tabla-mini { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
 .geo-tabla-mini th, .geo-tabla-mini td { padding: 6px 8px; border-bottom: 1px solid var(--borde, #e5e7eb); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .geo-acciones-mini { display: flex; gap: 4px; flex-wrap: wrap; min-width: 150px; }
-.geo-motivo { display: block; margin-top: 8px; }
+.geo-motivo { display: block; margin: 8px 0 14px; }
 .geo-motivo input, .geo-motivo textarea { width: 100%; box-sizing: border-box; padding: 9px 12px; border: 1px solid var(--borde, #d1d5db); border-radius: 10px; font: inherit; background: var(--superficie, #fff); color: inherit; margin-top: 4px; }
 .geo-impacto { margin: 8px 0 12px; padding: 8px 12px; border-radius: 8px; background: #fff7ed; border: 1px solid #fed7aa; font-size: 0.88rem; }
 .geo-impacto ul { margin: 4px 0; padding-left: 18px; }
 .geo-historial { max-height: 55vh; overflow: auto; }
-.geo-paginacion { display: flex; gap: 10px; align-items: center; justify-content: flex-end; margin-top: 8px; flex-wrap: wrap; }
+.geo-paginacion { display: flex; gap: 10px; align-items: center; justify-content: flex-end; margin: 8px 0 12px; flex-wrap: wrap; }
 .geo-localidad { position: relative; display: block; }
 .geo-localidad input { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--borde, #d1d5db); border-radius: 10px; font: inherit; background: var(--superficie, #fff); color: inherit; }
 .geo-sugerencias { position: absolute; z-index: 5; left: 0; right: 0; margin: 2px 0 0; padding: 4px; list-style: none; background: var(--superficie, #fff); border: 1px solid var(--borde, #e5e7eb); border-radius: 8px; max-height: 220px; overflow: auto; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12); }

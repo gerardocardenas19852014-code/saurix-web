@@ -388,6 +388,8 @@ export interface FichaFiscal {
   regimen_fiscal: string | null;
   regimen_fiscal_clave: string | null;
   uso_cfdi_clave: string | null;
+  /** Descripción del uso (script 182); ausente con el servidor anterior. */
+  uso_cfdi?: string | null;
   correo_facturacion: string | null;
   id_fiscal_extranjero: string | null;
   domicilio_fiscal: DomicilioFiscal;
@@ -672,15 +674,4 @@ export interface UsuarioOpcion {
   nombre: string;
 }
 
-export interface RegimenFiscalOpcion {
-  clave: string;
-  nombre: string;
-  activo: boolean;
-}
-
-export interface UsoCfdiOpcion {
-  clave: string;
-  descripcion: string;
-  aplica_fisica: boolean;
-  aplica_moral: boolean;
-}
+export type { RegimenFiscalOpcion, UsoCfdiOpcion } from '../../../shared/fiscal/catalogo-fiscal.models';

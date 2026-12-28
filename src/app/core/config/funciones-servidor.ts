@@ -91,8 +91,8 @@ export const FUNCIONES_SERVIDOR = {
    *  siempre del usuario de la sesión (hoy se inserta TurnoCaja con usuarioId del navegador).
    *  Requisito para aplicar D.3. */
   turnoCajaRpc: true,
-  /** Mandato 91.2.2 · BLOQUE I · ventas.fn_regimenes_fiscales_cargar_recomendados — botón explícito
-   *  (solo administradores) para cargar el catálogo c_RegimenFiscal; idempotente, no sobrescribe. */
+  /** SIN USO desde la estabilización 004: la carga con claves escritas en código se retiró; el catálogo oficial entra por
+   *  Catálogos generales › Fiscales (scripts 182 y 184). Se conserva en false para no cambiar las banderas existentes. */
   regimenesRecomendados: false,
   /** Mandato 91.2.2 · BLOQUE H · proyectos.fn_asistente_tickets / wikidocs.fn_asistente_documentos —
    *  búsqueda del Asistente con índice trigram (buscador DEFINER + re-lectura bajo RLS). Con false usa

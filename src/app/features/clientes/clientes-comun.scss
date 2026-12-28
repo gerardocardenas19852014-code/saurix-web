@@ -59,6 +59,8 @@
 }
 .cf-panel[hidden] { display: none !important; }
 .cf-campo-error input, .cf-campo-error select, .cf-campo-error textarea { border-color: var(--danger, #b42318) !important; }
+.hint a[href] { color: inherit; text-decoration: underline; font-weight: 600; }
+.cf-aviso { display: block; margin-top: 3px; font-size: 12px; font-weight: 500; color: #8a5a00; }
 .cf-error { display: block; color: var(--danger, #b42318); font-size: 12px; margin-top: 3px; font-weight: 500; }
 .cf-resumen-errores { margin: 8px 0 0; }
 .cf-span-3 { grid-column: span 3; }

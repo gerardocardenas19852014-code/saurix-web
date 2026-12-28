@@ -94,7 +94,7 @@
             }
             <div class="cf-ancho"><dt>Razón social</dt><dd>{{ f.razon_social || '—' }}</dd></div>
             <div class="cf-ancho"><dt>Régimen fiscal</dt><dd>{{ f.regimen_fiscal_clave ? f.regimen_fiscal_clave + ' · ' + (f.regimen_fiscal || '') : '—' }}</dd></div>
-            <div><dt>Uso de CFDI</dt><dd>{{ f.uso_cfdi_clave || '—' }}</dd></div>
+            <div><dt>Uso de CFDI</dt><dd>{{ f.uso_cfdi_clave ? f.uso_cfdi_clave + (f.uso_cfdi ? ' · ' + f.uso_cfdi : '') : '—' }}</dd></div>
             <div><dt>Correo de facturación</dt><dd>{{ f.correo_facturacion || '—' }}</dd></div>
             <div class="cf-ancho"><dt>Domicilio fiscal</dt><dd>{{ direccion($any(f.domicilio_fiscal)) }}</dd></div>
           </dl>

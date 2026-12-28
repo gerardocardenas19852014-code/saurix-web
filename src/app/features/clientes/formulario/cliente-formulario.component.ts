@@ -1,5 +1,9 @@
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { AuthService } from '../../../core/services/auth.service';
+import { ADVERTENCIAS_FISCALES, RUTA_REGIMENES, regimenesAplicables, usoIncompatible, usosCompatibles } from '../../../shared/fiscal/catalogo-fiscal.models';
+import { fechaLocalISO } from '../../../shared/utils/dia-comercial.util';
 import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 import { ToastService } from '../../../shared/services/toast.service';
@@ -131,7 +135,7 @@ const VACIO: Modelo = {
 @Component({
   selector: 'app-cliente-formulario',
   standalone: true,
-  imports: [FormsModule, ConfirmDialogComponent, CampoValorComponent, DuplicadosDialogoComponent, DomiciliosSeccionComponent, ContactosSeccionComponent, DomicilioCapturaComponent],
+  imports: [FormsModule, RouterLink, ConfirmDialogComponent, CampoValorComponent, DuplicadosDialogoComponent, DomiciliosSeccionComponent, ContactosSeccionComponent, DomicilioCapturaComponent],
   templateUrl: './cliente-formulario.component.html',
   styleUrl: '../clientes-comun.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -454,10 +458,13 @@ export class ClienteFormularioComponent implements OnInit {
     return c.opciones ?? [];
   }
 
-  protected usosAplicables = computed(() => {
-    const tp = this.m().tipo_persona;
-    return this.usosCfdi().filter((u) => !tp || (tp === 'fisica' ? u.aplica_fisica : u.aplica_moral));
-  });
+  // Estabilización 004: solo claves vigentes del SAT, aplicables a la persona; el uso además debe aceptar el régimen elegido.
+  private readonly hoy = fechaLocalISO();
+  protected readonly regimenesOfrecidos = computed(() => regimenesAplicables(this.regimenes(), this.m().tipo_persona, this.m().regimen_fiscal_clave, this.hoy));
+  protected readonly usosAplicables = computed(() => usosCompatibles(this.usosCfdi(), this.m().tipo_persona, this.m().regimen_fiscal_clave, this.m().uso_cfdi_clave, this.hoy));
+  protected readonly usoNoCompatible = computed(() => usoIncompatible(this.usosCfdi(), this.m().tipo_persona, this.m().regimen_fiscal_clave, this.m().uso_cfdi_clave, this.hoy));
+  protected readonly rutaRegimenes = RUTA_REGIMENES;
+  protected readonly administraCatalogos = inject(AuthService).usuarioActual()?.esSuperadmin === true;
 
   private huella(): string {
     return JSON.stringify([this.m(), this.campos(), this.domicilios(), this.contactos(), this.nota()]);
@@ -587,7 +594,7 @@ export class ClienteFormularioComponent implements OnInit {
       this.avisoRepetida.set({ id: r.id!, clave: r.clave! });
       return;
     }
-    const fiscales = (r.advertencias_fiscales ?? []).map((a) => (typeof a === 'string' ? a : a.mensaje)).filter(Boolean);
+    const fiscales = (r.advertencias_fiscales ?? []).map((a) => (typeof a === 'string' ? (ADVERTENCIAS_FISCALES[a] ?? a) : a.mensaje)).filter(Boolean);
     if (fiscales.length) this.toast.advertencia(`Advertencia fiscal: ${fiscales.join(' ')}`);
     this.toast.exito(this.esNuevo() ? `Cliente ${r.clave} registrado.` : 'Cliente actualizado.');
     this.claveOperacion = nuevaClaveOperacion();

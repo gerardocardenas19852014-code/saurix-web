@@ -1,3 +1,4 @@
+import { COLUMNAS_REGIMEN, COLUMNAS_USO } from '../../../shared/fiscal/catalogo-fiscal.models';
 import { Injectable, inject } from '@angular/core';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { SupabaseService } from '../../../core/services/supabase.service';
@@ -374,13 +375,13 @@ export class ClientesApiService {
   // ── Catálogos de apoyo (acotados) ─────────────────────────────────────
 
   async regimenesFiscales(): Promise<RegimenFiscalOpcion[]> {
-    const { data, error } = await this.esquema.from('regimen_fiscal').select('clave,nombre,activo').eq('activo', true).order('clave').limit(200);
+    const { data, error } = await this.esquema.from('regimen_fiscal').select(COLUMNAS_REGIMEN).eq('activo', true).order('clave').limit(200);
     if (error) throw error;
     return (data ?? []) as RegimenFiscalOpcion[];
   }
 
   async usosCfdi(): Promise<UsoCfdiOpcion[]> {
-    const { data, error } = await this.esquema.from('uso_cfdi').select('clave,descripcion,aplica_fisica,aplica_moral').eq('activo', true).order('clave').limit(100);
+    const { data, error } = await this.esquema.from('uso_cfdi').select(COLUMNAS_USO).eq('activo', true).order('clave').limit(100);
     if (error) throw error;
     return (data ?? []) as UsoCfdiOpcion[];
   }

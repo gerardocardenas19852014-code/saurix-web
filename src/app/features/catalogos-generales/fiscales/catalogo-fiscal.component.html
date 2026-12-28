@@ -1,0 +1,133 @@
+@let f = enEdicion();
+<div class="page-header"><h1>{{ def.titulo }}</h1></div>
+<p class="hint" style="margin:-6px 0 12px;">{{ def.descripcion }} Catálogo global: lo usan Clientes y Ventas de todas las empresas.</p>
+
+<div class="grid-toolbar geo-toolbar">
+  <div class="geo-acciones">
+    <button type="button" class="btn-primary small" title="Buscar (Alt+B)" (click)="buscar()">🔍 Buscar</button>
+    <button type="button" class="btn-secondary small" title="Limpiar filtros (Alt+L)" (click)="limpiar()">Limpiar filtros</button>
+    <label class="btn-secondary small" style="cursor:pointer;" [title]="'Actualizar con la hoja ' + def.hoja + ' del SAT (CSV o XLSX); primero muestra una vista previa'">
+      ⬆️ Cargar catálogo del SAT
+      <input type="file" class="sr-only" accept=".csv,.xlsx,.xls" [disabled]="ocupado()" (change)="elegirArchivo($event)" />
+    </label>
+    <button type="button" class="btn-secondary small toolbar-icon-button" title="Exportar CSV (filtros aplicados)" aria-label="Exportar a CSV" [disabled]="!haBuscado() || exportacion.activa()" (click)="exportar()">⇩</button>
+    <app-preferencias-columnas [columnas]="columnasElegibles" [visibles]="visibles()" (cambio)="cambiarColumnas($event)" (restablecer)="restablecerColumnas()" />
+  </div>
+  <div class="geo-filtros">
+    <label class="geo-filtro geo-filtro-texto">
+      <span>Buscar</span>
+      <input type="search" [placeholder]="def.busqueda" aria-label="Buscar por clave o descripción" [value]="f.texto" (input)="editarFiltro('texto', $any($event.target).value)" (keyup.enter)="buscar()" />
+    </label>
+    <label class="geo-filtro">
+      <span>Persona</span>
+      <select aria-label="Tipo de persona" [ngModel]="f.persona" (ngModelChange)="editarFiltro('persona', $event)">
+        <option value="">Todas</option><option value="fisica">Física</option><option value="moral">Moral</option>
+      </select>
+    </label>
+    <label class="geo-filtro geo-filtro-check checkbox-inline">
+      <input type="checkbox" [checked]="f.inactivos" (change)="editarFiltro('inactivos', $any($event.target).checked)" />Mostrar inactivos
+    </label>
+  </div>
+</div>
+@if (filtrosPendientes()) {<p class="hint" role="status">Hay filtros modificados sin aplicar. Presiona Buscar.</p>}
+
+<app-progreso-exportacion [control]="exportacion" />
+
+@if (!haBuscado()) {
+  <p class="empty" style="margin-top:20px;">Presiona Buscar para consultar registros.</p>
+} @else if (!cargando() && total() === 0) {
+  <p class="empty" style="margin-top:20px;">{{ vacio() ? 'Este catálogo todavía no tiene registros. Usa «Cargar catálogo del SAT».' : 'No se encontraron registros con los filtros seleccionados.' }}</p>
+} @else {
+  <app-data-table
+    [tamanoPagina]="preferenciasGrid.tamanoPagina()" [columnas]="columnas()" [filas]="filas()" [cargando]="cargando()" [modoServidor]="true"
+    [paginaExterna]="pagina()" [totalExterno]="total()" [campoOrdenExterno]="campoOrden()" [direccionOrdenExterno]="direccion()"
+    [soloLectura]="false" [ocultarEditarEliminar]="true" [accionesFila]="accionesFila"
+    (accionFila)="accion($event)" (paginaCambio)="cambiarPagina($event)" (ordenCambio)="cambiarOrden($event)" />
+}
+
+@if (detalle(); as d) {
+  <div class="modal-overlay show">
+    <div class="modal-box" style="max-width:640px;">
+      <h3>{{ d.fila.clave }} · {{ d.fila.nombre }}</h3>
+      <dl class="geo-detalle">
+        <dt>Persona física</dt><dd>{{ d.fila.aplica_fisica ? 'Sí' : 'No' }}</dd>
+        <dt>Persona moral</dt><dd>{{ d.fila.aplica_moral ? 'Sí' : 'No' }}</dd>
+        @if (d.fila.regimenes) {<dt>Regímenes del receptor</dt><dd>{{ d.fila.regimenes.join(', ') }}</dd>}
+        <dt>Vigencia</dt><dd>{{ fecha(d.fila.vigencia_inicio) }} a {{ d.fila.vigencia_fin ? fecha(d.fila.vigencia_fin) : 'sin fecha de fin' }}</dd>
+        <dt>Situación</dt><dd>{{ d.fila.activo ? 'Vigente' : 'Inactivo' }}</dd>
+        <dt>Clientes que la usan</dt><dd>{{ d.clientes ?? '…' }}</dd>
+        <dt>Procedencia</dt><dd>{{ d.fila.fuente ?? '—' }}</dd>
+      </dl>
+      <p class="hint">La clave, la descripción y las vigencias son del SAT: solo cambian al cargar una versión oficial.</p>
+      <div class="modal-actions"><button type="button" class="btn-primary" (click)="detalle.set(null)">Cerrar</button></div>
+    </div>
+  </div>
+}
+
+@if (situacion(); as s) {
+  <div class="modal-overlay show">
+    <div class="modal-box" style="max-width:560px;">
+      <h3>{{ s.fila.activo ? 'Inactivar' : 'Reactivar' }} {{ s.fila.clave }} · {{ s.fila.nombre }}</h3>
+      <p>
+        @if (s.fila.activo) {
+          Dejará de ofrecerse en nuevas capturas. {{ s.clientes === null ? 'Consultando cuántos clientes la usan…' : s.clientes === 0 ? 'Ningún cliente la usa.' : s.clientes + ' cliente(s) la usan y la conservarán sin cambios.' }}
+        } @else {Volverá a ofrecerse en Clientes y Ventas.}
+      </p>
+      <label class="geo-motivo">Motivo *
+        <input type="text" maxlength="500" [ngModel]="s.motivo" (ngModelChange)="escribirMotivo($event)" placeholder="Queda en el historial" (keyup.enter)="confirmarSituacion()" />
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" [disabled]="ocupado()" (click)="situacion.set(null)">Cancelar</button>
+        <button type="button" [class]="s.fila.activo ? 'btn-danger' : 'btn-primary'" [disabled]="ocupado() || s.motivo.trim().length < 3" (click)="confirmarSituacion()">{{ s.fila.activo ? 'Inactivar' : 'Reactivar' }}</button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (historial(); as h) {
+  <div class="modal-overlay show">
+    <div class="modal-box" style="max-width:900px;">
+      <h3>Historial · {{ h.fila.clave }} {{ h.fila.nombre }}</h3>
+      @if (!h.total) {<p class="empty">Sin modificaciones registradas.</p>} @else {
+        <div class="geo-historial">
+          <table class="geo-tabla-mini">
+            <thead><tr><th>Fecha</th><th>Usuario</th><th>Operación</th><th>Cambio</th><th>Motivo / procedencia</th></tr></thead>
+            <tbody>
+              @for (x of h.filas; track x.id) {
+                <tr><td>{{ x.fecha | date: 'dd/MM/yyyy HH:mm' }}</td><td>{{ x.usuario ?? '—' }}</td><td>{{ etiquetaOperacion[x.operacion] ?? x.operacion }}</td><td>{{ cambios(x.valor_anterior, x.valor_nuevo) }}</td><td>{{ x.motivo ?? '—' }}@if (x.procedencia) {<br /><small class="hint">{{ x.procedencia }}</small>}</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <div class="geo-paginacion">
+          <button type="button" class="btn-secondary small" [disabled]="h.pagina <= 1" (click)="abrirHistorial(h.fila, h.pagina - 1)">‹ Anterior</button>
+          <span>Página {{ h.pagina }} de {{ paginasHistorial(h.total) }} · {{ h.total }} movimiento(s)</span>
+          <button type="button" class="btn-secondary small" [disabled]="h.pagina >= paginasHistorial(h.total)" (click)="abrirHistorial(h.fila, h.pagina + 1)">Siguiente ›</button>
+        </div>
+      }
+      <div class="modal-actions"><button type="button" class="btn-primary" (click)="historial.set(null)">Cerrar</button></div>
+    </div>
+  </div>
+}
+
+@if (carga(); as c) {
+  <div class="modal-overlay show">
+    <div class="modal-box" style="max-width:820px;">
+      <h3>Cargar {{ def.hoja }} del SAT</h3>
+      <p class="hint">Archivo: {{ c.archivo }}@if (c.sha256) {<br />SHA-256: <span style="word-break:break-all;">{{ c.sha256 }}</span>}</p>
+      @if (c.error) {<p class="form-error">{{ c.error }}</p>} @else if (!c.previa) {<p>Comparando con el catálogo actual…</p>} @else {
+        <p><strong>{{ c.previa.en_archivo }}</strong> claves en el archivo: {{ c.previa.nuevas }} nuevas, {{ c.previa.actualizadas }} con cambios y {{ c.previa.sin_cambios }} iguales.</p>
+        @if (c.previa.ausentes_en_archivo.length) {<p class="hint">Ya no vienen en el archivo y se conservan sin cambios: {{ c.previa.ausentes_en_archivo.join(', ') }}. Inactívalas si corresponde.</p>}
+        @if (c.previa.detalle.length) {
+          <div class="geo-historial"><table class="geo-tabla-mini"><thead><tr><th>Clave</th><th>Descripción</th><th>Cambio</th></tr></thead><tbody>
+            @for (x of c.previa.detalle; track x.clave) {<tr><td>{{ x.clave }}</td><td>{{ x.despues['nombre'] ?? x.despues['descripcion'] }}</td><td>{{ cambios(x.antes, x.despues) }}</td></tr>}
+          </tbody></table></div>
+        } @else {<p>El catálogo ya está al día: no hay nada que aplicar.</p>}
+      }
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" [disabled]="ocupado()" (click)="carga.set(null)">Cerrar</button>
+        @if (c.previa?.detalle?.length) {<button type="button" class="btn-primary" [disabled]="ocupado()" (click)="aplicarCarga()">{{ ocupado() ? 'Aplicando…' : 'Aplicar cambios' }}</button>}
+      </div>
+    </div>
+  </div>
+}

@@ -1,3 +1,5 @@
+import { provideRouter } from '@angular/router';
+import { AuthService } from '../../../core/services/auth.service';
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
@@ -50,6 +52,8 @@ describe('91.4.3.2 · Ventas › Clientes', () => {
       imports: [ClienteFormModalComponent],
       providers: [
         { provide: SupabaseService, useValue: sb },
+        { provide: AuthService, useValue: { usuarioActual: () => ({ esSuperadmin: false }) } },
+        provideRouter([]),
         { provide: DataClientService, useValue: data },
         { provide: GeografiaApiService, useValue: geo },
         { provide: ToastService, useValue: toast },
@@ -70,6 +74,14 @@ describe('91.4.3.2 · Ventas › Clientes', () => {
     f.detectChanges();
   }
   const tabs = (el: HTMLElement) => [...el.querySelectorAll('.tab-btn')].map((b) => b.textContent!.replace('!', '').trim());
+
+  it('004: sin catálogo del SAT avisa dónde se administra, sin enlace para quien no lo administra', async () => {
+    const { f, c, el } = await crear('completo');
+    c['ir']('fiscal');
+    await asentar(f);
+    expect(el.textContent).toContain('El administrador de Saurix lo carga en Catálogos generales › Fiscales');
+    expect(el.querySelector('a[href*="regimenes-fiscales"]')).toBeNull();
+  });
 
   it('modo completo: General · Datos fiscales · Domicilio fiscal; el RFC está en Datos fiscales', async () => {
     const { f, c, el } = await crear('completo');
