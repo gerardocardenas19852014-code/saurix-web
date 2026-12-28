@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
 import { LicenciaModulosService } from '../../../core/services/licencia-modulos.service';
 import { DESTINOS, DestinoPaleta } from '../../utils/navegacion-destinos.util';
+import { ReportesDisponiblesService } from '../../reportes/reportes-disponibles.service';
 import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 
 /** Mandato 91.2.2 · H.3 — módulo vendible al que pertenece una ruta (mismo criterio que
@@ -35,6 +36,7 @@ export class ComandoPaletaComponent {
   private readonly router = inject(Router);
   private readonly licencias = inject(LicenciaModulosService);
   private readonly auth = inject(AuthService);
+  private readonly reportes = inject(ReportesDisponiblesService);
 
   @ViewChild('inputBuscador') private inputBuscadorRef?: ElementRef<HTMLInputElement>;
 
@@ -61,6 +63,7 @@ export class ComandoPaletaComponent {
     if (d.ruta.startsWith('/catalogos-generales')) {
       return FUNCIONES_SERVIDOR.catalogoGeografico && this.auth.usuarioActual()?.esSuperadmin === true;
     }
+    if (!this.reportes.visible(d.ruta)) return false;
     const modulo = MODULO_POR_PREFIJO.find(([prefijo]) => d.ruta === prefijo || d.ruta.startsWith(prefijo + '/'));
     return !modulo || this.licencias.habilitado(modulo[1]);
   }

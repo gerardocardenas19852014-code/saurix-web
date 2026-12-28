@@ -5,6 +5,7 @@ import { filter, firstValueFrom, map } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
 import { ComandoPaletaComponent } from '../../shared/components/comando-paleta/comando-paleta.component';
 import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/confirm-dialog.component';
+import { ReportesDisponiblesService } from '../../shared/reportes/reportes-disponibles.service';
 import { DESTINOS } from '../../shared/utils/navegacion-destinos.util';
 import { DataClientService, FILTRO_BUSQUEDA } from '../../core/services/data-client.service';
 import { FUNCIONES_SERVIDOR } from '../../core/config/funciones-servidor';
@@ -210,6 +211,8 @@ export class ShellComponent implements OnDestroy {
   protected readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly configuracionApariencia = inject(ConfiguracionAparienciaService);
+  /** Reportes activos y permitidos para este usuario (SAURIX-REP-001). */
+  protected readonly reportes = inject(ReportesDisponiblesService);
   /** Gatea el botón flotante del Asistente IA (ver ai-fab/ai-panel en la plantilla):
    *  si está apagado en Apariencia, el asistente no se muestra en ningún módulo. */
   protected readonly asistenteIaActivo = this.configuracionApariencia.asistenteIaActivo;
@@ -229,6 +232,7 @@ export class ShellComponent implements OnDestroy {
       this.urlActual();
       this.menuMovilAbierto.set(false);
     });
+    effect(() => { if (this.moduloActivo() === 'ventas') void this.reportes.confirmarPermisos(); });
     effect(() => {
       if (!this.asistenteIaActivo() && this.aiAbierto()) {
         this.aiAbierto.set(false);

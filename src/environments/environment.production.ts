@@ -21,6 +21,17 @@ export const environment = {
   /** Estabilización 001 y 002 — SOLO publicar después de aplicar y verificar los scripts 180 y 181 en PRODUCCIÓN. */
   portadaOpciones: true,
   geografiaEdicion: true,
+  /** Estabilización 01.03 — reportes 006 a 013 (scripts 185 a 187): se activan uno por uno después de aplicar los scripts. */
+  reportes: {
+    reporteVentasProducto: false,
+    reporteUtilidad: false,
+    reporteCortesCaja: false,
+    reporteCancelacionesDevoluciones: false,
+    reporteAntiguedadSaldos: false,
+    reporteExistenciasBodega: false,
+    reporteRotacionInventario: false,
+    reporteMermasAjustes: false,
+  },
   // Proyectos de Supabase disponibles (ver core/services/conexion.ts).
   // Hoy uno solo: todos los clientes ahí, separados por empresa. Para darle
   // a un cliente su propia base, agrega otra entrada con su proyecto.

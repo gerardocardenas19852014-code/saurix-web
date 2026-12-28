@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { FUNCIONES_SERVIDOR } from '../../core/config/funciones-servidor';
 
 export const INVENTARIO_ROUTES: Routes = [
   {
@@ -89,4 +90,14 @@ export const INVENTARIO_ROUTES: Routes = [
     loadComponent: () =>
       import('./lotes-caducidad/lotes-caducidad.component').then((m) => m.LotesCaducidadComponent),
   },
+  // SAURIX-REP-001 — reportes (estabilización 01.03). Una sola ventana; cada ruta existe solo si su bandera está activa.
+  ...(FUNCIONES_SERVIDOR.reporteExistenciasBodega
+    ? [{ path: 'reporte-existencias-bodega', loadComponent: () => import('../../shared/reportes/reporte.component').then((m) => m.ReporteComponent), resolve: { reporte: () => import('./reportes/definiciones').then((m) => m.EXISTENCIAS) } }]
+    : []),
+  ...(FUNCIONES_SERVIDOR.reporteRotacionInventario
+    ? [{ path: 'reporte-rotacion', loadComponent: () => import('../../shared/reportes/reporte.component').then((m) => m.ReporteComponent), resolve: { reporte: () => import('./reportes/definiciones').then((m) => m.ROTACION) } }]
+    : []),
+  ...(FUNCIONES_SERVIDOR.reporteMermasAjustes
+    ? [{ path: 'reporte-mermas-ajustes', loadComponent: () => import('../../shared/reportes/reporte.component').then((m) => m.ReporteComponent), resolve: { reporte: () => import('./reportes/definiciones').then((m) => m.MERMAS) } }]
+    : []),
 ];

@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { ReportesDisponiblesService } from '../../../shared/reportes/reportes-disponibles.service';
 
 /** Mismo criterio de color que el selector de módulos (modulos.component.ts):
  *  una de las clases .module-tile-* definidas en styles.scss. */
@@ -158,5 +159,6 @@ const GRUPOS: GrupoModulo[] = [
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class InventarioLandingComponent {
-  protected readonly grupos = GRUPOS;
+  private readonly reportes = inject(ReportesDisponiblesService);
+  protected readonly grupos = computed(() => GRUPOS.map((g) => (g.titulo !== 'Reportes' ? g : { ...g, enlaces: [...g.enlaces, ...this.reportes.inventario().map((r) => ({ ...r, color: 'accent' as const }))] })));
 }

@@ -1,0 +1,110 @@
+@let e = edicion();
+<div class="page-header"><h1>{{ def.titulo }}</h1></div>
+<p class="hint rep-descripcion">{{ def.descripcion }}</p>
+
+@if (def.vistas.length > 1) {
+  <div class="rep-pestanas" role="tablist" [attr.aria-label]="def.titulo">
+    @for (v of def.vistas; track v.clave) {
+      <button type="button" class="tab-btn" role="tab" [class.is-active]="v.clave === claveVista()" [attr.aria-selected]="v.clave === claveVista()" (click)="cambiarVista(v.clave)">{{ v.titulo }}</button>
+    }
+  </div>
+}
+
+<ng-template #campo let-f>
+  @if (f.tipo === 'casilla') {
+    <label class="rep-campo rep-casilla checkbox-inline"><input type="checkbox" [checked]="e[f.clave]" (change)="editar(f.clave, $any($event.target).checked)" />{{ f.etiqueta }}</label>
+  } @else {
+    <label class="rep-campo" [class.rep-campo-texto]="f.tipo === 'texto'">
+      <span>{{ f.etiqueta }}</span>
+      @switch (f.tipo) {
+        @case ('opciones') {
+          <select [attr.data-filtro]="f.clave" [ngModel]="e[f.clave]" (ngModelChange)="editar(f.clave, $event)">
+            @if (!f.inicial) {<option value="">Todos</option>}
+            @for (o of opciones(f); track o.valor) {<option [value]="o.valor">{{ o.etiqueta }}</option>}
+          </select>
+        }
+        @case ('numero') {<input type="number" min="1" max="3650" step="1" [attr.data-filtro]="f.clave" [value]="e[f.clave]" (input)="editar(f.clave, $any($event.target).value)" (keyup.enter)="buscar()" />}
+        @case ('corte') {<input type="date" [attr.data-filtro]="f.clave" [value]="e[f.clave]" (input)="editar(f.clave, $any($event.target).value)" (keyup.enter)="buscar()" />}
+        @default {<input type="search" [attr.data-filtro]="f.clave" [placeholder]="f.ayuda ?? ''" [value]="e[f.clave]" (input)="editar(f.clave, $any($event.target).value)" (keyup.enter)="buscar()" />}
+      }
+    </label>
+  }
+</ng-template>
+
+<div class="grid-toolbar rep-barra">
+  <div class="rep-acciones">
+    <button type="button" class="btn-primary small" title="Buscar (Alt+B)" [disabled]="cargando()" (click)="buscar()">🔍 Buscar</button>
+    <button type="button" class="btn-secondary small" title="Limpiar filtros (Alt+L)" (click)="limpiar()">Limpiar</button>
+    @if (secundarios().length) {<button type="button" class="btn-secondary small" [attr.aria-expanded]="masFiltros()" (click)="alternarFiltros()">{{ masFiltros() ? 'Menos filtros' : 'Más filtros' }}{{ usados() ? ' (' + usados() + ')' : '' }}</button>}
+    <app-preferencias-columnas [columnas]="elegibles()" [visibles]="visibles()" (cambio)="cambiarColumnas($event)" (restablecer)="restablecerColumnas()" />
+    <span class="rep-separador" aria-hidden="true"></span>
+    <button type="button" class="btn-secondary small" [disabled]="!respuesta()?.total || !!salida()" (click)="exportar('excel')">Excel</button>
+    <button type="button" class="btn-secondary small" [disabled]="!respuesta()?.total || !!salida()" (click)="exportar('pdf')">PDF</button>
+    <button type="button" class="btn-secondary small" [disabled]="!respuesta()?.total || !!salida()" (click)="exportar('imprimir')">Imprimir</button>
+    <button type="button" class="btn-secondary small" [attr.aria-pressed]="graficas()" (click)="graficas.set(!graficas())">{{ graficas() ? 'Ocultar gráficas' : 'Ver gráficas' }}</button>
+  </div>
+  <div class="rep-filtros">
+    @if (!vista().sinPeriodo) {
+      <label class="rep-campo"><span>Periodo</span>
+        <select data-filtro="periodo" [ngModel]="periodo()" (ngModelChange)="elegirPeriodo($event)">@for (p of periodos; track p.clave) {<option [value]="p.clave">{{ p.etiqueta }}</option>}</select>
+      </label>
+      <label class="rep-campo"><span>Desde</span><input type="date" data-filtro="desde" [value]="e['desde']" (input)="editar('desde', $any($event.target).value)" (keyup.enter)="buscar()" /></label>
+      <label class="rep-campo"><span>Hasta</span><input type="date" data-filtro="hasta" [value]="e['hasta']" (input)="editar('hasta', $any($event.target).value)" (keyup.enter)="buscar()" /></label>
+    }
+    @for (f of principales(); track f.clave) {<ng-container [ngTemplateOutlet]="campo" [ngTemplateOutletContext]="{ $implicit: f }" />}
+    @if (masFiltros()) {@for (f of secundarios(); track f.clave) {<ng-container [ngTemplateOutlet]="campo" [ngTemplateOutletContext]="{ $implicit: f }" />}}
+  </div>
+</div>
+
+@if (pendientes()) {<p class="rep-aviso" role="status">Cambiaste filtros que todavía no se aplican. Presiona Buscar.</p>}
+@if (salida(); as s) {
+  <div class="rep-salida" role="status">
+    <span>{{ s.texto }}… {{ formato(s.hechas, 'entero') }} de {{ formato(s.total, 'entero') }}</span>
+    <progress [value]="s.hechas" [max]="s.total || 1"></progress>
+    <button type="button" class="btn-secondary small" (click)="cancelarSalida()">Cancelar</button>
+  </div>
+}
+@if (impresionLista(); as imprimir) {<div class="rep-salida" role="status"><span>La impresión está lista.</span><button type="button" class="btn-primary small" (click)="imprimir()">Imprimir ahora</button></div>}
+@if (error(); as x) {<p class="rep-error" role="alert">{{ x }}</p>}
+
+@if (respuesta(); as r) {
+  @for (a of avisos(); track a) {<p class="rep-aviso">{{ a }}</p>}
+  @if (indicadores().length) {
+    <div class="rep-indicadores">
+      @for (i of indicadores(); track i.clave) {<div class="rep-indicador" [title]="i.ayuda ?? ''"><div class="rep-indicador-valor">{{ i.valor }}</div><div class="rep-indicador-etiqueta">{{ i.etiqueta }}</div></div>}
+    </div>
+  }
+  @if (graficas() && barras().length) {
+    <section class="rep-grafica" [attr.aria-label]="defGrafica().titulo">
+      <h2>{{ defGrafica().titulo }}</h2>
+      @for (b of barras(); track $index) {
+        <div class="rep-barra-fila" [title]="b.etiqueta + ': ' + b.valor">
+          <span class="rep-barra-etiqueta">{{ b.etiqueta }}</span>
+          <span class="rep-barra-pista"><span class="rep-barra-marca" [style.width.%]="b.ancho" [style.min-width.px]="b.ancho > 0 ? 2 : 0"></span></span>
+          <span class="rep-barra-valor">{{ b.valor }}</span>
+        </div>
+      }
+    </section>
+  }
+  @if (r.total === 0) {
+    <p class="empty rep-vacio">No hay información con estos filtros.</p>
+  } @else {
+    <div class="rep-pie">
+      <span>{{ rangoFilas() }}</span>
+      <label>Por página <select [ngModel]="tamano()" (ngModelChange)="cambiarTamano($event)">@for (n of tamanos; track n) {<option [ngValue]="n">{{ n }}</option>}</select></label>
+    </div>
+    <app-data-table [columnas]="columnas()" [filas]="filas()" [cargando]="cargando()" [compacto]="true" [soloLectura]="true" [modoServidor]="true" [tamanoPagina]="tamano()" [paginaExterna]="pagina()" [totalExterno]="r.total"
+      [campoOrdenExterno]="$any(orden())" [direccionOrdenExterno]="desc() ? 'desc' : 'asc'" (paginaCambio)="cambiarPagina($event)" (ordenCambio)="cambiarOrden($event)" />
+    @if (totales().length) {
+      <dl class="rep-totales" aria-label="Totales de toda la búsqueda">
+        <div class="rep-totales-titulo">Totales de la búsqueda</div>
+        @for (t of totales(); track t.etiqueta) {<div><dt>{{ t.etiqueta }}</dt><dd>{{ t.valor }}</dd></div>}
+      </dl>
+    }
+    @if (vista().nota) {<p class="hint rep-nota">{{ vista().nota }}</p>}
+  }
+} @else if (cargando()) {
+  <p class="empty rep-vacio">Consultando…</p>
+} @else if (!error()) {
+  <p class="empty rep-vacio">Presiona Buscar para consultar información.</p>
+}

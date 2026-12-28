@@ -25,6 +25,17 @@ export const environment = {
   /** Estabilización 001/002 — scripts 180 y 181 en la réplica local. */
   portadaOpciones: true,
   geografiaEdicion: true,
+  /** Estabilización 01.03 — reportes 006 a 013 (scripts 185 a 187). */
+  reportes: {
+    reporteVentasProducto: true,
+    reporteUtilidad: true,
+    reporteCortesCaja: true,
+    reporteCancelacionesDevoluciones: true,
+    reporteAntiguedadSaldos: true,
+    reporteExistenciasBodega: true,
+    reporteRotacionInventario: true,
+    reporteMermasAjustes: true,
+  },
   conexiones: [
     {
       clave: 'local',

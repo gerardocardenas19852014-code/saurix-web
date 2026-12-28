@@ -1,3 +1,5 @@
+import { REPORTES } from '../reportes/reportes-disponibles.service';
+
 export interface DestinoPaleta {
   label: string;
   grupo: string;
@@ -12,6 +14,10 @@ export interface DestinoPaleta {
  *  NAVEGACIÓN entre pantallas, no un buscador global de datos (eso quedó
  *  fuera de alcance, ver tarea #91/#117 en la lista de mejoras). Si se
  *  agrega una pantalla nueva a algún módulo, hay que sumarla aquí también. */
+/** Reportes activos (SAURIX-REP-001), de la misma lista que usan el menú y el Inicio de cada módulo. */
+const DESTINOS_REPORTES = (modulo: 'ventas' | 'inventario', grupo: string): DestinoPaleta[] =>
+  REPORTES.filter((r) => r.modulo === modulo && r.activo).map((r) => ({ label: r.titulo, grupo, ruta: `/${modulo}/${r.ruta}`, icono: r.icono }));
+
 export const DESTINOS: DestinoPaleta[] = [
   { label: 'Selector de módulos', grupo: 'Saurix', ruta: '/modulos', icono: '🏠' },
 
@@ -67,6 +73,7 @@ export const DESTINOS: DestinoPaleta[] = [
   { label: 'Inicio', grupo: 'Inventario', ruta: '/inventario', icono: '⌂' },
   { label: 'Productos y servicios', grupo: 'Inventario', ruta: '/inventario/productos', icono: '📦' },
   { label: 'Dashboard', grupo: 'Inventario', ruta: '/inventario/dashboard', icono: '📊' },
+  ...DESTINOS_REPORTES('inventario', 'Inventario'),
   { label: 'Valor de stock', grupo: 'Inventario', ruta: '/inventario/valor-stock', icono: '📊' },
   { label: 'Movimientos entre bodegas', grupo: 'Inventario', ruta: '/inventario/movimientos-bodega', icono: '🚚' },
   { label: 'Sugerencia de reposición', grupo: 'Inventario', ruta: '/inventario/sugerencia-reposicion', icono: '🧾' },
@@ -88,6 +95,7 @@ export const DESTINOS: DestinoPaleta[] = [
   { label: 'Cuentas por cobrar', grupo: 'Ventas', ruta: '/ventas/cuentas-por-cobrar', icono: '💳' },
   { label: 'Comisiones de vendedores', grupo: 'Ventas', ruta: '/ventas/comisiones-vendedores', icono: '🤝' },
   { label: 'Programa de lealtad', grupo: 'Ventas', ruta: '/ventas/configuracion-lealtad', icono: '🎁' },
+  ...DESTINOS_REPORTES('ventas', 'Ventas'),
   { label: 'Reporte de comisiones', grupo: 'Ventas', ruta: '/ventas/reporte-comisiones', icono: '🤝' },
   { label: 'Clientes', grupo: 'Ventas', ruta: '/ventas/clientes', icono: '👤' },
 

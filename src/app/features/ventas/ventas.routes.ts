@@ -72,4 +72,20 @@ export const VENTAS_ROUTES: Routes = [
     loadComponent: () =>
       import('./lealtad/configuracion-lealtad.component').then((m) => m.ConfiguracionLealtadComponent),
   },
+  // SAURIX-REP-001 — reportes (estabilización 01.03). Una sola ventana; cada ruta existe solo si su bandera está activa.
+  ...(FUNCIONES_SERVIDOR.reporteVentasProducto
+    ? [{ path: 'reporte-ventas-producto', loadComponent: () => import('../../shared/reportes/reporte.component').then((m) => m.ReporteComponent), resolve: { reporte: () => import('./reportes/definiciones').then((m) => m.VENTAS_PRODUCTO) } }]
+    : []),
+  ...(FUNCIONES_SERVIDOR.reporteUtilidad
+    ? [{ path: 'reporte-utilidad', loadComponent: () => import('../../shared/reportes/reporte.component').then((m) => m.ReporteComponent), resolve: { reporte: () => import('./reportes/definiciones').then((m) => m.UTILIDAD) } }]
+    : []),
+  ...(FUNCIONES_SERVIDOR.reporteCortesCaja
+    ? [{ path: 'reporte-caja', loadComponent: () => import('../../shared/reportes/reporte.component').then((m) => m.ReporteComponent), resolve: { reporte: () => import('./reportes/definiciones').then((m) => m.CAJA) } }]
+    : []),
+  ...(FUNCIONES_SERVIDOR.reporteCancelacionesDevoluciones
+    ? [{ path: 'reporte-cancelaciones', loadComponent: () => import('../../shared/reportes/reporte.component').then((m) => m.ReporteComponent), resolve: { reporte: () => import('./reportes/definiciones').then((m) => m.CANCELACIONES) } }]
+    : []),
+  ...(FUNCIONES_SERVIDOR.reporteAntiguedadSaldos
+    ? [{ path: 'reporte-antiguedad-saldos', loadComponent: () => import('../../shared/reportes/reporte.component').then((m) => m.ReporteComponent), resolve: { reporte: () => import('./reportes/definiciones').then((m) => m.ANTIGUEDAD) } }]
+    : []),
 ];

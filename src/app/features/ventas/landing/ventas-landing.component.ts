@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { ReportesDisponiblesService } from '../../../shared/reportes/reportes-disponibles.service';
 
 type ColorIcono = 'accent' | 'slate';
 
@@ -60,18 +61,18 @@ const GRUPOS: GrupoModulo[] = [
     titulo: 'Reportes',
     enlaces: [
       {
-        ruta: 'historial',
-        icono: '🧾',
-        color: 'accent',
-        titulo: 'Historial de ventas',
-        descripcion: 'Ventas registradas, su detalle, reimpresión de ticket y cancelación.',
-      },
-      {
         ruta: 'dashboard',
         icono: '📊',
         color: 'accent',
         titulo: 'Dashboard',
         descripcion: 'Ventas de hoy, ticket promedio, método de pago y productos más vendidos.',
+      },
+      {
+        ruta: 'historial',
+        icono: '🧾',
+        color: 'accent',
+        titulo: 'Historial de ventas',
+        descripcion: 'Ventas registradas, su detalle, reimpresión de ticket y cancelación.',
       },
       {
         ruta: 'reporte-comisiones',
@@ -124,5 +125,7 @@ const GRUPOS: GrupoModulo[] = [
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class VentasLandingComponent {
-  protected readonly grupos = signal(GRUPOS);
+  private readonly reportes = inject(ReportesDisponiblesService);
+  /** Los reportes activos y permitidos van antes de «Reporte de comisiones». */
+  protected readonly grupos = computed(() => GRUPOS.map((g) => (g.titulo !== 'Reportes' ? g : { ...g, enlaces: [...g.enlaces.slice(0, -1), ...this.reportes.ventas().map((r) => ({ ...r, color: 'accent' as const })), ...g.enlaces.slice(-1)] })));
 }

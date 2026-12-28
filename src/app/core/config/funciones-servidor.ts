@@ -57,6 +57,10 @@ const PORTADA_OPCIONES = (environment as { portadaOpciones?: boolean }).portadaO
  *  historial, asignación manual de C.P.). Sin el 181 los catálogos siguen de solo consulta. */
 const GEOGRAFIA_EDICION = CATALOGO_GEOGRAFICO && (environment as { geografiaEdicion?: boolean }).geografiaEdicion === true;
 
+/** Estabilización 01.03 (scripts 185–187) — reportes 006 a 013. Cada uno se activa por separado en el environment, DESPUÉS
+ *  de aplicar su script. Con false no existen la ruta, el menú, el mosaico ni la entrada en la paleta. */
+const REPORTES = (environment as { reportes?: Partial<Record<string, boolean>> }).reportes ?? {};
+
 export const FUNCIONES_SERVIDOR = {
   /** B1 · ventas.fn_clientes_buscar — Clientes: búsqueda en 4 campos con
    *  índices bajo RLS, página, orden y conteo en una llamada. */
@@ -132,4 +136,20 @@ export const FUNCIONES_SERVIDOR = {
   portadaOpciones: PORTADA_OPCIONES,
   /** Estabilización 002 — edición administrativa de catálogos geográficos (script 181). */
   geografiaEdicion: GEOGRAFIA_EDICION,
+  /** 006 · ventas.fn_rep_ventas_producto. */
+  reporteVentasProducto: REPORTES['reporteVentasProducto'] === true,
+  /** 007 · ventas.fn_rep_utilidad (necesita también el script 185). */
+  reporteUtilidad: REPORTES['reporteUtilidad'] === true,
+  /** 008 · ventas.fn_rep_caja. */
+  reporteCortesCaja: REPORTES['reporteCortesCaja'] === true,
+  /** 009 · ventas.fn_rep_cancelaciones_devoluciones. */
+  reporteCancelacionesDevoluciones: REPORTES['reporteCancelacionesDevoluciones'] === true,
+  /** 010 · ventas.fn_rep_antiguedad_saldos. */
+  reporteAntiguedadSaldos: REPORTES['reporteAntiguedadSaldos'] === true,
+  /** 011 · inventario.fn_rep_existencias_bodega. */
+  reporteExistenciasBodega: REPORTES['reporteExistenciasBodega'] === true,
+  /** 012 · inventario.fn_rep_rotacion. */
+  reporteRotacionInventario: REPORTES['reporteRotacionInventario'] === true,
+  /** 013 · inventario.fn_rep_mermas_ajustes. */
+  reporteMermasAjustes: REPORTES['reporteMermasAjustes'] === true,
 } as const;
