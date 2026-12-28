@@ -90,6 +90,8 @@ const TAB_POR_CONTROL: Record<string, TabEmpresa> = {
   colorAcento: 'apariencia',
   colorTextoBannerActivo: 'apariencia',
   colorTextoBanner: 'apariencia',
+  portadaMostrarNombre: 'apariencia',
+  portadaMostrarDescripcion: 'apariencia',
 };
 
 export interface Empresa {
@@ -144,6 +146,9 @@ export interface Empresa {
   /** Hex para el TEXTO del banner (independiente de colorAcento, que es el
    *  fondo) — null/vacío = usa el blanco por defecto del frontend. */
   colorTextoBanner?: string | null;
+  /** Estabilización 001 (script 180): mostrar el nombre / la descripción en la portada de la tienda (por omisión sí). */
+  portadaMostrarNombre?: boolean;
+  portadaMostrarDescripcion?: boolean;
   // ── Envío por distancia (línea recta) — ver catalogo-tienda.component.ts ──
   /** Ubicación del negocio; null = envío por distancia desactivado. */
   envioOrigenLat?: number | null;
@@ -203,6 +208,8 @@ export class EmpresasComponent implements OnInit, OnDestroy {
   protected readonly permitido = this.auth.usuarioActual()?.esSuperadmin === true;
   /** Mandato 91.4.3.5 (145): pestaña «Almacenamiento» (capacidad de documentos) — solo con el script 145 aplicado. */
   protected readonly cuotasAlmacenamiento = FUNCIONES_SERVIDOR.cuotasAlmacenamiento;
+  /** Estabilización 001: opciones de texto sobre la portada (script 180). */
+  protected readonly portadaOpciones = FUNCIONES_SERVIDOR.portadaOpciones;
 
   protected readonly empresas = signal<Empresa[]>([]);
   protected readonly cargando = signal(false);
@@ -298,6 +305,9 @@ export class EmpresasComponent implements OnInit, OnDestroy {
     // existiera esta opción.
     colorTextoBannerActivo: [false],
     colorTextoBanner: ['#ffffff'],
+    // Estabilización 001: por omisión la portada muestra nombre y descripción (comportamiento anterior).
+    portadaMostrarNombre: [true],
+    portadaMostrarDescripcion: [true],
     // ── Envío por distancia (línea recta) — null/vacío en origen o precio
     // por km = desactivado, ver catalogo-tienda.component.ts. ──────────
     envioOrigenLat: this.fb.control<number | null>(null),
@@ -446,6 +456,8 @@ export class EmpresasComponent implements OnInit, OnDestroy {
       colorAcento: '#2563eb',
       colorTextoBannerActivo: false,
       colorTextoBanner: '#ffffff',
+      portadaMostrarNombre: true,
+      portadaMostrarDescripcion: true,
       envioOrigenLat: null,
       envioOrigenLng: null,
       envioPrecioKm: null,
@@ -506,6 +518,8 @@ export class EmpresasComponent implements OnInit, OnDestroy {
       colorAcento: empresa.colorAcento ?? '#2563eb',
       colorTextoBannerActivo: !!empresa.colorTextoBanner,
       colorTextoBanner: empresa.colorTextoBanner ?? '#ffffff',
+      portadaMostrarNombre: empresa.portadaMostrarNombre !== false,
+      portadaMostrarDescripcion: empresa.portadaMostrarDescripcion !== false,
       envioOrigenLat: empresa.envioOrigenLat ?? null,
       envioOrigenLng: empresa.envioOrigenLng ?? null,
       envioPrecioKm: empresa.envioPrecioKm ?? null,
@@ -609,6 +623,9 @@ export class EmpresasComponent implements OnInit, OnDestroy {
       volverPedirActivo: valor.volverPedirActivo,
       colorAcento: valor.colorAcentoActivo ? valor.colorAcento : null,
       colorTextoBanner: valor.colorTextoBannerActivo ? valor.colorTextoBanner : null,
+      ...(this.portadaOpciones
+        ? { portadaMostrarNombre: valor.portadaMostrarNombre, portadaMostrarDescripcion: valor.portadaMostrarDescripcion }
+        : {}),
       envioOrigenLat: valor.envioOrigenLat,
       envioOrigenLng: valor.envioOrigenLng,
       envioPrecioKm: valor.envioPrecioKm,

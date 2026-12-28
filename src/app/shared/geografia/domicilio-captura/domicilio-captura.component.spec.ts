@@ -131,4 +131,23 @@ describe('91.4.3.1 · componente universal de domicilios', () => {
     expect(ultimo().codigo_postal).toBe('25060');
     expect(ultimo().asentamiento_id).toBe(77); // capturar el CP no desvincula la colonia
   });
+
+  it('Estabilización 003: infoAdicional=false y geolocalizacion=false ocultan ambas secciones y conservan sus valores', async () => {
+    const inicial: DomicilioGeo = { ...DOMICILIO_GEO_VACIO, pais_id: 1, ciudad: 'Saltillo', localidad: 'Saltillo', localidad_id: 4, latitud: 25.42, longitud: -101, precision_metros: 30, origen_ubicacion: 'gps' };
+    TestBed.resetTestingModule();
+    const { f, el, c, ultimo } = await (async () => {
+      const r = await crear(inicial);
+      r.f.componentRef.setInput('infoAdicional', false);
+      r.f.componentRef.setInput('geolocalizacion', false);
+      r.f.detectChanges();
+      return r;
+    })();
+    expect(el.querySelector('.dc-plegable')).toBeNull();
+    expect(el.querySelector('.dc-geo')).toBeNull();
+    expect(el.textContent).not.toContain('Información geográfica adicional');
+    c['cambiar']('calle', 'Hidalgo');
+    f.detectChanges();
+    expect(ultimo()).toMatchObject({ calle: 'Hidalgo', ciudad: 'Saltillo', localidad_id: 4, latitud: 25.42, longitud: -101, origen_ubicacion: 'gps' });
+    expect(llamadas).toEqual([]);
+  });
 });

@@ -92,6 +92,22 @@
           @if (!soloLectura()) {
             <td class="grid-actions-col" data-label="Acciones">
               <div class="grid-actions-inner">
+                @if (accionesFila(); as acciones) {
+                  @for (a of acciones(fila); track a.clave) {
+                    <button
+                      type="button"
+                      class="small grid-action-icon"
+                      [class.btn-secondary]="!a.peligro"
+                      [class.btn-danger]="a.peligro"
+                      [title]="a.titulo"
+                      [attr.aria-label]="a.titulo"
+                      [attr.data-accion]="a.clave"
+                      (click)="accionFila.emit({ clave: a.clave, fila })"
+                    >
+                      {{ a.icono }}
+                    </button>
+                  }
+                }
                 @if (accionExtra2EtiquetaFn() && accionExtra2EtiquetaFn()!(fila)) {
                   <button
                     type="button"

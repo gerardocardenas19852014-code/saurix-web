@@ -45,6 +45,21 @@ export const MENSAJES_GEO: Record<string, string> = {
   VERSION_CON_ERRORES: 'La versión tiene errores; corrige el archivo.',
   VERSION_NO_CANCELABLE: 'La versión ya se aplicó total o parcialmente; no se puede cancelar.',
   FALTA_PAIS_MX: 'Falta el país México en el catálogo de países.',
+  // Estabilización 002 (script 181)
+  CAMPO_OBLIGATORIO: 'Falta un dato obligatorio (motivo, nombre o procedencia).',
+  CAMPO_NO_EDITABLE: 'Ese dato está protegido: las claves oficiales y los identificadores no se editan.',
+  VALOR_INVALIDO: 'Uno de los valores no es válido para este catálogo.',
+  TIPO_ASENTAMIENTO_INVALIDO: 'El tipo de asentamiento no está vigente.',
+  DUPLICADO: 'Ya existe otro registro vigente con ese nombre en el mismo ámbito.',
+  REGISTRO_PROTEGIDO: 'Este registro está protegido y no se puede inactivar.',
+  SITUACION_NO_REACTIVABLE: 'Solo se reactivan registros inactivos.',
+  SIN_CORRECCION: 'El campo ya no tiene una corrección vigente.',
+  SIN_CONFLICTO: 'El conflicto ya se resolvió.',
+  CP_NO_EXISTE: 'Ese código postal no está en el catálogo. Regístralo primero en Códigos postales como complementario.',
+  CP_NO_CORRESPONDE_ESTADO: 'Según el catálogo, ese código postal pertenece a otra entidad federativa.',
+  SIN_RELACION: 'El asentamiento no tiene ese código postal.',
+  ASENTAMIENTO_INACTIVO: 'El asentamiento está inactivo; reactívalo antes de asignarle un código postal.',
+  PAGINACION_INVALIDA: 'Paginación no válida.',
 };
 
 export function mensajeErrorGeo(error: unknown): string {

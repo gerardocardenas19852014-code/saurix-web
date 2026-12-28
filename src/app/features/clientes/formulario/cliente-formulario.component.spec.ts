@@ -203,20 +203,35 @@ describe('91.4.3.2 · formulario de Clientes por pestañas', () => {
       const { f, c, el } = await crear(null);
       await abrir(f, el, 'domfiscal');
       expect(el.querySelector('.dc-geo')).toBeNull();
-      expect(el.querySelector('.cf-desplegable')).not.toBeNull();
+      expect(el.querySelector('.cf-desplegable')).toBeNull();
       c['cambiar']('nombre', 'Ana');
       c['cambiarFiscal']({ ...c['valorFiscal'](), ...gps });
       await c['guardar']();
       expect(Object.keys(argumentos['alta'][0] as object)).not.toContain('latitud');
     });
 
-    it('109/110/117: con el script 130 la pestaña reutiliza la geolocalización del componente universal, sin pedir permiso al abrir', async () => {
+    it('Estabilización 003: la pestaña Domicilio fiscal no muestra Geolocalización ni Información geográfica adicional, ni pide permiso', async () => {
       banderas.gpsDomicilioFiscal = true;
       const { f, el } = await crear(null);
       await abrir(f, el, 'domfiscal');
-      expect(el.querySelector('.dc-geo')).not.toBeNull();
+      expect(el.querySelector('.dc-geo')).toBeNull();
+      expect(el.querySelector('.dc-plegable')).toBeNull();
       expect(el.querySelector('.cf-desplegable')).toBeNull();
+      expect(el.textContent).not.toContain('Geolocalización');
+      expect(el.textContent).not.toContain('Información geográfica adicional');
       expect(pedidas).toBe(0);
+    });
+
+    it('Estabilización 003: cambiar la dirección fiscal conserva coordenadas, ciudad y localidad ocultas (no se envían en nulo)', async () => {
+      banderas.gpsDomicilioFiscal = true;
+      respuestas['fichaFiscal'] = { ...fiscal, domicilio_fiscal: { ...fiscal.domicilio_fiscal, ...gps, ciudad: 'Saltillo', localidad: 'Saltillo', fecha_geolocalizacion: '2026-12-14T10:00:00Z' } };
+      const { c } = await crear(7);
+      c['cambiarFiscal']({ ...c['valorFiscal'](), calle: 'Nueva calle', numero_exterior: '99' });
+      await c['guardar']();
+      const enviado = argumentos['actualizar'][1] as Record<string, unknown>;
+      expect(enviado).toMatchObject({ calle: 'Nueva calle', numero_exterior: '99' });
+      for (const k of ['latitud', 'longitud', 'precision_metros', 'origen_ubicacion', 'ciudad', 'localidad']) expect(Object.keys(enviado)).not.toContain(k);
+      respuestas['fichaFiscal'] = fiscal;
     });
 
     it('109/111: el alta envía latitud, longitud, precisión y origen confirmados (fecha y usuario los fija el servidor)', async () => {

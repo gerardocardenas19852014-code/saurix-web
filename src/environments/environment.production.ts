@@ -18,6 +18,9 @@ export const environment = {
   /** Mandato 91.4.3.7 — adjuntos de WikiDocs y Proyectos por RPC con permisos del registro padre (script 147, DOC-PROD).
    *  Se publica JUNTO con el 147: el script retira las escrituras directas que usaba el panel anterior. */
   adjuntosServidor: true,
+  /** Estabilización 001 y 002 — SOLO publicar después de aplicar y verificar los scripts 180 y 181 en PRODUCCIÓN. */
+  portadaOpciones: true,
+  geografiaEdicion: true,
   // Proyectos de Supabase disponibles (ver core/services/conexion.ts).
   // Hoy uno solo: todos los clientes ahí, separados por empresa. Para darle
   // a un cliente su propia base, agrega otra entrada con su proyecto.

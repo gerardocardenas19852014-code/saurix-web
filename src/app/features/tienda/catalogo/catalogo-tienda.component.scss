@@ -30,8 +30,11 @@
     min-width: 0;
   }
 
-  .tienda-carrito-panel {
+  /* Estabilización 001: «:host» sube la especificidad; sin él la regla base (position:fixed, más abajo en el archivo)
+   * ganaba y el panel tapaba ~40 px del catálogo entre 1024 y ~1500 px de ancho. */
+  :host .tienda-carrito-panel {
     grid-column: 2;
+    width: auto;
     position: sticky;
     top: 16px;
     right: auto;

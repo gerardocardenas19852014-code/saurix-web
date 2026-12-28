@@ -79,3 +79,28 @@
   .geo-acciones { width: 100%; }
   .geo-acciones .toolbar-btn { flex: 1 1 100%; }
 }
+
+/* Estabilización 002 · edición administrativa */
+.geo-correcciones { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--borde, #e5e7eb); border-radius: 10px; background: var(--superficie-alt, #f9fafb); }
+.geo-correcciones h4 { margin: 0 0 8px; font-size: 0.95rem; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.geo-tabla-mini { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.geo-tabla-mini th, .geo-tabla-mini td { padding: 6px 8px; border-bottom: 1px solid var(--borde, #e5e7eb); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.geo-acciones-mini { display: flex; gap: 4px; flex-wrap: wrap; min-width: 150px; }
+.geo-motivo { display: block; margin-top: 8px; }
+.geo-motivo input, .geo-motivo textarea { width: 100%; box-sizing: border-box; padding: 9px 12px; border: 1px solid var(--borde, #d1d5db); border-radius: 10px; font: inherit; background: var(--superficie, #fff); color: inherit; margin-top: 4px; }
+.geo-impacto { margin: 8px 0 12px; padding: 8px 12px; border-radius: 8px; background: #fff7ed; border: 1px solid #fed7aa; font-size: 0.88rem; }
+.geo-impacto ul { margin: 4px 0; padding-left: 18px; }
+.geo-historial { max-height: 55vh; overflow: auto; }
+.geo-paginacion { display: flex; gap: 10px; align-items: center; justify-content: flex-end; margin-top: 8px; flex-wrap: wrap; }
+.geo-localidad { position: relative; display: block; }
+.geo-localidad input { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--borde, #d1d5db); border-radius: 10px; font: inherit; background: var(--superficie, #fff); color: inherit; }
+.geo-sugerencias { position: absolute; z-index: 5; left: 0; right: 0; margin: 2px 0 0; padding: 4px; list-style: none; background: var(--superficie, #fff); border: 1px solid var(--borde, #e5e7eb); border-radius: 8px; max-height: 220px; overflow: auto; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12); }
+.geo-sugerencias button { width: 100%; text-align: left; background: none; border: 0; padding: 6px 8px; cursor: pointer; border-radius: 6px; }
+.geo-sugerencias button:hover { background: var(--superficie-alt, #f3f4f6); }
+.geo-relacionados { margin: 8px 0; max-height: 220px; overflow: auto; font-size: 0.88rem; }
+.geo-relacionados ul { margin: 4px 0; padding-left: 18px; }
+@media (max-width: 640px) {
+  .geo-tabla-mini thead { display: none; }
+  .geo-tabla-mini tr { display: block; border-bottom: 1px solid var(--borde, #e5e7eb); padding: 6px 0; }
+  .geo-tabla-mini td { display: block; border: 0; padding: 2px 4px; }
+}

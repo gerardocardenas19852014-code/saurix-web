@@ -7,10 +7,13 @@
  * GENERADO desde information_schema del proyecto Supabase "Saurix".
  * Si agregas una tabla o columna en supabase/migrations, agrégala aquí también.
  */
+import { FUNCIONES_SERVIDOR } from '../config/funciones-servidor';
+
 export type TipoColumna = 't' | 'u' | 'n' | 'f' | 'h' | 'b' | 'j';
 
 const MAPA: Record<string, [string, string, string]> = {
-  Empresa: ['seguridad', 'empresa', 'id:n,clave:t,nombre:t,max_usuarios:n,descripcion_publica:t,telefono_pedidos:t,correo_pedidos:t,logo_publico:t,imagen_portada_publica:t,catalogo_publico_activo:b,horario_atencion:j,metodos_pago:j,pedido_minimo:n,envio_origen_lat:n,envio_origen_lng:n,envio_precio_km:n,envio_minimo:n,envio_distancia_maxima_km:n,volver_pedir_activo:b,color_acento:t,color_texto_banner:t,catalogo_publico_acepta_pedidos:b,modo_tienda:t,envio_propio_activo:b,envio_propio_pedido_minimo:n,recoleccion_activa:b,direccion_publica:t,envio_plataforma_activo:b,envio_plataforma_negocio_solicita:b,envio_plataforma_cliente_solicita:b,fecha_creacion:h,fecha_modificacion:h,creado_por:n,modificado_por:n,activo:b'],
+  Empresa: ['seguridad', 'empresa', 'id:n,clave:t,nombre:t,max_usuarios:n,descripcion_publica:t,telefono_pedidos:t,correo_pedidos:t,logo_publico:t,imagen_portada_publica:t,catalogo_publico_activo:b,horario_atencion:j,metodos_pago:j,pedido_minimo:n,envio_origen_lat:n,envio_origen_lng:n,envio_precio_km:n,envio_minimo:n,envio_distancia_maxima_km:n,volver_pedir_activo:b,color_acento:t,color_texto_banner:t,catalogo_publico_acepta_pedidos:b,modo_tienda:t,envio_propio_activo:b,envio_propio_pedido_minimo:n,recoleccion_activa:b,direccion_publica:t,envio_plataforma_activo:b,envio_plataforma_negocio_solicita:b,envio_plataforma_cliente_solicita:b,fecha_creacion:h,fecha_modificacion:h,creado_por:n,modificado_por:n,activo:b'
+    + (FUNCIONES_SERVIDOR.portadaOpciones ? ',portada_mostrar_nombre:b,portada_mostrar_descripcion:b' : '')],
   EmpresaModulo: ['seguridad', 'empresa_modulo', 'id:n,empresa_id:n,modulo_clave:t,fecha_creacion:h,fecha_modificacion:h,creado_por:n,modificado_por:n,activo:b'],
   Bodega: ['inventario', 'bodega', 'id:n,nombre:t,clave:t,direccion:t,fecha_creacion:h,fecha_modificacion:h,creado_por:n,modificado_por:n,activo:b'],
   CategoriaProducto: ['inventario', 'categoria_producto', 'id:n,nombre:t,clave:t,descripcion:t,fecha_creacion:h,fecha_modificacion:h,creado_por:n,modificado_por:n,activo:b'],

@@ -122,6 +122,10 @@ export interface EmpresaTienda {
    *  defecto del frontend; existe porque con un colorAcento claro/pastel
    *  el texto blanco casi no se alcanza a leer. */
   colorTextoBanner: string | null;
+  /** Estabilización 001 (script 180): mostrar el nombre / la descripción de la tienda en la portada.
+   *  Ausente (servidor anterior) o true = se muestra. */
+  portadaMostrarNombre?: boolean;
+  portadaMostrarDescripcion?: boolean;
   // ── Envío por distancia (línea recta) — ver catalogo-tienda.component.ts.
   // null en origen o en precioKm = envío por distancia desactivado. ──────
   envioOrigenLat: number | null;

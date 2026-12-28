@@ -264,7 +264,7 @@
   </fieldset>
 
   <!-- 4. Información geográfica adicional (desplegable; ciudad derivada, localidad INEGI opcional) -->
-  @if (conCatalogo() && !catalogoNoDisponible()) {
+  @if (infoAdicional() && conCatalogo() && !catalogoNoDisponible()) {
     <fieldset class="dc-seccion dc-plegable" [disabled]="soloLectura()">
       <legend>
         <button type="button" class="btn-link" [attr.aria-expanded]="adicionalAbierta()" (click)="adicionalAbierta.set(!adicionalAbierta())">

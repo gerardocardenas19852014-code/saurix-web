@@ -68,6 +68,16 @@
         <option value="retirado">Inactivos / retirados</option>
       </select>
     </label>
+    @if (edicionHabilitada && ruta.catalogo !== 'tipo_vialidad') {
+      <label class="geo-filtro geo-filtro-ajuste">
+        <span>Ajustes</span>
+        <select aria-label="Ajustes administrativos" [ngModel]="f.correccion" (ngModelChange)="editarFiltro('correccion', $event)">
+          <option value="">Todos</option>
+          <option value="corregido">Corregidos manualmente</option>
+          <option value="conflicto">En conflicto con versión oficial</option>
+        </select>
+      </label>
+    }
     <label class="geo-filtro geo-filtro-origen">
       <span>Origen</span>
       <select aria-label="Origen" [ngModel]="f.origen" (ngModelChange)="editarFiltro('origen', $event)">
@@ -105,10 +115,8 @@
     [direccionOrdenExterno]="direccion()"
     [soloLectura]="false"
     [ocultarEditarEliminar]="true"
-    accionExtraEtiqueta="🔎"
-    accionExtraTitulo="Ver detalle y procedencia"
-    [accionExtraIcono]="true"
-    (accionExtra)="ver($event)"
+    [accionesFila]="accionesFila"
+    (accionFila)="accionFila($any($event))"
     (paginaCambio)="cambiarPagina($event)"
     (ordenCambio)="cambiarOrden($any($event))"
   />
@@ -116,7 +124,7 @@
 
 @if (detalle(); as d) {
   <div class="modal-overlay show">
-    <div class="modal-box" style="max-width:620px;">
+    <div class="modal-box" [style.max-width.px]="correcciones()?.correcciones?.length ? 900 : 620">
       <h3>{{ d.nombre }} <span class="grid-badge" [class.grid-badge-muted]="d.origen === 'oficial'" [class.grid-badge-warning]="d.origen !== 'oficial'">{{ d.origen === 'oficial' ? 'Oficial' : 'Complementario' }}</span></h3>
       @let p = procedencia();
       <dl class="geo-detalle">
@@ -149,12 +157,56 @@
         <dt>Registrado</dt><dd>{{ d.fecha_creacion | date: 'dd/MM/yyyy HH:mm' }}{{ d['creado_por'] ? ' · usuario #' + d['creado_por'] : '' }}</dd>
         @if (d.fecha_modificacion) {<dt>Modificado</dt><dd>{{ d.fecha_modificacion | date: 'dd/MM/yyyy HH:mm' }}</dd>}
       </dl>
-      @if (d.origen === 'oficial') {
+      @if (correcciones(); as cs) {
+        @if (cs.correcciones.length) {
+          <div class="geo-correcciones">
+            <h4>Modificado manualmente <span class="grid-badge grid-badge-neutral">Corrección administrativa de Saurix — no es información oficial</span></h4>
+            <table class="geo-tabla-mini">
+              <thead><tr><th>Dato</th><th>Valor oficial importado</th><th>Valor efectivo (Saurix)</th><th>Estado</th><th></th></tr></thead>
+              <tbody>
+                @for (c of cs.correcciones; track c.id) {
+                  <tr>
+                    <td>{{ etiquetaCampo[c.campo] ?? c.campo }}</td>
+                    <td>{{ valorLegible(c.campo, c.valor_original) }}@if (c.version_origen) {<br /><small class="hint">{{ c.version_origen }}</small>}</td>
+                    <td><strong>{{ valorLegible(c.campo, c.valor_efectivo) }}</strong><br /><small class="hint">{{ c.motivo }}</small></td>
+                    <td>
+                      @if (c.estado === 'conflicto') {
+                        <span class="grid-badge grid-badge-danger">Conflicto</span><br />
+                        <small>Nueva versión oficial: <strong>{{ valorLegible(c.campo, c.valor_oficial_nuevo) }}</strong>{{ c.version_conflicto ? ' · ' + c.version_conflicto : '' }}</small>
+                      } @else {
+                        <span class="grid-badge grid-badge-neutral">Vigente</span>
+                      }
+                    </td>
+                    <td class="geo-acciones-mini">
+                      @if (c.estado === 'conflicto') {
+                        <button type="button" class="btn-secondary small" title="Conservar la corrección y tomar el nuevo dato oficial como referencia" [disabled]="guardando()" (click)="resolverConflicto(c.id, 'mantener')">Mantener corrección</button>
+                        <button type="button" class="btn-secondary small" title="Aplicar el nuevo dato oficial" [disabled]="guardando()" (click)="resolverConflicto(c.id, 'aceptar_oficial')">Aceptar oficial</button>
+                      } @else {
+                        <button type="button" class="btn-secondary small" title="Volver al dato oficial" [disabled]="guardando()" (click)="restaurarCampo(c.campo)">↺ Restaurar</button>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+            <label class="geo-motivo">Motivo de la restauración o decisión *
+              <input type="text" maxlength="500" [ngModel]="motivoCorreccion()" (ngModelChange)="motivoCorreccion.set($event)" placeholder="Queda en el historial" />
+            </label>
+          </div>
+        }
+      }
+      @if (d.origen === 'oficial' && !edicionHabilitada) {
         <p class="hint">Registro oficial de solo lectura: no se edita aquí; cambia únicamente con una nueva versión del catálogo oficial (Actualización de catálogos).</p>
+      }
+      @if (d.origen === 'oficial' && edicionHabilitada) {
+        <p class="hint">Registro oficial: las correcciones administrativas conservan el dato importado (se puede consultar y restaurar) y una versión oficial futura no las sobrescribe en silencio.</p>
       }
       <div class="modal-actions">
         <button type="button" class="btn-secondary" (click)="detalle.set(null)">Cerrar</button>
-        @if (d.origen === 'complementario' && ruta.formulario.length) {
+        @if (edicionHabilitada) {
+          <button type="button" class="btn-secondary" (click)="abrirHistorial(d, 1)">🕘 Historial</button>
+          @if (d.situacion === 'vigente') {<button type="button" class="btn-primary" [disabled]="ocupado()" (click)="abrirEdicion(d)">✏️ Editar</button>}
+        } @else if (d.origen === 'complementario' && ruta.formulario.length) {
           <button type="button" class="btn-secondary" (click)="porCambiarSituacion.set(d)">{{ d.situacion === 'vigente' ? '🚫 Inactivar' : '✅ Reactivar' }}</button>
           @if (d.situacion === 'vigente') {<button type="button" class="btn-primary" (click)="editar(d)">✏️ Editar</button>}
         }
@@ -272,6 +324,226 @@
       </ul>
       <div class="modal-actions">
         <button type="button" class="btn-primary" (click)="resultadoPredeterminados.set(null)">Cerrar</button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- ── Estabilización 002 · edición administrativa (script 181) ───────────────────────────────────────────────────── -->
+@if (edicion(); as e) {
+  <div class="modal-overlay show">
+    <form class="modal-box" style="max-width:680px;" (ngSubmit)="guardarEdicion()">
+      <h3>
+        Editar {{ nombreRegistro }}
+        <span class="grid-badge" [class.grid-badge-muted]="e.origen === 'oficial'" [class.grid-badge-warning]="e.origen !== 'oficial'">{{ e.origen === 'oficial' ? 'Oficial' : 'Complementario' }}</span>
+      </h3>
+      <p class="hint">
+        @if (e.origen === 'oficial') {
+          Corrección administrativa: Saurix usará el valor corregido y conservará el dato oficial importado ({{ e.fila.clave ?? 'sin clave' }}), que podrás consultar y restaurar.
+          Las claves oficiales y los identificadores no se editan.
+        } @else {
+          Registro complementario de Saurix. Las claves e identificadores no se editan.
+        }
+      </p>
+      @if (resumenDependencias(dependencias()); as deps) {
+        @if (deps.length) {
+          <div class="geo-impacto">
+            <strong>Impacto:</strong>
+            <ul>@for (x of deps; track x) {<li>{{ x }}</li>}</ul>
+            <small>Los domicilios y datos fiscales ya capturados no se modifican.</small>
+          </div>
+        }
+      }
+      <div class="edit-form form-grid-2col" style="margin-bottom:12px;max-width:none;">
+        @for (c of ruta.edicion; track c.clave) {
+          @if (campoEditable(c, e.origen)) {
+            <label [class.full-span]="c.tipo === 'area' || c.clave === 'justificacion' || c.clave === 'fuente_detalle' || c.tipo === 'localidad'">
+              {{ c.etiqueta }}{{ c.obligatorio ? ' *' : '' }}
+              @switch (c.tipo) {
+                @case ('tipo_asentamiento') {
+                  <select [name]="'e-' + c.clave" [ngModel]="e.datos[c.clave] ?? null" (ngModelChange)="cambiarEdicion(c.clave, $event)">
+                    <option [ngValue]="null">(sin especificar)</option>
+                    @for (t of tiposAsentamiento(); track t.id) {<option [ngValue]="t.id">{{ t.nombre }}</option>}
+                  </select>
+                }
+                @case ('zona') {
+                  <select [name]="'e-' + c.clave" [ngModel]="e.datos[c.clave] ?? null" (ngModelChange)="cambiarEdicion(c.clave, $event)">
+                    <option [ngValue]="null">(sin especificar)</option>
+                    <option value="Urbano">Urbano</option>
+                    <option value="Rural">Rural</option>
+                    <option value="Semiurbano">Semiurbano</option>
+                  </select>
+                }
+                @case ('ambito_localidad') {
+                  <select [name]="'e-' + c.clave" [ngModel]="e.datos[c.clave] ?? null" (ngModelChange)="cambiarEdicion(c.clave, $event)">
+                    <option [ngValue]="null">(sin especificar)</option>
+                    <option value="U">Urbano</option>
+                    <option value="R">Rural</option>
+                  </select>
+                }
+                @case ('ambito') {
+                  <select [name]="'e-' + c.clave" [ngModel]="e.datos[c.clave] ?? null" (ngModelChange)="cambiarEdicion(c.clave, $event)">
+                    <option [ngValue]="null">(sin especificar)</option>
+                    <option value="urbano">Urbano</option>
+                    <option value="rural">Rural</option>
+                    <option value="ambos">Ambos</option>
+                  </select>
+                }
+                @case ('localidad') {
+                  <span class="geo-localidad">
+                    <input type="search" [name]="'e-' + c.clave" autocomplete="off" maxlength="150" placeholder="Escribe 3 letras" [ngModel]="e.localidadTexto" (ngModelChange)="escribirLocalidad($event)" />
+                    @if (localidadesSug().length) {
+                      <ul class="geo-sugerencias">
+                        @for (l of localidadesSug(); track l.id) {
+                          <li><button type="button" (click)="elegirLocalidad(l)">{{ l.nombre }} <small>{{ l.ambito === 'U' ? 'Urbana' : l.ambito === 'R' ? 'Rural' : '' }}{{ l.clave ? ' · ' + l.clave : '' }}</small></button></li>
+                        }
+                      </ul>
+                    }
+                  </span>
+                  <small class="hint">Solo localidades vigentes del mismo municipio. Déjalo vacío para quitarla.</small>
+                }
+                @case ('numero') {
+                  <input type="number" min="0" max="32767" [name]="'e-' + c.clave" [ngModel]="e.datos[c.clave] ?? null" (ngModelChange)="cambiarEdicion(c.clave, $event)" />
+                }
+                @case ('area') {
+                  <textarea rows="2" [name]="'e-' + c.clave" [attr.maxlength]="c.maximo ?? 500" [ngModel]="e.datos[c.clave] ?? ''" (ngModelChange)="cambiarEdicion(c.clave, $event)"></textarea>
+                }
+                @default {
+                  <input type="text" [name]="'e-' + c.clave" [attr.maxlength]="c.maximo ?? 150" [ngModel]="e.datos[c.clave] ?? ''" (ngModelChange)="cambiarEdicion(c.clave, $event)" />
+                }
+              }
+            </label>
+          }
+        }
+        <label class="full-span">
+          Motivo de la modificación *
+          <textarea rows="2" name="e-motivo" maxlength="500" placeholder="Fuente o razón de la corrección (queda en el historial)" [ngModel]="e.motivo" (ngModelChange)="cambiarMotivo($event)"></textarea>
+        </label>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" [disabled]="guardando()" (click)="edicion.set(null)">Cancelar</button>
+        <button type="submit" class="btn-primary" [disabled]="guardando()">{{ guardando() ? 'Guardando…' : 'Guardar' }}</button>
+      </div>
+    </form>
+  </div>
+}
+
+@if (situacionModal(); as s) {
+  <div class="modal-overlay show">
+    <div class="modal-box" style="max-width:560px;">
+      <h3>{{ s.destino === 'retirado' ? 'Inactivar' : 'Reactivar' }} «{{ s.fila.nombre }}»</h3>
+      @if (s.destino === 'retirado') {
+        <p class="hint">Dejará de ofrecerse en nuevas capturas. Los clientes y domicilios que ya lo usan lo conservan y se siguen consultando.</p>
+      }
+      @if (resumenDependencias(dependencias()); as deps) {
+        @if (deps.length) {
+          <div class="geo-impacto"><strong>Impacto:</strong><ul>@for (x of deps; track x) {<li>{{ x }}</li>}</ul></div>
+        } @else if (dependencias()) {
+          <p class="hint">Sin registros que lo usen.</p>
+        }
+      }
+      <label class="geo-motivo">Motivo *
+        <textarea rows="2" maxlength="500" [ngModel]="s.motivo" (ngModelChange)="situacionModal.set({ fila: s.fila, destino: s.destino, motivo: $event })" placeholder="Queda en el historial"></textarea>
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" [disabled]="guardando()" (click)="situacionModal.set(null)">Cancelar</button>
+        <button type="button" [class]="s.destino === 'retirado' ? 'btn-danger' : 'btn-primary'" [disabled]="guardando()" (click)="confirmarSituacion()">
+          {{ guardando() ? 'Guardando…' : s.destino === 'retirado' ? 'Inactivar' : 'Reactivar' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (historial(); as h) {
+  <div class="modal-overlay show">
+    <div class="modal-box" style="max-width:900px;">
+      <h3>Historial · {{ h.fila.nombre }}</h3>
+      @if (!h.cargando && !h.total) {
+        <p class="empty">Sin modificaciones registradas.</p>
+      } @else {
+        <div class="geo-historial">
+          <table class="geo-tabla-mini">
+            <thead><tr><th>Fecha</th><th>Usuario</th><th>Operación</th><th>Dato</th><th>Antes</th><th>Después</th><th>Motivo / procedencia</th></tr></thead>
+            <tbody>
+              @for (x of h.filas; track x.id) {
+                <tr>
+                  <td>{{ x.fecha | date: 'dd/MM/yyyy HH:mm' }}</td>
+                  <td>{{ x.usuario ?? (x.usuario_id ? '#' + x.usuario_id : '—') }}</td>
+                  <td>{{ etiquetaOperacion[x.operacion] ?? x.operacion }}</td>
+                  <td>{{ x.campo ? (etiquetaCampo[x.campo] ?? x.campo) : '—' }}</td>
+                  <td>{{ x.operacion === 'alta' ? '—' : valorLegible(x.campo ?? '', x.valor_anterior) }}</td>
+                  <td>{{ x.operacion === 'alta' ? 'Registro creado' : valorLegible(x.campo ?? '', x.valor_nuevo) }}</td>
+                  <td>{{ x.motivo ?? '—' }}@if (x.procedencia) {<br /><small class="hint">{{ x.procedencia }}</small>}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <div class="geo-paginacion">
+          <button type="button" class="btn-secondary small" [disabled]="h.cargando || h.pagina <= 1" (click)="abrirHistorial(h.fila, h.pagina - 1)">‹ Anterior</button>
+          <span>Página {{ h.pagina }} de {{ paginasHistorial(h.total) }} · {{ h.total }} movimiento(s)</span>
+          <button type="button" class="btn-secondary small" [disabled]="h.cargando || h.pagina >= paginasHistorial(h.total)" (click)="abrirHistorial(h.fila, h.pagina + 1)">Siguiente ›</button>
+        </div>
+      }
+      <div class="modal-actions"><button type="button" class="btn-primary" (click)="historial.set(null)">Cerrar</button></div>
+    </div>
+  </div>
+}
+
+@if (cpModal(); as m) {
+  <div class="modal-overlay show">
+    <div class="modal-box" style="max-width:720px;">
+      <h3>Código postal · {{ m.fila.nombre }}</h3>
+      <p class="hint">{{ m.fila['municipio'] }}, {{ m.fila['estado'] }}. Un código postal puede tener varios asentamientos. Las asignaciones manuales quedan identificadas y en el historial; nunca se asocia por similitud de nombres.</p>
+      @if (m.codigos.length) {
+        <table class="geo-tabla-mini">
+          <thead><tr><th>C.P.</th><th>Tipo</th><th>Origen</th><th>Asentamientos con este C.P.</th><th></th></tr></thead>
+          <tbody>
+            @for (c of m.codigos; track c.codigo_postal_id) {
+              <tr>
+                <td><strong>{{ c.codigo }}</strong></td>
+                <td>{{ c.principal ? 'Principal' : 'Adicional' }}</td>
+                <td>{{ c.manual ? 'Asignación manual' : 'Oficial' }}</td>
+                <td>{{ c.asentamientos }}</td>
+                <td class="geo-acciones-mini">
+                  <button type="button" class="btn-secondary small" title="Ver asentamientos relacionados" (click)="verRelacionados(c.codigo)">Relacionados</button>
+                  <button type="button" class="btn-secondary small" title="Quitar este código postal del asentamiento" [disabled]="guardando()" (click)="aplicarCp('quitar', c.codigo)">Quitar</button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      } @else {
+        <p class="empty">Sin código postal asignado.</p>
+      }
+      <div class="edit-form form-grid-2col" style="margin:12px 0;max-width:none;">
+        <label>Código postal (5 dígitos) *
+          <input type="text" inputmode="numeric" maxlength="5" placeholder="p. ej. 06000" [ngModel]="m.codigo" (ngModelChange)="editarCp('codigo', $event)" (keyup.enter)="verRelacionados(m.codigo)" />
+        </label>
+        <label>Asignar como
+          <select [ngModel]="m.como" (ngModelChange)="editarCp('como', $event)">
+            <option value="principal">Principal (corrige el actual)</option>
+            <option value="adicional">Adicional</option>
+          </select>
+        </label>
+        <label class="full-span">Motivo o evidencia *
+          <textarea rows="2" maxlength="500" placeholder="p. ej. comprobante de domicilio, oficio de Correos, verificación en campo" [ngModel]="m.motivo" (ngModelChange)="editarCp('motivo', $event)"></textarea>
+        </label>
+      </div>
+      @if (m.relacionados; as r) {
+        <div class="geo-relacionados">
+          <strong>C.P. {{ r.codigo }}: {{ r.total }} asentamiento(s) en el catálogo</strong>
+          <ul>
+            @for (x of r.combinaciones.slice(0, 50); track x.asentamiento_id) {<li>{{ x.nombre }} <small class="hint">{{ x.tipo_asentamiento ?? '' }} · {{ x.municipio }}, {{ x.estado }}</small></li>}
+          </ul>
+          @if (r.total > 50) {<small class="hint">Se muestran los primeros 50.</small>}
+        </div>
+      }
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" (click)="cpModal.set(null)">Cerrar</button>
+        <button type="button" class="btn-secondary" [disabled]="m.codigo.length !== 5" (click)="verRelacionados(m.codigo)">Ver asentamientos de ese C.P.</button>
+        <button type="button" class="btn-primary" [disabled]="guardando() || m.codigo.length !== 5" (click)="aplicarCp(m.como)">{{ guardando() ? 'Guardando…' : 'Asignar' }}</button>
       </div>
     </div>
   </div>

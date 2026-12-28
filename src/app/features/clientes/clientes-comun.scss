@@ -70,3 +70,5 @@
 .cf-desplegable { margin-top: 10px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
 .cf-desplegable > summary { cursor: pointer; font-weight: 600; font-size: 13.5px; color: var(--heading-navy); }
 @media (max-width: 900px) { .cf-span-3 { grid-column: 1 / -1; } }
+/* Estabilización 003: separación entre el último bloque del formulario y Cancelar / Guardar cliente. */
+.cf-cuerpo + .modal-actions, .cf-cuerpo ~ .modal-actions { margin-top: 12px; }

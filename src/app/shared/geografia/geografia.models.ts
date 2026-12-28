@@ -220,6 +220,8 @@ export interface FiltrosAdminGeo {
   empresa_id?: number;
   fecha_desde?: string;
   fecha_hasta?: string;
+  /** Estabilización 002: solo registros con corrección administrativa vigente o en conflicto con una versión oficial. */
+  correccion?: 'corregido' | 'conflicto';
 }
 
 /** Fila genérica de geografia.fn_admin_buscar: las columnas dependen del catálogo. */
@@ -307,6 +309,84 @@ export interface VersionProcedencia {
 }
 
 /** Detalle de solo lectura de un registro de catálogo, con su versión de procedencia. */
+// ── Estabilización 002 · edición administrativa de catálogos (script 181) ─────────────────────────────────────────
+
+/** Respuesta de fn_admin_editar / fn_admin_situacion / fn_admin_restaurar / fn_admin_asignar_cp. */
+export interface ResultadoEdicionGeo {
+  ok: boolean;
+  id?: number;
+  cambios?: number;
+  version?: string;
+  motivo?: 'CONFLICTO_CONCURRENCIA' | string;
+  codigo?: string;
+  asentamientos_con_cp?: number;
+  dependencias?: DependenciasGeo;
+}
+
+/** Impacto de modificar o inactivar un registro (solo conteos; nunca datos de clientes ni de empresas). */
+export interface DependenciasGeo {
+  clientes_fiscales?: number;
+  domicilios_adicionales?: number;
+  solicitudes?: number;
+  estados_vigentes?: number;
+  municipios_vigentes?: number;
+  localidades_vigentes?: number;
+  asentamientos_vigentes?: number;
+}
+
+export interface CorreccionGeo {
+  id: number;
+  campo: string;
+  valor_original: unknown;
+  valor_corregido: unknown;
+  valor_efectivo: unknown;
+  estado: 'vigente' | 'conflicto';
+  motivo: string;
+  valor_oficial_nuevo: unknown;
+  version_origen: string | null;
+  version_conflicto: string | null;
+  fecha: string;
+}
+
+export interface CorreccionesRegistroGeo {
+  origen: OrigenRegistro;
+  correcciones: CorreccionGeo[];
+  version: string;
+}
+
+export interface CambioAdminGeo {
+  id: number;
+  operacion: string;
+  campo: string | null;
+  valor_anterior: unknown;
+  valor_nuevo: unknown;
+  motivo: string | null;
+  origen_registro: string | null;
+  procedencia: string | null;
+  version_id: number | null;
+  usuario_id: number | null;
+  usuario: string | null;
+  fecha: string;
+}
+
+export interface CpAsentamientoGeo {
+  codigo_postal_id: number;
+  codigo: string;
+  principal: boolean;
+  origen: OrigenRegistro;
+  manual: boolean;
+  fuente?: string | null;
+  referencia?: string | null;
+  asentamientos: number;
+}
+
+export interface CpsDeAsentamientoGeo {
+  asentamiento_id: number;
+  origen: OrigenRegistro;
+  codigos: CpAsentamientoGeo[];
+  version: string;
+}
+
 export interface DetalleAdminGeo {
   id: number;
   clave_oficial?: string | null;

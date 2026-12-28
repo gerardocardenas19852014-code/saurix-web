@@ -1,5 +1,13 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, computed, input, output, signal } from '@angular/core';
 
+/** Estabilización 001: acción por renglón calculada para cada fila (icono + tooltip), p. ej. Consultar/Editar/Inactivar/Historial. */
+export interface AccionFila {
+  clave: string;
+  icono: string;
+  titulo: string;
+  peligro?: boolean;
+}
+
 export interface ColumnaTabla<T> {
   campo: keyof T & string;
   /**
@@ -250,6 +258,10 @@ export class DataTableComponent<T extends { id: number }> implements OnDestroy {
   /** Mismo criterio que accionExtraIcono — ver su comentario arriba. */
   readonly accionExtra3Icono = input<boolean>(false);
   readonly accionExtra3 = output<T>();
+
+  /** Estabilización 001: lista de acciones por renglón (solo las aplicables a esa fila). Si no se define, no cambia nada. */
+  readonly accionesFila = input<((fila: T) => AccionFila[]) | undefined>(undefined);
+  readonly accionFila = output<{ clave: string; fila: T }>();
 
   /**
    * Modo servidor (opcional, por defecto false — ver auditoría de

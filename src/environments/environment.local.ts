@@ -22,6 +22,9 @@ export const environment = {
   cuotasAlmacenamiento: true,
   /** Mandato 91.4.3.6 — adjuntos de WikiDocs y Proyectos homologados (script 147 en la réplica local). */
   adjuntosServidor: true,
+  /** Estabilización 001/002 — scripts 180 y 181 en la réplica local. */
+  portadaOpciones: true,
+  geografiaEdicion: true,
   conexiones: [
     {
       clave: 'local',

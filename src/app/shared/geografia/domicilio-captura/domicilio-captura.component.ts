@@ -107,6 +107,9 @@ export class DomicilioCapturaComponent implements OnDestroy {
   readonly contexto = input<ContextoDomicilio>('particular');
   readonly geolocalizacion = input(false);
   readonly conReferencias = input(true);
+  /** Estabilización 003: muestra la sección «Información geográfica adicional» (ciudad derivada y localidad INEGI).
+   *  Oculta, sus valores se conservan tal como llegan en `valor` (no se borran ni se consultan). */
+  readonly infoAdicional = input(true);
   readonly soloLectura = input(false);
   /** Campos marcados con * (los obligatorios los decide el módulo/servidor). */
   readonly requeridos = input<string[]>([]);

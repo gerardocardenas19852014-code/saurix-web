@@ -192,22 +192,14 @@
               <app-domicilio-captura
                 contexto="fiscal"
                 [conReferencias]="false"
-                [geolocalizacion]="gpsFiscal"
+                [infoAdicional]="false"
+                [geolocalizacion]="false"
                 [valor]="valorFiscal()"
                 [requeridos]="requeridosFiscal()"
                 (valorCambio)="cambiarFiscal($event)"
               />
               @if (err('codigo_postal'); as e) {<small class="cf-error">{{ e }}</small>}
             </div>
-            @if (!gpsFiscal) {
-              <details class="cf-desplegable">
-                <summary>Geolocalización del domicilio fiscal</summary>
-                <p class="hint" style="margin:6px 0 0;">
-                  La ubicación del domicilio fiscal todavía no está disponible. La ubicación GPS y Google Maps pueden usarse en
-                  «Domicilios adicionales». No se solicita ningún permiso de ubicación desde esta pestaña.
-                </p>
-              </details>
-            }
           </div>
         }
 

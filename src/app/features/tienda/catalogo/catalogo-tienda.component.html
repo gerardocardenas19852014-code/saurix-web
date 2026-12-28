@@ -103,20 +103,40 @@
          un ícono de imagen rota ni un hueco vacío, y sin reintentar la
          descarga. El overlay con título/descripción/botón sigue en
          position:absolute, anclado abajo sobre la imagen. -->
-    <section class="tienda-hero" [class.tienda-hero-sin-foto]="!heroImagenUrl() || heroImagenFallo() === heroImagenUrl()">
-      @if (heroImagenUrl(); as foto) {
-        @if (heroImagenFallo() !== foto) {
+    <!-- Estabilización 001: la portada se muestra COMPLETA (object-fit: contain, sin altura fija ni recortes) con un
+         tope de altura para no tapar el catálogo; el espacio sobrante lo cubre la MISMA imagen desenfocada (misma URL:
+         el navegador la descarga una sola vez). Nombre, descripción y «Ver catálogo» van DEBAJO de la imagen, nunca
+         encima. El nombre y la descripción se pueden ocultar desde Empresas (por omisión se muestran). Sin portada se
+         conserva el degradado de marca con el texto encima, como antes. -->
+    @if (heroFotoVisible(); as foto) {
+      <section class="tienda-hero tienda-hero-con-foto">
+        <div class="tienda-hero-marco">
+          <img class="tienda-hero-fondo" [src]="foto" alt="" aria-hidden="true" />
           <img class="tienda-hero-foto" [src]="foto" [alt]="d.empresa.nombre" (error)="heroImagenFallo.set(foto)" />
-        }
-      }
-      <div class="tienda-hero-overlay">
-        <h1 class="tienda-hero-titulo">{{ d.empresa.nombre }}</h1>
-        @if (d.empresa.descripcion) {
-          <p class="tienda-hero-texto">{{ d.empresa.descripcion }}</p>
-        }
-        <button type="button" class="tienda-hero-cta" (click)="irAProductos()">Ver catálogo ›</button>
-      </div>
-    </section>
+        </div>
+        <div class="tienda-hero-pie">
+          @if (mostrarNombrePortada() || (mostrarDescripcionPortada() && d.empresa.descripcion)) {
+            <div class="tienda-hero-pie-textos">
+              @if (mostrarNombrePortada()) {<h1 class="tienda-hero-titulo">{{ d.empresa.nombre }}</h1>}
+              @if (mostrarDescripcionPortada() && d.empresa.descripcion) {<p class="tienda-hero-texto">{{ d.empresa.descripcion }}</p>}
+            </div>
+          } @else {
+            <h1 class="sr-only">{{ d.empresa.nombre }}</h1>
+          }
+          <button type="button" class="tienda-hero-cta" (click)="irAProductos()">Ver catálogo ›</button>
+        </div>
+      </section>
+    } @else {
+      <section class="tienda-hero tienda-hero-sin-foto">
+        <div class="tienda-hero-overlay">
+          @if (mostrarNombrePortada()) {<h1 class="tienda-hero-titulo">{{ d.empresa.nombre }}</h1>} @else {<h1 class="sr-only">{{ d.empresa.nombre }}</h1>}
+          @if (mostrarDescripcionPortada() && d.empresa.descripcion) {
+            <p class="tienda-hero-texto">{{ d.empresa.descripcion }}</p>
+          }
+          <button type="button" class="tienda-hero-cta" (click)="irAProductos()">Ver catálogo ›</button>
+        </div>
+      </section>
+    }
 
     <!-- Horario ("Abierto ahora"/"Cerrado…", ver estadoHorario() — null si la
          empresa no configuró horario) y métodos de pago, si los configuró. -->

@@ -49,6 +49,14 @@ const CUOTAS_ALMACENAMIENTO = DOCUMENTOS_SERVIDOR && (environment as { cuotasAlm
  *  conserva el comportamiento anterior (solo útil para revertir junto con 149f). */
 const ADJUNTOS_SERVIDOR = (environment as { adjuntosServidor?: boolean }).adjuntosServidor === true;
 
+/** Estabilización 001 (script 180) — opciones de la portada de la tienda (mostrar nombre / descripción). Se declara en
+ *  PRODUCCIÓN junto con la publicación, DESPUÉS de aplicar el 180: sin él no se leen ni guardan las columnas nuevas. */
+const PORTADA_OPCIONES = (environment as { portadaOpciones?: boolean }).portadaOpciones === true;
+
+/** Estabilización 002 (script 181) — edición administrativa de catálogos geográficos (correcciones con valor original,
+ *  historial, asignación manual de C.P.). Sin el 181 los catálogos siguen de solo consulta. */
+const GEOGRAFIA_EDICION = CATALOGO_GEOGRAFICO && (environment as { geografiaEdicion?: boolean }).geografiaEdicion === true;
+
 export const FUNCIONES_SERVIDOR = {
   /** B1 · ventas.fn_clientes_buscar — Clientes: búsqueda en 4 campos con
    *  índices bajo RLS, página, orden y conteo en una llamada. */
@@ -120,4 +128,8 @@ export const FUNCIONES_SERVIDOR = {
   cuotasAlmacenamiento: CUOTAS_ALMACENAMIENTO,
   /** Mandato 91.4.3.6 — adjuntos homologados de WikiDocs y Proyectos (script 147). */
   adjuntosServidor: ADJUNTOS_SERVIDOR,
+  /** Estabilización 001 — mostrar u ocultar nombre y descripción sobre la portada de la tienda (script 180). */
+  portadaOpciones: PORTADA_OPCIONES,
+  /** Estabilización 002 — edición administrativa de catálogos geográficos (script 181). */
+  geografiaEdicion: GEOGRAFIA_EDICION,
 } as const;

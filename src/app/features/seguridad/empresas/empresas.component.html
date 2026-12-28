@@ -463,10 +463,23 @@
                 </div>
               </div>
               <p class="hint full-span" style="margin:4px 0 0;">
-                Opcional. Se muestra como fondo del encabezado de la tienda pública; una foto horizontal se ve mejor. Si no subes
-                ninguna, se sigue usando automáticamente una foto de producto destacado.
+                Opcional. Se muestra completa, sin recortes, en el encabezado de la tienda pública (una imagen horizontal ocupa
+                mejor el espacio). Si no subes ninguna, el encabezado usa el color de marca.
               </p>
             </div>
+            @if (portadaOpciones) {
+              <label class="checkbox-inline full-span">
+                <input type="checkbox" formControlName="portadaMostrarNombre" />
+                <span>Mostrar el nombre de la tienda en la portada</span>
+              </label>
+              <label class="checkbox-inline full-span">
+                <input type="checkbox" formControlName="portadaMostrarDescripcion" />
+                <span class="label-con-tip">
+                  Mostrar la descripción de la tienda en la portada
+                  <button type="button" class="info-tip" aria-label="Más información"><span class="info-tip-texto">El nombre y la descripción se muestran debajo de la imagen de portada, nunca encima. Desactívalos si tu portada ya incluye tu nombre o tu lema.</span></button>
+                </span>
+              </label>
+            }
           </div>
         }
 

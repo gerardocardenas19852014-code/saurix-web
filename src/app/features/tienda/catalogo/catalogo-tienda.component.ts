@@ -138,6 +138,15 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
    *  (error) una sola vez por intento de carga y aquí solo se registra,
    *  nunca se vuelve a asignar el [src] para forzar una nueva descarga. */
   protected readonly heroImagenFallo = signal<string | null>(null);
+  /** Estabilización 001: portada a mostrar (null si no hay o si falló su carga → degradado de marca). */
+  protected readonly heroFotoVisible = computed(() => {
+    const foto = this.heroImagenUrl();
+    return foto && this.heroImagenFallo() !== foto ? foto : null;
+  });
+  /** Estabilización 001: la empresa decide si el nombre y la descripción se muestran en la portada.
+   *  Sin configurar (o servidor sin el script 180) se muestran, como hasta ahora. */
+  protected readonly mostrarNombrePortada = computed(() => this.config()?.empresa.portadaMostrarNombre !== false);
+  protected readonly mostrarDescripcionPortada = computed(() => this.config()?.empresa.portadaMostrarDescripcion !== false);
   /** Cuadrícula (tarjetas) o lista (renglones compactos) — se recuerda por
    *  navegador (localStorage) para que no se tenga que elegir cada visita;
    *  si no está disponible (modo privado, etc.) simplemente no se recuerda. */

@@ -21,6 +21,11 @@ import {
   ResumenValidacion,
   SolicitudAltaCaptura,
   TipoGeo,
+  CambioAdminGeo,
+  CorreccionesRegistroGeo,
+  CpsDeAsentamientoGeo,
+  DependenciasGeo,
+  ResultadoEdicionGeo,
 } from './geografia.models';
 
 /**
@@ -156,6 +161,45 @@ export class GeografiaApiService {
   /** 91.4.3 (C.4): detalle de solo lectura con fuente, clave oficial, vigencia y versión de procedencia. */
   adminDetalle(catalogo: CatalogoGeo, id: number): Promise<DetalleAdminGeo> {
     return this.rpc('fn_admin_detalle', { p_catalogo: catalogo, p_id: id });
+  }
+
+  // ── Estabilización 002 · edición administrativa (script 181; solo el superadministrador, validado en servidor) ──
+
+  /** Oficial: corrección con valor original conservado. Complementario: edición directa. Concurrencia por versión. */
+  adminEditar(catalogo: CatalogoGeo, id: number, datos: Record<string, unknown>, motivo: string, version: string | null): Promise<ResultadoEdicionGeo> {
+    return this.rpc('fn_admin_editar', { p_catalogo: catalogo, p_id: id, p_datos: datos, p_motivo: motivo, p_version: version });
+  }
+
+  adminSituacion(catalogo: CatalogoGeo, id: number, situacion: 'vigente' | 'retirado', motivo: string, version: string | null): Promise<ResultadoEdicionGeo> {
+    return this.rpc('fn_admin_situacion', { p_catalogo: catalogo, p_id: id, p_situacion: situacion, p_motivo: motivo, p_version: version });
+  }
+
+  adminDependencias(catalogo: CatalogoGeo, id: number): Promise<DependenciasGeo> {
+    return this.rpc('fn_admin_dependencias', { p_catalogo: catalogo, p_id: id });
+  }
+
+  adminCorrecciones(catalogo: CatalogoGeo, id: number): Promise<CorreccionesRegistroGeo> {
+    return this.rpc('fn_admin_correcciones', { p_catalogo: catalogo, p_id: id });
+  }
+
+  adminRestaurar(catalogo: CatalogoGeo, id: number, campo: string, motivo: string, version: string | null): Promise<ResultadoEdicionGeo> {
+    return this.rpc('fn_admin_restaurar', { p_catalogo: catalogo, p_id: id, p_campo: campo, p_motivo: motivo, p_version: version });
+  }
+
+  adminResolverConflicto(correccionId: number, accion: 'mantener' | 'aceptar_oficial', motivo: string): Promise<ResultadoEdicionGeo> {
+    return this.rpc('fn_admin_resolver_conflicto', { p_correccion_id: correccionId, p_accion: accion, p_motivo: motivo });
+  }
+
+  adminHistorial(catalogo: CatalogoGeo, id: number, desde: number, cantidad: number): Promise<{ total_filas: number; filas: CambioAdminGeo[] }> {
+    return this.rpc('fn_admin_historial', { p_catalogo: catalogo, p_id: id, p_desde: desde, p_cantidad: cantidad });
+  }
+
+  adminCpAsentamiento(asentamientoId: number): Promise<CpsDeAsentamientoGeo> {
+    return this.rpc('fn_admin_cp_asentamiento', { p_asentamiento_id: asentamientoId });
+  }
+
+  adminAsignarCp(asentamientoId: number, codigo: string, como: 'principal' | 'adicional' | 'quitar', motivo: string, version: string | null): Promise<ResultadoEdicionGeo> {
+    return this.rpc('fn_admin_asignar_cp', { p_asentamiento_id: asentamientoId, p_codigo: codigo, p_como: como, p_motivo: motivo, p_version: version });
   }
 
   /** 91.4.3 (D-73): carga explícita e idempotente de tipos de asentamiento predeterminados. */
