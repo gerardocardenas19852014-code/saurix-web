@@ -55,10 +55,10 @@ describe('SAURIX-REP-001 · definiciones 006 a 013', () => {
       for (const x of v.columnas.filter((y) => /costo/.test(y.campo) && d.id !== 'utilidad')) expect(x.costo, `${d.id}/${x.campo}`).toBe(true);
     }
   });
-  it('en PRODUCCIÓN las ocho banderas están apagadas', async () => {
+  it('en PRODUCCIÓN las ocho banderas están activas', async () => {
     const { environment } = await import('../../../environments/environment.production');
     expect(Object.keys(environment.reportes).length).toBe(8);
-    expect(Object.values(environment.reportes).some(Boolean)).toBe(false);
+    expect(Object.values(environment.reportes).every(Boolean)).toBe(true);
     expect(REPORTES.length).toBe(8);
   });
 });
