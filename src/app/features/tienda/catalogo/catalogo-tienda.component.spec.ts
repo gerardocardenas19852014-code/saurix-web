@@ -1,0 +1,96 @@
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { CatalogoTiendaComponent } from './catalogo-tienda.component';
+import { TiendaPublicaService } from '../tienda-publica.service';
+
+/** Estabilización 005 — buscador solo por Buscar/Enter, un solo estado del pedido y pedido aislado por tienda. */
+const producto = (id: number, nombre: string, precio: number) => ({
+  id, nombre, descripcion: null, precio, fotoThumbUrl: null, fotoDetalleUrl: null, disponible: true, categoriaId: 1, categoriaNombre: 'Bolis',
+  opciones: [], destacado: false, fechaCreacion: '2026-01-01', pocasExistencias: false,
+});
+const empresa = (modo: string) => ({
+  clave: 'demo', nombre: 'Demo', descripcion: null, telefono: '8440000000', correo: null, logo: null, imagenPortada: null, horario: [], metodosPago: [],
+  pedidoMinimo: null, volverPedirActivo: false, colorAcento: '#e11d48', colorTextoBanner: null, modo,
+});
+
+async function crear(modo = 'pedidos_online', clave = 'demo') {
+  const servicio = {
+    tiendaConfig: vi.fn().mockResolvedValue({ empresa: empresa(modo) }),
+    tiendaCategorias: vi.fn().mockResolvedValue([{ id: 1, nombre: 'Bolis' }, { id: 2, nombre: 'Paletas' }]),
+    tiendaDestacados: vi.fn().mockResolvedValue([]),
+    catalogoPagina: vi.fn().mockImplementation((_c: string, o: { busqueda?: string }) =>
+      Promise.resolve({ productos: o.busqueda === 'nada' ? [] : [producto(1, 'Mango Chamoy', 25), producto(2, 'Mazapán', 30)], hayMas: false, cursor: null, ...(o.busqueda ? { total: o.busqueda === 'nada' ? 0 : 2 } : {}) })),
+  };
+  TestBed.configureTestingModule({
+    imports: [CatalogoTiendaComponent],
+    providers: [provideRouter([]), { provide: TiendaPublicaService, useValue: servicio }, { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ clave }) } } }],
+  });
+  const f = TestBed.createComponent(CatalogoTiendaComponent);
+  const estable = async () => { await new Promise((r) => setTimeout(r)); await f.whenStable(); f.detectChanges(); };
+  f.detectChanges(); await estable(); await estable();
+  return { f, el: f.nativeElement as HTMLElement, servicio, estable };
+}
+const escribir = (el: HTMLElement, v: string) => { const i = el.querySelector<HTMLInputElement>('.tienda-buscador input')!; i.value = v; i.dispatchEvent(new Event('input')); };
+
+describe('Tienda pública (005)', () => {
+  beforeEach(() => { sessionStorage.clear(); Element.prototype.scrollIntoView = () => undefined; });
+
+  it('teclear no consulta; Buscar/Enter consulta una sola vez y repetir la misma búsqueda no vuelve a consultar', async () => {
+    const { el, servicio, estable } = await crear();
+    const antes = servicio.catalogoPagina.mock.calls.length;
+    escribir(el, 'm'); escribir(el, 'mango'); await estable();
+    expect(servicio.catalogoPagina.mock.calls.length).toBe(antes);
+    const forma = el.querySelector('form.tienda-buscador')!;
+    forma.dispatchEvent(new Event('submit')); await estable();
+    forma.dispatchEvent(new Event('submit')); await estable();
+    expect(servicio.catalogoPagina.mock.calls.length).toBe(antes + 1);
+    expect(servicio.catalogoPagina.mock.calls.at(-1)![1].busqueda).toBe('mango');
+    expect(el.querySelector('.tienda-resultados')!.textContent).toContain('2 resultados para «mango»');
+  });
+
+  it('agregar desde la búsqueda actualiza el encabezado sin consultar y borrar la búsqueda conserva el pedido', async () => {
+    const { el, servicio, estable } = await crear();
+    escribir(el, 'mango'); el.querySelector('form.tienda-buscador')!.dispatchEvent(new Event('submit')); await estable();
+    const n = servicio.catalogoPagina.mock.calls.length;
+    el.querySelector<HTMLButtonElement>('.tienda-tarjeta-agregar')!.click(); await estable();
+    el.querySelectorAll<HTMLButtonElement>('.tienda-tarjeta-stepper-boton')[1].click(); await estable();
+    expect(servicio.catalogoPagina.mock.calls.length).toBe(n);
+    expect(el.querySelector('.tienda-carrito-boton')!.textContent!.replace(/\s+/g, ' ')).toMatch(/\(2\)\s*· \$50\.00/);
+    el.querySelector<HTMLButtonElement>('.tienda-buscador-borrar')!.click(); await estable();
+    expect(el.querySelector('.tienda-carrito-boton')!.textContent).toContain('(2)');
+  });
+
+  it('el pedido completo comparte el estado y «Seguir comprando» lo cierra', async () => {
+    const { el, estable } = await crear();
+    el.querySelector<HTMLButtonElement>('.tienda-tarjeta-agregar')!.click(); await estable();
+    el.querySelector<HTMLButtonElement>('.tienda-carrito-boton')!.click(); await estable();
+    const pedido = el.querySelector('.tienda-pedido-completo')!;
+    pedido.querySelectorAll<HTMLButtonElement>('.tienda-carrito-linea-acciones button')[1].click(); await estable();
+    expect(el.querySelector('.tienda-tarjeta-stepper-cantidad')!.textContent).toBe('2');
+    pedido.querySelector<HTMLButtonElement>('.tienda-paso-volver')!.click(); await estable();
+    expect(el.querySelector('.tienda-pedido-completo')).toBeNull();
+  });
+
+  it('sin coincidencias lo dice y ofrece volver al catálogo', async () => {
+    const { el, estable } = await crear();
+    escribir(el, 'nada'); el.querySelector('form.tienda-buscador')!.dispatchEvent(new Event('submit')); await estable();
+    expect(el.textContent).toContain('No encontramos productos que coincidan con «nada»');
+    expect(el.textContent).toContain('Ver todo el catálogo');
+  });
+
+  it('el pedido se guarda por tienda y no se mezcla con otra', async () => {
+    const a = await crear('pedidos_online', 'reyna');
+    a.el.querySelector<HTMLButtonElement>('.tienda-tarjeta-agregar')!.click(); await a.estable();
+    expect(Object.keys(sessionStorage)).toEqual(['saurix.tienda.carrito.v1.reyna']);
+    a.f.destroy(); TestBed.resetTestingModule();
+    const b = await crear('pedidos_online', 'surtika');
+    expect(b.el.querySelector('.tienda-carrito-boton')!.textContent).toContain('(0)');
+  });
+
+  it('en menú visual no hay pedido, pero sí buscador', async () => {
+    const { el } = await crear('menu_visual');
+    expect(el.querySelector('.tienda-buscador')).not.toBeNull();
+    expect(el.querySelector('.tienda-carrito-boton, .tienda-tarjeta-agregar, .tienda-nav-carrito-bar, .tienda-carrito-panel')).toBeNull();
+  });
+});

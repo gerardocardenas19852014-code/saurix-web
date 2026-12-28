@@ -2,59 +2,8 @@
   display: block;
 }
 
-/* ── Mi Orden como columna lateral fija en escritorio (rediseño visual,
- * mandato sección 13) — SIN mover nada en el HTML: .tienda-catalogo y
- * .tienda-carrito-panel ya eran hermanos directos de este host (ver el
- * .html — @if/@else no agregan ningún elemento envolvente), así que
- * basta con volver el HOST mismo un grid de 2 columnas para que queden
- * uno junto al otro. panelFijo() (ver el .ts, mismo punto de quiebre:
- * matchMedia('(min-width: 1024px)')) es lo que hace que el <aside>
- * exista en el DOM aquí arriba de 1024px — abajo de ese ancho sigue
- * siendo el overlay de toda la vida (position:fixed, controlado por
- * carritoAbierto()), esta regla ni se activa. La barra inferior/botón de
- * carrito del header se ocultan porque ya son redundantes: el panel
- * nunca se cierra en escritorio. ── */
-@media (min-width: 1024px) {
-  :host {
-    display: grid;
-    /* Columna de Mi Orden: 320-400px según el ancho disponible (22vw),
-     * nunca una proporción enorme de pantalla — el catálogo (1fr) sigue
-     * siendo el protagonista y absorbe TODO el ancho que se libera. */
-    grid-template-columns: 1fr clamp(320px, 22vw, 400px);
-    align-items: start;
-    gap: 24px;
-  }
-
-  .tienda-catalogo {
-    grid-column: 1;
-    min-width: 0;
-  }
-
-  /* Estabilización 001: «:host» sube la especificidad; sin él la regla base (position:fixed, más abajo en el archivo)
-   * ganaba y el panel tapaba ~40 px del catálogo entre 1024 y ~1500 px de ancho. */
-  :host .tienda-carrito-panel {
-    grid-column: 2;
-    width: auto;
-    position: sticky;
-    top: 16px;
-    right: auto;
-    height: auto;
-    max-height: calc(100vh - 32px);
-    z-index: 1;
-    border-radius: 16px;
-    border: 1px solid var(--borde, #e5e7eb);
-  }
-
-  .tienda-cerrar {
-    display: none;
-  }
-
-  .tienda-nav-inferior,
-  .tienda-nav-carrito-bar,
-  .tienda-carrito-boton {
-    display: none;
-  }
-}
+/* Estabilización 005 — la estructura (encabezado fijo, columnas, panel «Tu pedido», vista completa y barra inferior) vive en
+ * src/styles.scss, sección «Tienda · estabilización 005» (este archivo está en el límite del presupuesto por componente). */
 
 /* Modo oscuro de la tienda pública — el resto del archivo ya usa
  * var(--texto-tenue, …)/var(--borde, …)/var(--fondo-tarjeta, …)/
@@ -119,31 +68,6 @@
   }
 }
 
-.tienda-catalogo {
-  /* padding sí aplica siempre; max-width/margin (ajuste de ancho, ver
-   * abajo) solo tienen sentido por debajo de 1024px — ahí todavía es una
-   * sola columna centrada en toda la pantalla. */
-  padding: 20px 16px 80px;
-  width: 100%;
-}
-
-@media (max-width: 1023px) {
-  .tienda-catalogo {
-    /* Antes 1100px (homologación de rendimiento 2026-10, sección S): en
-     * pantallas grandes SIN panel lateral, dejaba espacio vacío a los
-     * lados. Al ampliarlo, .tienda-grid (más abajo) agrega más columnas
-     * solo — auto-fill con minmax(230px, 1fr) — así que con más ancho
-     * entran más tarjetas en vez de estirarlas. Desde 1024px el catálogo
-     * ya NO es una columna centrada sola: es la columna 1 del grid de 2
-     * columnas del :host (ver arriba), así que este tope ya no aplica —
-     * aplicarlo ahí adentro era justo lo que generaba las franjas vacías
-     * entre el catálogo y Mi Orden en pantallas grandes (ajuste de
-     * aprovechamiento de ancho, noviembre 2026). */
-    max-width: 1560px;
-    margin: 0 auto;
-  }
-}
-
 /* Variables del sistema visual (--store-primary/-dark/-soft/-text) y los
  * estilos de .tienda-header/.tienda-hero/.tienda-carrito-boton/
  * .tienda-compartir-boton del rediseño viven en src/styles.scss (global),
@@ -171,35 +95,17 @@
   }
 }
 
-.tienda-busqueda {
-  margin-bottom: 16px;
-  display: flex;
-  gap: 8px;
-
-  input {
-    flex: 1;
-    min-width: 0;
-    padding: 10px 14px;
-    border-radius: 10px;
-    border: 1px solid var(--borde, #e5e7eb);
-    // 16px, no 0.95rem — por debajo de 16px, Safari/iOS hace zoom automático
-    // de TODA la página al enfocar el campo (se ve "roto" con el teclado
-    // abierto). Mismo motivo en .tienda-campo input/textarea, abajo.
-    font-size: 16px;
-  }
-}
-
 /* Interruptor categoría/precio — mismo patrón de píldora que
  * .tienda-vista-toggle de abajo, nomás con texto en vez de iconos. */
 .tienda-agrupar-toggle {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 16px;
+  gap: 0;
 }
 
 .tienda-agrupar-etiqueta {
+  margin-right: 8px;
   font-size: 0.85rem;
   color: var(--texto-tenue, #6b7280);
 }
@@ -713,126 +619,11 @@
   z-index: 1000;
 }
 
-.tienda-carrito-panel {
-  /* Ya no vive dentro de .tienda-overlay (ver comentario en el HTML) — se
-   * posiciona solo, como panel lateral fijo que no bloquea el resto de la
-   * pantalla. La sombra reemplaza el backdrop oscuro para que siga
-   * distinguiéndose del catálogo detrás. */
-  position: fixed;
-  top: 0;
-  right: 0;
-  z-index: 1000;
-  width: min(380px, 100%);
-  height: 100%;
-  background: var(--fondo-tarjeta, #fff);
-  padding: 18px;
-  /* Homologación nov-2026 (Bloque G): el panel ya NO scrollea completo —
-   * solo .tienda-carrito-lineas (abajo) lo hace. Antes, con un carrito
-   * largo en un teléfono angosto, el total y el botón de enviar podían
-   * quedar fuera de la vista al hacer scroll (el panel entero era un solo
-   * contenedor overflow-y:auto). Ahora header/total/botón quedan siempre
-   * visibles y solo las líneas del carrito se desplazan. */
-  overflow-y: hidden;
-  display: flex;
-  flex-direction: column;
-  box-shadow: -4px 0 24px rgba(0, 0, 0, 0.18);
-}
-
-.tienda-carrito-panel-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12px;
-
-  h2 {
-    margin: 0;
-  }
-}
-
 .tienda-cerrar {
   border: none;
   background: none;
   font-size: 1.1rem;
   cursor: pointer;
-}
-
-.tienda-carrito-lineas {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-bottom: 14px;
-  /* Única zona que de verdad scrollea dentro del panel (ver comentario en
-   * .tienda-carrito-panel) — min-height:0 es necesario para que un hijo
-   * flex con overflow realmente se encoja en vez de empujar el total y el
-   * botón fuera de la vista. */
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.tienda-carrito-linea {
-  border-bottom: 1px solid var(--borde, #e5e7eb);
-  padding-bottom: 10px;
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
-  column-gap: 10px;
-  row-gap: 4px;
-}
-
-.tienda-carrito-linea-info {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 0.85rem;
-}
-
-.tienda-carrito-linea-opcion {
-  color: var(--texto-tenue, #6b7280);
-}
-
-.tienda-carrito-linea-subtotal {
-  font-weight: 600;
-}
-
-.tienda-carrito-linea-acciones {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-
-  button {
-    border: 1px solid var(--borde, #e5e7eb);
-    background: var(--fondo-sutil, #f3f4f6);
-    border-radius: 6px;
-    width: 34px;
-    height: 34px;
-    cursor: pointer;
-  }
-}
-
-.tienda-carrito-linea-quitar {
-  /* Icono 🗑 (mismo patrón de botón de eliminar que el resto de la app,
-   * ver miembros.component.html/tareas-hogar.component.html) en vez del
-   * link de texto "Quitar" que tenía antes. */
-  margin-left: auto;
-  border: 1px solid var(--color-error, #b91c1c) !important;
-  background: none !important;
-  width: 34px !important;
-  height: 34px;
-  border-radius: 6px;
-  color: var(--color-error, #b91c1c);
-  font-size: 0.85rem;
-  cursor: pointer;
-}
-
-.tienda-carrito-total {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 1.1rem;
-  margin: 10px 0 14px;
-  /* Pinned debajo de .tienda-carrito-lineas (que es lo único que scrollea
-   * en el panel) — nunca se va con el scroll. */
-  flex-shrink: 0;
 }
 
 .tienda-enviar-boton {
@@ -1362,19 +1153,6 @@
   }
 }
 
-// Bloque B — acciones de "Mi orden" (menú + mi orden): reutiliza los
-// botones ya existentes (.tienda-ubicacion-boton / .tienda-enviar-boton-
-// continuar), solo los pone en fila en vez de apilados.
-.tienda-mi-orden-acciones {
-  display: flex;
-  gap: 10px;
-
-  .tienda-ubicacion-boton,
-  .tienda-enviar-boton-continuar {
-    flex: 1;
-  }
-}
-
 // Bloque C — el resultado de "Mostrar en caja" (folio + QR) usa estilos
 // inline en el HTML (ver catalogo-tienda.component.html) para no empujar
 // este archivo sobre el presupuesto por componente (20kB) — mismo
@@ -1409,11 +1187,6 @@
     p {
       -webkit-line-clamp: 2;
     }
-  }
-
-  .tienda-busqueda,
-  .tienda-agrupar-toggle {
-    margin-bottom: 10px;
   }
 
   .tienda-categoria {

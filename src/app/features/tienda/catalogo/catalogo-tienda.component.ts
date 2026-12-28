@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, HostListener, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, OnInit, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
@@ -66,6 +66,13 @@ function calcularIconoMetodoPago(metodo: string): string {
   templateUrl: './catalogo-tienda.component.html',
   styleUrl: './catalogo-tienda.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // Estabilización 005: el color de marca se define en la raíz para que lo hereden también el encabezado, el panel del
+  // pedido, la barra inferior y los modales (antes solo lo recibía el catálogo y el resto quedaba en el azul por omisión).
+  host: {
+    class: 'tienda-raiz',
+    '[style.--color-primario]': 'config()?.empresa?.colorAcento || null',
+    '[style.--color-texto-banner]': 'config()?.empresa?.colorTextoBanner || null',
+  },
 })
 export class CatalogoTiendaComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
@@ -87,7 +94,50 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
    *  el catálogo, que se carga aparte y paginado (ver productos() abajo),
    *  desde la homologación de rendimiento de 2026-10. */
   protected readonly config = signal<ConfiguracionTienda | null>(null);
+  /** Búsqueda APLICADA (la que se mandó al servidor). El texto que se está escribiendo vive en textoBusqueda():
+   *  teclear nunca consulta; solo «Buscar» o Enter (estabilización 005). */
   protected readonly busqueda = signal('');
+  protected readonly textoBusqueda = signal('');
+  /** Total de coincidencias que informa el servidor en la primera página (null = no lo informa). */
+  protected readonly totalResultados = signal<{ total: number; tope: boolean } | null>(null);
+  protected readonly textoResultados = computed(() => {
+    const n = this.productos().length;
+    const t = this.totalResultados();
+    const cantidad = t ? (t.tope ? `Más de ${t.total.toLocaleString('es-MX')}` : t.total.toLocaleString('es-MX')) : this.hayMasProductos() ? `Más de ${n}` : String(n);
+    return `${cantidad} ${cantidad === '1' ? 'resultado' : 'resultados'} para «${this.busqueda()}»`;
+  });
+  /** El buscador tiene el foco: en celular se oculta la barra inferior para no quedar encima del teclado. */
+  protected readonly buscadorEnfocado = signal(false);
+
+  // ── Encabezado fijo (estabilización 005): su alto real se mide (ResizeObserver) y se publica como variables CSS para
+  //    colocar el panel del pedido y el inicio de los resultados sin encimarse. ──
+  private readonly raiz = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly encabezado = viewChild<ElementRef<HTMLElement>>('encabezado');
+  private readonly filaMarca = viewChild<ElementRef<HTMLElement>>('filaMarca');
+  private readonly filaCategorias = viewChild<ElementRef<HTMLElement>>('filaCategorias');
+  protected readonly categoriasDesbordan = signal(false);
+  private observadorEncabezado: ResizeObserver | null = null;
+  private readonly medirEncabezado = effect(() => {
+    const el = this.encabezado()?.nativeElement;
+    const marca = this.filaMarca()?.nativeElement;
+    const chips = this.filaCategorias()?.nativeElement;
+    this.observadorEncabezado?.disconnect();
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const medir = () => {
+      this.raiz.style.setProperty('--alto-encabezado', `${el.offsetHeight}px`);
+      this.raiz.style.setProperty('--alto-marca', `${marca?.offsetHeight ?? 0}px`);
+      this.categoriasDesbordan.set(!!chips && chips.scrollWidth > chips.clientWidth + 2);
+    };
+    this.observadorEncabezado = new ResizeObserver(medir);
+    this.observadorEncabezado.observe(el);
+    if (chips) this.observadorEncabezado.observe(chips);
+    medir();
+  });
+
+  /** Con el pedido abierto a pantalla completa, el catálogo de atrás conserva su posición y no se desplaza. */
+  private readonly bloquearFondo = effect(() => {
+    document.documentElement.style.overflowY = this.carritoAbierto() ? 'hidden' : '';
+  });
 
   // ── Catálogo paginado (fn_catalogo_tienda_pagina) — ver cargarPrimeraPagina()/
   //    cargarMas() más abajo. productos() acumula TODAS las páginas ya
@@ -109,7 +159,6 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
    *  una respuesta vieja (de una búsqueda/categoría/orden ya abandonados)
    *  nunca sobrescribe el resultado de la más reciente. */
   private secuenciaCatalogo = 0;
-  private temporizadorBusqueda: ReturnType<typeof setTimeout> | null = null;
 
   /** Categorías (chips) — consulta chica aparte (fn_tienda_categorias), NO
    *  derivada del catálogo cargado (ver sección K de la homologación). */
@@ -366,7 +415,15 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
   protected elegirCategoria(id: number | null): void {
     if (this.categoriaActiva() === id) return;
     this.categoriaActiva.set(id);
-    this.cargarPrimeraPagina();
+    this.irAResultados();
+    void this.cargarPrimeraPagina();
+    // La categoría elegida queda a la vista dentro de la fila horizontal.
+    setTimeout(() => this.filaCategorias()?.nativeElement.querySelector('.activo')?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }));
+  }
+
+  protected desplazarCategorias(sentido: 1 | -1): void {
+    const el = this.filaCategorias()?.nativeElement;
+    el?.scrollBy({ left: sentido * el.clientWidth * 0.8, behavior: 'smooth' });
   }
 
   /** true = "menú visual" (ver 42_tienda_catalogo_visual.sql): la empresa
@@ -828,8 +885,7 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
 
   /** Reinicia cursor/acumulado y pide la primera página con los filtros
    *  (búsqueda/categoría/orden) actuales — se usa al entrar, al cambiar de
-   *  categoría/orden y al terminar de escribir en el buscador (con
-   *  debounce, ver onBusquedaInput()). */
+   *  categoría/orden y al presionar «Buscar» o Enter (ver buscar()). */
   private async cargarPrimeraPagina(): Promise<void> {
     const miSecuencia = ++this.secuenciaCatalogo;
     this.cursorCatalogo = null;
@@ -850,6 +906,7 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
         return;
       }
       this.productos.set(pagina.productos);
+      this.totalResultados.set(typeof pagina.total === 'number' ? { total: pagina.total, tope: pagina.totalTope === true } : null);
       this.cursorCatalogo = pagina.cursor;
       this.hayMasProductos.set(pagina.hayMas);
     } catch {
@@ -900,22 +957,53 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
     return this.agruparPorPrecio() ? 'precio' : 'categoria';
   }
 
-  /** Buscador server-side: actualiza el texto al instante (para que el
-   *  cuadro de texto se sienta normal) pero espera ~300ms sin que el
-   *  cliente siga tecleando antes de volver a pedir el catálogo — evita
-   *  mandar una consulta por cada letra. */
-  protected onBusquedaInput(valor: string): void {
-    this.busqueda.set(valor);
-    if (this.temporizadorBusqueda) clearTimeout(this.temporizadorBusqueda);
-    this.temporizadorBusqueda = setTimeout(() => {
-      this.temporizadorBusqueda = null;
-      this.cargarPrimeraPagina();
-    }, 300);
+  /** «Buscar» o Enter: única vía que consulta (nunca por tecla). Repetir la misma búsqueda no vuelve a consultar. */
+  protected buscar(evento?: Event): void {
+    evento?.preventDefault();
+    const texto = this.textoBusqueda().trim();
+    if (texto !== this.busqueda() || this.errorCatalogo()) {
+      this.busqueda.set(texto);
+      void this.cargarPrimeraPagina();
+    }
+    (document.activeElement as HTMLElement | null)?.blur?.(); // cierra el teclado del celular
+    this.irAResultados(true);
+  }
+
+  /** ✕ del buscador: borra el texto y, si había una búsqueda aplicada, regresa al catálogo. No toca el pedido. */
+  protected limpiarBusqueda(): void {
+    this.textoBusqueda.set('');
+    if (!this.busqueda()) return;
+    this.busqueda.set('');
+    void this.cargarPrimeraPagina();
+  }
+
+  /** Regresa al catálogo completo (sin búsqueda ni categoría). */
+  protected verTodo(): void {
+    this.textoBusqueda.set('');
+    if (!this.busqueda() && this.categoriaActiva() === null) return;
+    this.busqueda.set('');
+    this.categoriaActiva.set(null);
+    void this.cargarPrimeraPagina();
+  }
+
+  protected buscarEnTodas(): void {
+    if (this.categoriaActiva() === null) return;
+    this.categoriaActiva.set(null);
+    void this.cargarPrimeraPagina();
+  }
+
+  protected reintentar(): void {
+    if (this.productos().length === 0) void this.cargarPrimeraPagina();
+    else {
+      this.errorCatalogo.set(null);
+      this.cargarMas();
+    }
   }
 
   ngOnDestroy(): void {
     this.subDireccion?.unsubscribe();
-    if (this.temporizadorBusqueda) clearTimeout(this.temporizadorBusqueda);
+    this.observadorEncabezado?.disconnect();
+    document.documentElement.style.overflowY = '';
     this.mediaQueryPanelFijo?.removeEventListener('change', this.onCambioPanelFijo);
     // No deja el título/metadatos de ESTA tienda puestos si el navegador
     // sigue vivo (SPA) y el cliente navega a otra pantalla.
@@ -1173,12 +1261,16 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
   //    el comentario grande en 27_tienda_publica.sql. La empresa recibe el
   //    mensaje, valida con el cliente y ella captura la venta a mano en
   //    Ventas → Cobro (usando el campo "Canal" para marcarla). ────────────
+  protected readonly revisandoPedido = signal(false);
   async abrirEnvio(): Promise<void> {
     // Exclusivo de 'pedidos_online' — en 'menu_orden' el cierre es "Mostrar en
     // caja", no este flujo de datos/entrega/GPS/WhatsApp.
     if (this.modoTienda() !== 'pedidos_online' || this.carrito().length === 0) return;
     // D-H16: antes de confirmar se revalidan productos, precios, opciones y disponibilidad.
-    if (!(await this.carritoSigueVigente())) return;
+    if (this.revisandoPedido()) return;
+    this.revisandoPedido.set(true);
+    const vigente = await this.carritoSigueVigente().finally(() => this.revisandoPedido.set(false));
+    if (!vigente) return;
     this.avisoCarrito.set(null);
     // Limpio para no arrastrar nota/ubicación de un pedido anterior ya
     // enviado en esta misma visita.
@@ -1212,6 +1304,9 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
   @HostListener('document:keydown.escape')
   protected alPresionarEscape(): void {
     if (this.modalEnviarAbierto()) this.volverAlCarrito();
+    else if (this.imagenAmpliada()) this.cerrarImagenAmpliada();
+    else if (this.productoEnModal()) this.cerrarModal();
+    else if (!this.modalMenuQrAbierto()) this.seguirComprando();
   }
 
   protected siguientePasoDatos(): void {
@@ -1248,13 +1343,29 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
   // ── Navegación de la barra inferior (Inicio | Productos | Carrito) —
   //    scroll normal del navegador, no cambia de ruta ni de estado. ─────
   protected irAInicio(): void {
-    document.querySelector('.tienda-header')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   protected irAProductos(): void {
-    document
-      .querySelector('.tienda-busqueda, .tienda-categoria')
-      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    this.irAResultados(true);
+  }
+
+  /** Lleva al inicio de los resultados. Sin `siempre`, solo si ese inicio ya quedó arriba de la pantalla (así no se
+   *  mueve la vista cuando el cliente todavía está en la portada). */
+  private irAResultados(siempre = false): void {
+    const el = this.raiz.querySelector('.tienda-resultados');
+    if (!el || (!siempre && el.getBoundingClientRect().top >= 0)) return;
+    el.scrollIntoView({ behavior: siempre ? 'smooth' : 'auto', block: 'start' });
+  }
+
+  /** Cierra el pedido y deja al cliente donde estaba: misma búsqueda, categoría y posición. */
+  protected seguirComprando(): void {
+    this.carritoAbierto.set(false);
+  }
+
+  protected abrirPedido(): void {
+    if (this.modoVisual()) return;
+    this.carritoAbierto.set(true);
   }
 
   /** La barra inferior fija (Inicio | Productos | Carrito) se esconde
@@ -1264,6 +1375,7 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
   protected readonly ocultarNavInferior = computed(
     () =>
       this.carritoAbierto() ||
+      this.buscadorEnfocado() ||
       this.modalEnviarAbierto() ||
       this.productoEnModal() !== null ||
       this.modalCompartirAbierto() ||

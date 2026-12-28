@@ -6,12 +6,70 @@
     <a routerLink="/tienda">← Ver todas las tiendas</a>
   </div>
 } @else if (config(); as d) {
-  <!-- --color-primario: el color de marca que la empresa eligió en su panel
-       (ver colorAcento) — se define aquí en la raíz para que TODA la
-       tienda lo herede (botones, stepper, banner, insignias ya usan
-       var(--color-primario, #2563eb) en vez del azul escrito a mano). Sin
-       color propio (null), se quita el estilo inline y gana el azul por
-       defecto del fallback. -->
+  <!-- Encabezado fijo (estabilización 005): marca, buscador, compartir y «Tu pedido» en la primera fila; categorías en la
+       segunda. Permanece visible al recorrer el catálogo; en celular la fila de la marca sale con el desplazamiento y
+       quedan el buscador y las categorías. Los colores de la empresa se heredan de la raíz (host del componente). -->
+  <header class="tienda-header" #encabezado>
+    <div class="tienda-header-fila">
+      <div class="tienda-header-principal" #filaMarca>
+        <button type="button" class="tienda-header-marca" [attr.aria-label]="d.empresa.nombre + ': ir al inicio'" (click)="irAInicio()">
+          @if (d.empresa.logo) {
+            <img class="tienda-header-logo" [src]="d.empresa.logo" alt="" />
+          } @else {
+            <span class="tienda-header-logo tienda-header-logo-vacia" aria-hidden="true">🏬</span>
+          }
+          <strong class="tienda-header-nombre">{{ d.empresa.nombre }}</strong>
+        </button>
+        <div class="tienda-header-acciones">
+          @if (d.empresa.telefono) {
+            <a class="tienda-compartir-boton tienda-header-telefono" [href]="'tel:' + d.empresa.telefono" [title]="'Llamar: ' + d.empresa.telefono"
+              [attr.aria-label]="'Llamar a ' + d.empresa.nombre + ': ' + d.empresa.telefono">📞<span class="tienda-header-telefono-texto"> {{ d.empresa.telefono }}</span></a>
+          }
+          <button type="button" class="tienda-compartir-boton" title="Compartir esta tienda" aria-label="Compartir esta tienda" (click)="abrirCompartir()">🔗</button>
+          @if (!modoVisual()) {
+            <button type="button" class="tienda-carrito-boton" [class.tienda-carrito-boton-pulso]="pulsoCarrito()"
+              [attr.aria-label]="'Ver ' + (modoTienda() === 'menu_orden' ? 'mi orden' : 'tu pedido') + ': ' + cantidadArticulos() + ' artículos, total $' + totalCarrito().toFixed(2)"
+              (click)="abrirPedido()">
+              <span aria-hidden="true">{{ modoTienda() === 'menu_orden' ? '🧾' : '🛒' }}</span>
+              <span class="tienda-carrito-boton-texto">{{ modoTienda() === 'menu_orden' ? 'Mi orden' : 'Tu pedido' }}</span>
+              <span>({{ cantidadArticulos() }})</span>
+              <span class="tienda-carrito-boton-total">· ${{ totalCarrito() | number: '1.2-2' }}</span>
+            </button>
+          }
+        </div>
+      </div>
+      <form class="tienda-buscador" role="search" (submit)="buscar($event)">
+        <span class="tienda-buscador-icono" aria-hidden="true">🔍</span>
+        <input type="search" name="q" enterkeyhint="search" autocomplete="off" maxlength="80" placeholder="Buscar en la tienda" aria-label="Buscar en la tienda"
+          [value]="textoBusqueda()" (input)="textoBusqueda.set($any($event.target).value)" (focus)="buscadorEnfocado.set(true)" (blur)="buscadorEnfocado.set(false)" />
+        @if (textoBusqueda()) {
+          <button type="button" class="tienda-buscador-borrar" title="Borrar búsqueda" aria-label="Borrar búsqueda" (click)="limpiarBusqueda()">✕</button>
+        }
+        <button type="submit" class="tienda-buscador-boton">Buscar</button>
+      </form>
+    </div>
+    @if (categoriasDisponibles().length > 1) {
+      <div class="tienda-categorias">
+        @if (categoriasDesbordan()) {
+          <button type="button" class="tienda-categorias-flecha" aria-label="Categorías anteriores" (click)="desplazarCategorias(-1)">‹</button>
+        }
+        <div class="tienda-categorias-chips" role="group" aria-label="Filtrar por categoría" #filaCategorias>
+          <button type="button" class="tienda-chip" [class.activo]="categoriaActiva() === null" [attr.aria-pressed]="categoriaActiva() === null" (click)="elegirCategoria(null)">
+            <span class="tienda-chip-icono" aria-hidden="true">▦</span> Todas
+          </button>
+          @for (cat of categoriasDisponibles(); track cat.id) {
+            <button type="button" class="tienda-chip" [class.activo]="categoriaActiva() === cat.id" [attr.aria-pressed]="categoriaActiva() === cat.id" (click)="elegirCategoria(cat.id)">
+              <span class="tienda-chip-icono" aria-hidden="true">🏷️</span> {{ cat.nombre }}
+            </button>
+          }
+        </div>
+        @if (categoriasDesbordan()) {
+          <button type="button" class="tienda-categorias-flecha" aria-label="Más categorías" (click)="desplazarCategorias(1)">›</button>
+        }
+      </div>
+    }
+  </header>
+
   <!-- tienda-catalogo-visual: la presentación "tipo menú" (categorías con
        placa de color, fotos grandes con zoom, precio con guía punteada,
        etc. — ver 42_tienda_catalogo_visual.sql y el bloque de abajo en el
@@ -19,61 +77,15 @@
        usuario le gustó y pidió que no dependiera del interruptor. Lo que
        SÍ sigue dependiendo de modoVisual() es lo funcional: carrito,
        "Agregar"/"Elegir", barra inferior, etc. -->
-  <div
-    class="tienda-catalogo tienda-catalogo-visual"
-    [style.--color-primario]="d.empresa.colorAcento || null"
-    [style.--color-texto-banner]="d.empresa.colorTextoBanner || null"
-  >
-    <!-- REDISEÑO VISUAL — HEADER + HERO (antes: un solo .tienda-banner con
-         degradado + nombre + logo montado encima). Separados en 2 piezas
-         para parecer tienda comercial real (ver mandato, estructura
-         objetivo sección 4): HEADER = franja delgada de identidad/acceso;
-         HERO = la pieza grande y vistosa con foto. Nada de lo que hay
-         adentro es nuevo (compartir/Mi Orden/nombre/descripción/logo ya
-         existían en el banner anterior), solo se reorganiza y se agrega
-         el HERO con una foto que YA se había cargado (ver heroImagenUrl()
-         en el .ts — cero peticiones nuevas de datos). -->
-    <header class="tienda-header">
-      <div class="tienda-header-marca">
-        @if (d.empresa.logo) {
-          <img class="tienda-header-logo" [src]="d.empresa.logo" [alt]="d.empresa.nombre" />
-        } @else {
-          <div class="tienda-header-logo tienda-header-logo-vacia">🏬</div>
-        }
-        <div class="tienda-header-texto">
-          <strong class="tienda-header-nombre">{{ d.empresa.nombre }}</strong>
-          <!-- Teléfono: solo si la empresa ya lo configuró (telefonoPedidos)
-               — no se inventa información de contacto nueva. -->
-          @if (d.empresa.telefono) {
-            <a
-              class="tienda-header-telefono"
-              [href]="'tel:' + d.empresa.telefono"
-              [attr.aria-label]="'Llamar a ' + d.empresa.nombre + ': ' + d.empresa.telefono"
-            >📞 {{ d.empresa.telefono }}</a>
-          }
+  <div class="tienda-catalogo tienda-catalogo-visual">
+    @if (!panelFijo()) {
+      @if (avisoCarrito(); as aviso) {
+        <div class="tienda-aviso-horario tienda-aviso-carrito" role="status">
+          {{ aviso }}
+          <button type="button" class="tienda-paso-volver" (click)="abrirPedido()">Revisar pedido</button>
+          <button type="button" class="tienda-cerrar" aria-label="Cerrar aviso" (click)="avisoCarrito.set(null)">✕</button>
         </div>
-      </div>
-      <div class="tienda-header-acciones">
-        <button type="button" class="tienda-compartir-boton" title="Compartir esta tienda" aria-label="Compartir esta tienda" (click)="abrirCompartir()">
-          🔗
-        </button>
-        @if (!modoVisual()) {
-          <button type="button" class="tienda-carrito-boton" [class.tienda-carrito-boton-pulso]="pulsoCarrito()" (click)="carritoAbierto.set(true)">
-            @if (modoTienda() === 'menu_orden') {
-              🧾 Mi orden · {{ cantidadArticulos() }} · ${{ totalCarrito().toFixed(2) }}
-            } @else {
-              🛒 {{ cantidadArticulos() }}
-            }
-          </button>
-        }
-      </div>
-    </header>
-    @if (avisoCarrito(); as aviso) {
-      <div class="tienda-aviso-horario tienda-aviso-carrito" role="status">
-        {{ aviso }}
-        <button type="button" class="tienda-paso-volver" (click)="carritoAbierto.set(true); avisoCarrito.set(null)">Revisar carrito</button>
-        <button type="button" class="tienda-cerrar" aria-label="Cerrar aviso" (click)="avisoCarrito.set(null)">✕</button>
-      </div>
+      }
     }
 
     <!-- HERO: pieza protagonista con foto grande — título=nombre de la
@@ -295,8 +307,8 @@
               <div class="tienda-tarjeta-acciones">
                 <!-- Sin precio en el botón (ya se ve arriba junto al
                      nombre) — nomás la acción. -->
-                <button type="button" class="tienda-tarjeta-agregar" (click)="agregar(producto)">
-                  {{ producto.opciones.length > 0 ? 'Elegir opciones' : 'Agregar al carrito' }}
+                <button type="button" class="tienda-tarjeta-agregar" [attr.aria-label]="(producto.opciones.length ? 'Elegir opciones de ' : 'Agregar ') + producto.nombre" (click)="agregar(producto)">
+                  {{ producto.opciones.length > 0 ? 'Elegir opciones' : '+ Agregar' }}
                 </button>
                 <!-- Solo productos con variantes llegan aquí ya en el
                      carrito (los simples usan el stepper de arriba): no
@@ -321,33 +333,6 @@
       </div>
     </ng-template>
 
-    <!-- Chips de categoría — fila horizontal con scroll lateral en celular
-         (ver .tienda-categorias-chips en el .scss); filtran ADEMÁS de la
-         búsqueda y funcionan igual si se agrupa por categoría o por precio
-         (ver productosVisibles() en el .ts). Solo se muestran si hay más
-         de una categoría entre lo que ya pasó el filtro de búsqueda.
-         Movidos arriba de "Los favoritos" (antes iban justo encima del
-         catálogo general) para seguir la estructura visual objetivo del
-         mandato: HEADER → HERO → CATEGORÍAS → DESTACADOS → TODOS. Sin
-         icono configurable por categoría (no existe esa infraestructura y
-         el mandato pide NO crearla solo para esto, sección 8): "Todas" usa
-         un icono estructural (▦) y cada categoría real usa el MISMO
-         icono neutro (🏷️) — nunca se adivina un emoji por nombre. -->
-    @if (categoriasDisponibles().length > 1) {
-      <div class="tienda-categorias-chips" role="group" aria-label="Filtrar por categoría">
-        <button type="button" class="tienda-chip" [class.activo]="categoriaActiva() === null" (click)="elegirCategoria(null)">
-          <span class="tienda-chip-icono" aria-hidden="true">▦</span>
-          <span class="tienda-chip-texto">Todas</span>
-        </button>
-        @for (cat of categoriasDisponibles(); track cat.id) {
-          <button type="button" class="tienda-chip" [class.activo]="categoriaActiva() === cat.id" (click)="elegirCategoria(cat.id)">
-            <span class="tienda-chip-icono" aria-hidden="true">🏷️</span>
-            <span class="tienda-chip-texto">{{ cat.nombre }}</span>
-          </button>
-        }
-      </div>
-    }
-
     <!-- "👑 Los favoritos" — los productos que la empresa marcó como
          destacado() en Productos (ver productosDestacados() en el .ts, ya
          cargados aparte, sin pedir nada nuevo). Reutiliza la MISMA
@@ -369,29 +354,29 @@
       </section>
     }
 
-    <h2 class="tienda-todos-titulo">🏷️ Todos los productos</h2>
-
-    <div class="tienda-busqueda">
-      <input
-        type="text"
-        placeholder="Buscar producto…"
-        [value]="busqueda()"
-        (input)="onBusquedaInput($any($event.target).value)"
-      />
-      <!-- Cuadrícula (tarjetas) ↔ lista (renglones compactos) — ver
-           vistaLista()/cambiarVista() en catalogo-tienda.component.ts. -->
-      <div class="tienda-vista-toggle" role="group" aria-label="Forma de ver el catálogo">
-        <button type="button" [class.activo]="!vistaLista()" title="Ver en cuadrícula" aria-label="Ver en cuadrícula" (click)="cambiarVista(false)">▦</button>
-        <button type="button" [class.activo]="vistaLista()" title="Ver en lista" aria-label="Ver en lista" (click)="cambiarVista(true)">☰</button>
+    <!-- Resultados del catálogo: título o resumen de la búsqueda aplicada, vista y agrupación en una sola fila. -->
+    <div class="tienda-resultados">
+      <div class="tienda-resultados-titulo" role="status" aria-live="polite">
+        @if (busqueda()) {
+          <h2 class="tienda-todos-titulo">{{ cargandoCatalogo() ? 'Buscando «' + busqueda() + '»…' : productos().length ? textoResultados() : 'Sin resultados para «' + busqueda() + '»' }}</h2>
+          <button type="button" class="tienda-enlace" (click)="verTodo()">Ver todo el catálogo</button>
+        } @else {
+          <h2 class="tienda-todos-titulo">🏷️ Todos los productos</h2>
+        }
       </div>
-    </div>
-
-    <!-- Agrupar el catálogo por categoría (como siempre) o por precio — mismo
-         patrón de interruptor que el de cuadrícula/lista de arriba. -->
-    <div class="tienda-agrupar-toggle" role="group" aria-label="Agrupar productos por">
-      <span class="tienda-agrupar-etiqueta">Agrupar por:</span>
-      <button type="button" [class.activo]="!agruparPorPrecio()" (click)="cambiarAgrupacion(false)">Categoría</button>
-      <button type="button" [class.activo]="agruparPorPrecio()" (click)="cambiarAgrupacion(true)">Precio</button>
+      <div class="tienda-resultados-opciones">
+        <!-- Agrupar el catálogo por categoría (como siempre) o por precio. -->
+        <div class="tienda-agrupar-toggle" role="group" aria-label="Agrupar productos por">
+          <span class="tienda-agrupar-etiqueta">Agrupar por:</span>
+          <button type="button" [class.activo]="!agruparPorPrecio()" (click)="cambiarAgrupacion(false)">Categoría</button>
+          <button type="button" [class.activo]="agruparPorPrecio()" (click)="cambiarAgrupacion(true)">Precio</button>
+        </div>
+        <!-- Cuadrícula (tarjetas) ↔ lista (renglones compactos) — ver vistaLista()/cambiarVista(). -->
+        <div class="tienda-vista-toggle" role="group" aria-label="Forma de ver el catálogo">
+          <button type="button" [class.activo]="!vistaLista()" title="Ver en cuadrícula" aria-label="Ver en cuadrícula" (click)="cambiarVista(false)">▦</button>
+          <button type="button" [class.activo]="vistaLista()" title="Ver en lista" aria-label="Ver en lista" (click)="cambiarVista(true)">☰</button>
+        </div>
+      </div>
     </div>
 
     @for (grupo of gruposProductos(); track grupo.clave) {
@@ -404,8 +389,18 @@
         </div>
       </section>
     } @empty {
-      @if (!cargandoCatalogo()) {
-        <p class="tienda-estado">No hay productos que coincidan con tu búsqueda.</p>
+      @if (!cargandoCatalogo() && !errorCatalogo()) {
+        <div class="tienda-estado">
+          @if (busqueda()) {
+            <p>No encontramos productos que coincidan con «{{ busqueda() }}». Revisa la ortografía o prueba con otra palabra.</p>
+            @if (categoriaActiva() !== null) {
+              <button type="button" class="tienda-cargar-mas-boton" (click)="buscarEnTodas()">Buscar en todas las categorías</button>
+            }
+            <button type="button" class="tienda-cargar-mas-boton" (click)="verTodo()">Ver todo el catálogo</button>
+          } @else {
+            <p>Todavía no hay productos en esta sección.</p>
+          }
+        </div>
       }
     }
 
@@ -418,7 +413,7 @@
     } @else if (errorCatalogo()) {
       <div class="tienda-estado tienda-estado-chica">
         <p>{{ errorCatalogo() }}</p>
-        <button type="button" class="tienda-cargar-mas-boton" (click)="cargarMas()">Reintentar</button>
+        <button type="button" class="tienda-cargar-mas-boton" (click)="reintentar()">Reintentar</button>
       </div>
     } @else if (hayMasProductos() && productos().length > 0) {
       <div class="tienda-cargar-mas">
@@ -452,14 +447,12 @@
         type="button"
         class="tienda-nav-carrito-bar"
         [class.tienda-nav-inferior-boton-pulso]="pulsoCarrito()"
-        (click)="carritoAbierto.set(true)"
+        (click)="abrirPedido()"
       >
         <span class="tienda-nav-carrito-bar-icono" aria-hidden="true">{{ modoTienda() === 'menu_orden' ? '🧾' : '🛒' }}</span>
-        <span class="tienda-nav-carrito-bar-texto">
-          {{ modoTienda() === 'menu_orden' ? 'Mi orden' : 'Mi carrito' }} · {{ cantidadArticulos() }} artículo{{ cantidadArticulos() === 1 ? '' : 's' }}
-        </span>
-        <span class="tienda-nav-carrito-bar-total">${{ totalCarrito().toFixed(2) }}</span>
-        <span class="tienda-nav-carrito-bar-flecha" aria-hidden="true">›</span>
+        <span class="tienda-nav-carrito-bar-texto">{{ modoTienda() === 'menu_orden' ? 'Ver mi orden' : 'Ver mi pedido' }} ({{ cantidadArticulos() }})</span>
+        <span class="tienda-nav-carrito-bar-total">${{ totalCarrito() | number: '1.2-2' }}</span>
+        <span class="tienda-nav-carrito-bar-flecha" aria-hidden="true">→</span>
       </button>
     } @else {
       <nav class="tienda-nav-inferior" aria-label="Navegación de la tienda">
@@ -472,7 +465,7 @@
           <span>Productos</span>
         </button>
         @if (!modoVisual()) {
-          <button type="button" class="tienda-nav-inferior-boton" (click)="carritoAbierto.set(true)">
+          <button type="button" class="tienda-nav-inferior-boton" (click)="abrirPedido()">
             <span class="tienda-nav-inferior-icono tienda-nav-inferior-icono-carrito" aria-hidden="true">
               {{ modoTienda() === 'menu_orden' ? '🧾' : '🛒' }}
             </span>
@@ -483,106 +476,103 @@
     }
   }
 
-  <!-- ── Panel del carrito: NO bloquea el catálogo — el cliente debe poder
-       seguir agregando productos mientras lo tiene abierto, a diferencia de
-       los modales de abajo (opciones/datos de envío), que sí son pasos que
-       requieren su atención completa. Por eso no comparte .tienda-overlay
-       (sin backdrop que capture clics ni cierre al tocar fuera). ── -->
-  <!-- panelFijo(): en escritorio (≥1024px) el panel queda SIEMPRE
-       montado como columna lateral (ver .tienda-catalogo-con-panel-fijo
-       en el .scss) — en celular sigue siendo el overlay de siempre,
-       controlado por carritoAbierto(). ── -->
-  @if (!modoVisual() && (carritoAbierto() || panelFijo())) {
-    <aside class="tienda-carrito-panel" (click)="$event.stopPropagation()">
-        <div class="tienda-carrito-panel-header">
-          <h2>{{ modoTienda() === 'menu_orden' ? 'Mi orden' : 'Tu pedido' }}</h2>
-          <button type="button" class="tienda-cerrar" (click)="carritoAbierto.set(false)">✕</button>
-        </div>
+  <!-- ── Detalle del pedido (estabilización 005): UNA sola plantilla y un solo estado (carrito()) para el panel lateral de
+       computadora y para la vista completa que abre el botón del encabezado o la barra inferior del celular. Encabezado,
+       total y «Continuar pedido» quedan fijos; solo la lista se desplaza. ── -->
+  <ng-template #detallePedido let-completo="completo">
+    <div class="tienda-carrito-panel-header">
+      <h2><span aria-hidden="true">{{ modoTienda() === 'menu_orden' ? '🧾' : '🛒' }}</span> {{ modoTienda() === 'menu_orden' ? 'Mi orden' : 'Tu pedido' }}</h2>
+      <span class="tienda-carrito-cuenta">{{ cantidadArticulos() }} artículo{{ cantidadArticulos() === 1 ? '' : 's' }}</span>
+      @if (completo) {
+        <button type="button" class="tienda-cerrar" aria-label="Cerrar" (click)="seguirComprando()">✕</button>
+      }
+    </div>
 
-        @if (carrito().length === 0) {
-          <!-- Estado vacío amigable — con una acción directa para volver al
-               catálogo (cierra el panel; el catálogo ya estaba debajo, no
-               hace falta navegar a ningún lado). -->
-          <div class="tienda-carrito-vacio">
-            <span class="tienda-carrito-vacio-icono" aria-hidden="true">{{ modoTienda() === 'menu_orden' ? '🧾' : '🛒' }}</span>
-            <p class="tienda-carrito-vacio-titulo">
-              {{ modoTienda() === 'menu_orden' ? 'Todavía no seleccionas productos' : 'Tu carrito está vacío' }}
-            </p>
-            <p class="tienda-carrito-vacio-texto">
-              {{ modoTienda() === 'menu_orden'
-                ? 'Elige tus productos del menú para armar tu orden.'
-                : 'Agrega tus productos favoritos para comenzar tu pedido.' }}
-            </p>
-            <button type="button" class="tienda-ubicacion-boton" (click)="carritoAbierto.set(false)">Ver productos</button>
-          </div>
-        } @else {
-          <div class="tienda-carrito-lineas">
-            @for (linea of carrito(); track linea.claveLinea) {
-              <div class="tienda-carrito-linea">
-                <!-- Miniatura — ver fotoProducto en LineaCarritoTienda; un
-                     carrito guardado de antes de este campo (localStorage)
-                     no lo trae y cae en el placeholder, sin romper nada. -->
-                @if (linea.fotoProducto; as foto) {
-                  <img class="tienda-carrito-linea-foto" [src]="foto" [alt]="linea.nombreProducto" loading="lazy" />
-                } @else {
-                  <div class="tienda-carrito-linea-foto tienda-carrito-linea-foto-vacia" aria-hidden="true">📦</div>
-                }
-                <div class="tienda-carrito-linea-info">
-                  <strong>{{ linea.nombreProducto }}</strong>
-                  @for (o of linea.opcionesElegidas; track o.valorNombre) {
-                    <span class="tienda-carrito-linea-opcion">
-                      {{ o.grupoNombre }}: {{ o.valorNombre }}{{ o.precioAdicional > 0 ? ' (+$' + o.precioAdicional.toFixed(2) + ')' : '' }}
-                    </span>
-                  }
-                  <span class="tienda-carrito-linea-subtotal">${{ subtotalLinea(linea).toFixed(2) }}</span>
-                </div>
-                <div class="tienda-carrito-linea-acciones">
-                  <button type="button" (click)="cambiarCantidadLinea(linea.claveLinea, -1)">−</button>
-                  <span>{{ linea.cantidad }}</span>
-                  <button type="button" (click)="cambiarCantidadLinea(linea.claveLinea, 1)">+</button>
-                  <button type="button" class="tienda-carrito-linea-quitar" title="Quitar" (click)="quitarLinea(linea.claveLinea)">🗑</button>
-                </div>
-              </div>
-            }
-          </div>
-
-          <div class="tienda-carrito-total">
-            <span>{{ modoTienda() === 'menu_orden' ? 'Total estimado' : 'Total' }}</span>
-            <strong>${{ totalCarrito().toFixed(2) }}</strong>
-          </div>
-
-          @if (modoTienda() === 'menu_orden') {
-            <!-- Bloque B: solo selección local + revisión. "Mostrar en caja"
-                 (folio/QR y creación de la orden en servidor) llega en el
-                 siguiente bloque — se deja visible mas deshabilitado para no
-                 prometer algo que todavía no existe. -->
-            <p class="tienda-nota-manual">
-              {{ cantidadArticulos() }} artículo{{ cantidadArticulos() === 1 ? '' : 's' }} · total estimado, sujeto a
-              confirmación en caja. No se descuenta inventario ni se genera una venta todavía.
-            </p>
-            <div class="tienda-mi-orden-acciones">
-              <button type="button" class="tienda-ubicacion-boton" (click)="carritoAbierto.set(false)">Seguir viendo menú</button>
-              <button type="button" class="tienda-enviar-boton tienda-enviar-boton-continuar" (click)="abrirMostrarEnCaja()">
-                Mostrar en caja
-              </button>
-            </div>
-          } @else {
-            @if (faltaParaMinimo() > 0) {
-              <p class="tienda-minimo-aviso">
-                Te faltan ${{ faltaParaMinimo().toFixed(2) }} para llegar al pedido mínimo de ${{ pedidoMinimo()!.toFixed(2) }}.
-              </p>
-            }
-            <button type="button" class="tienda-enviar-boton tienda-enviar-boton-continuar" [disabled]="!cumpleMinimo()" (click)="abrirEnvio()">
-              Continuar pedido →
-            </button>
-            <p class="tienda-nota-manual">
-              Al enviar, se abre WhatsApp con el pedido ya armado para que {{ d.empresa.nombre }} lo reciba. El pedido
-              queda sujeto a confirmación de disponibilidad por parte del negocio — esto no hace ningún cobro ni
-              reserva de stock.
-            </p>
-          }
+    @if (avisoCarrito(); as aviso) {
+      <div class="tienda-aviso-horario tienda-aviso-pedido" role="status">
+        <span>{{ aviso }}</span>
+        <button type="button" class="tienda-cerrar" aria-label="Cerrar aviso" (click)="avisoCarrito.set(null)">✕</button>
+      </div>
+    }
+    @if (carrito().length === 0) {
+      <div class="tienda-carrito-vacio">
+        <span class="tienda-carrito-vacio-icono" aria-hidden="true">{{ modoTienda() === 'menu_orden' ? '🧾' : '🛒' }}</span>
+        <p class="tienda-carrito-vacio-titulo">{{ modoTienda() === 'menu_orden' ? 'Todavía no seleccionas productos' : 'Tu carrito está vacío' }}</p>
+        <p class="tienda-carrito-vacio-texto">
+          {{ modoTienda() === 'menu_orden' ? 'Elige tus productos del menú para armar tu orden.' : 'Agrega tus productos favoritos para comenzar tu pedido.' }}
+        </p>
+        @if (completo) {
+          <button type="button" class="tienda-ubicacion-boton" (click)="seguirComprando()">Ver productos</button>
         }
-      </aside>
+      </div>
+    } @else {
+      <div class="tienda-carrito-lineas">
+        @for (linea of carrito(); track linea.claveLinea) {
+          <div class="tienda-carrito-linea">
+            @if (linea.fotoProducto; as foto) {
+              <img class="tienda-carrito-linea-foto" [src]="foto" [alt]="linea.nombreProducto" loading="lazy" />
+            } @else {
+              <div class="tienda-carrito-linea-foto tienda-carrito-linea-foto-vacia" aria-hidden="true">📦</div>
+            }
+            <div class="tienda-carrito-linea-info">
+              <strong>{{ linea.nombreProducto }}</strong>
+              @for (o of linea.opcionesElegidas; track o.valorId) {
+                <span class="tienda-carrito-linea-opcion">{{ o.grupoNombre }}: {{ o.valorNombre }}{{ o.precioAdicional > 0 ? ' (+$' + o.precioAdicional.toFixed(2) + ')' : '' }}</span>
+              }
+              <span class="tienda-carrito-linea-opcion">${{ subtotalLinea(linea) / linea.cantidad | number: '1.2-2' }} c/u</span>
+            </div>
+            <button type="button" class="tienda-carrito-linea-quitar" title="Quitar" [attr.aria-label]="'Quitar ' + linea.nombreProducto" (click)="quitarLinea(linea.claveLinea)">🗑</button>
+            <div class="tienda-carrito-linea-acciones">
+              <button type="button" [attr.aria-label]="'Restar uno de ' + linea.nombreProducto" (click)="cambiarCantidadLinea(linea.claveLinea, -1)">−</button>
+              <span>{{ linea.cantidad }}</span>
+              <button type="button" [attr.aria-label]="'Agregar uno de ' + linea.nombreProducto" (click)="cambiarCantidadLinea(linea.claveLinea, 1)">+</button>
+            </div>
+            <span class="tienda-carrito-linea-subtotal">${{ subtotalLinea(linea) | number: '1.2-2' }}</span>
+          </div>
+        }
+      </div>
+
+      <div class="tienda-carrito-pie">
+        <div class="tienda-carrito-total">
+          <span>{{ modoTienda() === 'menu_orden' ? 'Total estimado' : 'Total' }}</span>
+          <strong>${{ totalCarrito() | number: '1.2-2' }}</strong>
+        </div>
+        @if (modoTienda() !== 'menu_orden' && faltaParaMinimo() > 0) {
+          <p class="tienda-minimo-aviso">Te faltan ${{ faltaParaMinimo().toFixed(2) }} para llegar al pedido mínimo de ${{ pedidoMinimo()!.toFixed(2) }}.</p>
+        }
+        <div class="tienda-carrito-botones">
+          @if (completo) {
+            <button type="button" class="tienda-paso-volver" (click)="seguirComprando()">{{ modoTienda() === 'menu_orden' ? 'Seguir viendo menú' : 'Seguir comprando' }}</button>
+          }
+          @if (modoTienda() === 'menu_orden') {
+            <button type="button" class="tienda-enviar-boton" (click)="abrirMostrarEnCaja()">Mostrar en caja</button>
+          } @else {
+            <button type="button" class="tienda-enviar-boton" [disabled]="!cumpleMinimo() || revisandoPedido()" (click)="abrirEnvio()">{{ revisandoPedido() ? 'Revisando…' : 'Continuar pedido →' }}</button>
+          }
+        </div>
+        <p class="tienda-nota-manual">
+          @if (modoTienda() === 'menu_orden') {
+            Total sujeto a confirmación en caja. No genera una venta ni descuenta inventario.
+          } @else {
+            Tu pedido se envía por WhatsApp a {{ d.empresa.nombre }}, que confirma la disponibilidad. No se hace ningún cobro.
+          }
+        </p>
+      </div>
+    }
+  </ng-template>
+
+  <!-- panelFijo(): en computadora (≥1024px) el pedido queda SIEMPRE a la vista como columna lateral. -->
+  @if (!modoVisual() && panelFijo()) {
+    <aside class="tienda-carrito-panel" [attr.aria-label]="modoTienda() === 'menu_orden' ? 'Mi orden' : 'Tu pedido'">
+      <ng-container *ngTemplateOutlet="detallePedido; context: { completo: false }"></ng-container>
+    </aside>
+  }
+  @if (!modoVisual() && carritoAbierto()) {
+    <div class="tienda-overlay" (click)="seguirComprando()">
+      <div class="tienda-pedido-completo" role="dialog" aria-modal="true" [attr.aria-label]="modoTienda() === 'menu_orden' ? 'Mi orden' : 'Tu pedido'" (click)="$event.stopPropagation()">
+        <ng-container *ngTemplateOutlet="detallePedido; context: { completo: true }"></ng-container>
+      </div>
+    </div>
   }
 
   <!-- ── Modal: elegir opciones de un producto ── -->

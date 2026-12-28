@@ -216,6 +216,10 @@ export interface PaginaCatalogoTienda {
   productos: ProductoTienda[];
   hayMas: boolean;
   cursor: CursorCatalogoTienda | null;
+  /** Estabilización 005 (script 183): coincidencias de la búsqueda, solo en la primera página. Ausente = servidor anterior. */
+  total?: number | null;
+  /** true = hay más coincidencias que el tope que cuenta el servidor. */
+  totalTope?: boolean;
   /** Solo presente si la clave no resolvió a una tienda válida. */
   error?: string;
 }
