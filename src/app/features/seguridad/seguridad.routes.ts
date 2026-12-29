@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { FUNCIONES_SERVIDOR } from '../../core/config/funciones-servidor';
 
 export const SEGURIDAD_ROUTES: Routes = [
   {
@@ -15,6 +16,8 @@ export const SEGURIDAD_ROUTES: Routes = [
     loadComponent: () =>
       import('./usuarios/usuarios-list.component').then((m) => m.UsuariosListComponent),
   },
+  // 025: el servidor solo deja escribir roles y permisos a administradores de la empresa.
+  ...(FUNCIONES_SERVIDOR.rolesPermisos ? [{ path: 'roles', loadComponent: () => import('./roles-permisos/roles-permisos.component').then((m) => m.RolesPermisosComponent) }] : []),
   // Mandato 91.4.3 (D-82): los catálogos geográficos pasaron al módulo interno Catálogos generales.
   // Redirección compatible de las rutas anteriores; el destino conserva su guard de administrador global.
   { path: 'catalogos/:clave', redirectTo: '/catalogos-generales/:clave' },

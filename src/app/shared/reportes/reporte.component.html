@@ -56,6 +56,12 @@
   </div>
 </div>
 
+@if (contexto(); as c) {
+  <div class="rep-salida rep-contexto">
+    <button type="button" class="btn-secondary small" (click)="volver()">← Volver a {{ tituloOrigen() }}</button>
+    <strong>{{ c.etiqueta }}</strong>
+  </div>
+}
 @if (pendientes()) {<p class="rep-aviso" role="status">Cambiaste filtros que todavía no se aplican. Presiona Buscar.</p>}
 @if (salida(); as s) {
   <div class="rep-salida" role="status">
@@ -93,7 +99,7 @@
       <span>{{ rangoFilas() }}</span>
       <label>Por página <select [ngModel]="tamano()" (ngModelChange)="cambiarTamano($event)">@for (n of tamanos; track n) {<option [ngValue]="n">{{ n }}</option>}</select></label>
     </div>
-    <app-data-table [columnas]="columnas()" [filas]="filas()" [cargando]="cargando()" [compacto]="true" [soloLectura]="true" [modoServidor]="true" [tamanoPagina]="tamano()" [paginaExterna]="pagina()" [totalExterno]="r.total"
+    <app-data-table [columnas]="columnas()" [filas]="filas()" [cargando]="cargando()" [compacto]="true" [soloLectura]="!accionRenglon()" [ocultarEditarEliminar]="true" [accionExtra2EtiquetaFn]="accionRenglon()" [accionExtra2Titulo]="vista().verVenta ? 'Ver venta' : vista().desglose?.titulo" (accionExtra2)="accion($event)" [modoServidor]="true" [tamanoPagina]="tamano()" [paginaExterna]="pagina()" [totalExterno]="r.total"
       [campoOrdenExterno]="$any(orden())" [direccionOrdenExterno]="desc() ? 'desc' : 'asc'" (paginaCambio)="cambiarPagina($event)" (ordenCambio)="cambiarOrden($event)" />
     @if (totales().length) {
       <dl class="rep-totales" aria-label="Totales de toda la búsqueda">
@@ -107,4 +113,8 @@
   <p class="empty rep-vacio">Consultando…</p>
 } @else if (!error()) {
   <p class="empty rep-vacio">Presiona Buscar para consultar información.</p>
+}
+
+@if (ventaAbierta(); as id) {
+  @defer (on immediate) {<app-venta-consulta [ventaId]="id" (cerrar)="ventaAbierta.set(null)" />}
 }

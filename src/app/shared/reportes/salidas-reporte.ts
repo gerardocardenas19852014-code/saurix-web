@@ -43,6 +43,9 @@ export function descargarExcel(d: DocumentoReporte): void {
   a.href = url; a.download = `${d.archivo}.xlsx`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** La letra del PDF no trae el signo menos tipográfico; se escribe con guion. */
+const paraPdf = (t: string) => t.replace(/\u2212/g, '-');
+
 export function documentoPdf(d: DocumentoReporte): jsPDF {
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'letter' });
   const x0 = 12; const ancho = doc.internal.pageSize.getWidth() - 24; const alto = doc.internal.pageSize.getHeight() - 14;
@@ -66,7 +69,7 @@ export function documentoPdf(d: DocumentoReporte): jsPDF {
   for (const f of d.filas) fila(d.columnas.map((c) => texto(f[c.campo], c)), false);
   linea(); fila(d.columnas.map((c, i) => (numeroODato(d.totales[c.campo]) !== null ? texto(d.totales[c.campo], c) : i === 0 ? 'Totales' : '')), true);
   doc.setFont('helvetica', 'normal').setFontSize(7.5); y += 2;
-  for (const n of d.notas) for (const l of doc.splitTextToSize(n, ancho) as string[]) { if (y > alto) { doc.addPage(); y = 14; } doc.text(l, x0, y); y += 3.6; }
+  for (const n of d.notas) for (const l of doc.splitTextToSize(paraPdf(n), ancho) as string[]) { if (y > alto) { doc.addPage(); y = 14; } doc.text(l, x0, y); y += 3.6; }
   const n = doc.getNumberOfPages();
   for (let p = 1; p <= n; p++) { doc.setPage(p); doc.setFont('helvetica', 'normal').setFontSize(7.5).text(`Página ${p} de ${n}`, x0 + ancho, alto + 7, { align: 'right' }); }
   return doc;

@@ -50,6 +50,26 @@ export class RolesPermisosComponent implements OnInit {
     () => new Set(this.asignaciones().map((a) => a.permisoId)),
   );
 
+  /** 025: permisos que el servidor reconoce por su nombre exacto. Aquí se dan con un clic, sin tener que saber cómo se llaman. */
+  protected readonly gerenciales = [
+    { nombre: 'reportes.costos', titulo: 'Ver costos y utilidad', ayuda: 'Costo de los productos, utilidad y margen, en pantallas, reportes y archivos. En Compras también permite capturar costos.' },
+    { nombre: 'reportes.caja', titulo: 'Ver la caja de todos', ayuda: 'Movimientos y cierres de caja de los demás usuarios. Sin este permiso, cada quien ve solo los suyos.' },
+  ];
+  private readonly clave = (n: string) => n.trim().toLowerCase();
+  protected readonly otrosPermisos = computed(() => this.permisos().filter((p) => !this.gerenciales.some((g) => g.nombre === this.clave(p.nombre))));
+  protected readonly esRolAdmin = computed(() => this.roles().find((r) => r.id === this.rolSeleccionadoId())?.nombre === 'admin');
+  protected tieneGerencial(nombre: string): boolean { return this.esRolAdmin() || this.permisos().some((p) => this.clave(p.nombre) === nombre && this.estaAsignado(p.id)); }
+  protected alternarGerencial(nombre: string, asignar: boolean): void {
+    const existentes = this.permisos().filter((p) => this.clave(p.nombre) === nombre);
+    if (!asignar) { existentes.filter((p) => this.estaAsignado(p.id)).forEach((p) => this.alternarPermiso(p, false)); return; }
+    if (existentes[0]) { this.alternarPermiso(existentes[0], true); return; }
+    this.guardandoPermisoId.set(-1);
+    this.data.alta<Permiso>('Permiso', { nombre, activo: true }).subscribe({
+      next: (creado) => { this.permisos.update((l) => [...l, creado]); this.alternarPermiso(creado, true); },
+      error: () => { this.toast.error('No se pudo asignar el permiso.'); this.guardandoPermisoId.set(null); },
+    });
+  }
+
   ngOnInit(): void {
     document.documentElement.setAttribute('data-wide', 'grid'); // ancho completo
     this.data.list<Rol>('Rol').subscribe({

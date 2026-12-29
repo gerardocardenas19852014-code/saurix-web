@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, Injector, inject } from '@angular/core';
 import { Observable, from, of } from 'rxjs';
 import { FunctionsHttpError, PostgrestError } from '@supabase/supabase-js';
 import { DataClientService, FiltroNulo, FiltroRango, ResultadoPagina, OrdenPagina, FiltroBusqueda, FILTRO_BUSQUEDA, FILTRO_O_EN, OpcionesEscritura, OpcionesListado } from './data-client.service';
@@ -11,7 +11,9 @@ function esFiltroNulo(valor: unknown): valor is FiltroNulo {
   return typeof valor === 'object' && valor !== null && (valor as FiltroNulo).esNulo === true;
 }
 import { SupabaseService } from './supabase.service';
-import { DefinicionTabla, definicionTabla, entidadExiste } from './supabase-esquema';
+import { COLUMNA_COSTO, DefinicionTabla, definicionTabla, entidadExiste } from './supabase-esquema';
+import { FUNCIONES_SERVIDOR } from '../config/funciones-servidor';
+import { PermisosGerencialesService } from './permisos-gerenciales.service';
 import { ToastService } from '../../shared/services/toast.service';
 
 const BUCKET_ADJUNTOS = 'adjuntos';
@@ -109,6 +111,9 @@ export class SupabaseDataClientService extends DataClientService {
   private readonly supabase = inject(SupabaseService);
   private readonly sb = this.supabase.cliente;
   private readonly toast = inject(ToastService);
+  private readonly injector = inject(Injector);
+  /** Se resuelve al usarse: AuthService depende de este servicio. */
+  private get permisos(): PermisosGerencialesService { return this.injector.get(PermisosGerencialesService); }
 
   override list<T>(entidad: string, filtro?: Record<string, unknown>): Observable<T[]> {
     // Entidades construidas primero en el frontend y aún sin migrar a
@@ -276,10 +281,10 @@ export class SupabaseDataClientService extends DataClientService {
 
     // Primera página con count exacto: con eso ya se sabe cuántas páginas
     // más hacen falta, sin tener que ir descubriéndolo una por una.
-    const primera = this.aplicarFiltros(this.tabla(def).select('*', { count: 'exact' }), def, filtro);
+    const primera = this.aplicarFiltros(this.tabla(def).select(this.todas(entidad, def), { count: 'exact' }), def, filtro);
     const { data: datosIniciales, error: errorInicial, count } = await primera.order('id').range(0, TAMANO_PAGINA - 1);
     if (errorInicial) throw errorInicial;
-    const filas: Fila[] = [...((datosIniciales ?? []) as Fila[])];
+    const filas: Fila[] = [...((datosIniciales ?? []) as unknown as Fila[])];
     const total = count ?? filas.length;
 
     const desdeRestantes: number[] = [];
@@ -289,10 +294,10 @@ export class SupabaseDataClientService extends DataClientService {
       const lote = desdeRestantes.slice(i, i + SupabaseDataClientService.CONCURRENCIA_PAGINAS);
       const resultadosLote = await Promise.all(
         lote.map(async (desde) => {
-          const consulta = this.aplicarFiltros(this.tabla(def).select('*'), def, filtro);
+          const consulta = this.aplicarFiltros(this.tabla(def).select(this.todas(entidad, def)), def, filtro);
           const { data, error } = await consulta.order('id').range(desde, desde + TAMANO_PAGINA - 1);
           if (error) throw error;
-          return (data ?? []) as Fila[];
+          return (data ?? []) as unknown as Fila[];
         }),
       );
       // Promise.all conserva el orden de `lote` en `resultadosLote` (no el
@@ -301,7 +306,7 @@ export class SupabaseDataClientService extends DataClientService {
       for (const pagina of resultadosLote) filas.push(...pagina);
     }
 
-    const resultado = filas.map(filaACamel);
+    const resultado = await this.conCostos(entidad, filas.map(filaACamel));
     return esTablaAdjuntos(def) ? this.firmarAdjuntos(resultado) : resultado;
   }
 
@@ -317,8 +322,8 @@ export class SupabaseDataClientService extends DataClientService {
     if (this.filtroImposible(def, filtro)) return { filas: [], total: 0 };
     let consulta = this.aplicarFiltros(
       opciones?.conteo === 'ninguno'
-        ? this.tabla(def).select(this.listaSelect(def, opciones?.columnas))
-        : this.tabla(def).select(this.listaSelect(def, opciones?.columnas), { count: 'exact' }),
+        ? this.tabla(def).select(this.listaSelect(entidad, def, opciones?.columnas))
+        : this.tabla(def).select(this.listaSelect(entidad, def, opciones?.columnas), { count: 'exact' }),
       def,
       filtro,
     );
@@ -328,7 +333,7 @@ export class SupabaseDataClientService extends DataClientService {
     // ORDER BY un nombre de columna que vino del cliente. Si no coincide con
     // ninguna columna conocida, se ignora y se mantiene el orden por `id` de
     // siempre (nunca se rompe por un nombre de columna inesperado).
-    const columnaOrden = orden ? def.columnas.get(orden.columna)?.snake : undefined;
+    const columnaOrden = orden && !this.ocultaCosto(entidad, orden.columna) ? def.columnas.get(orden.columna)?.snake : undefined;
     const ascendente = orden?.direccion !== 'desc';
     if (columnaOrden && columnaOrden !== 'id') {
       // `id` siempre como desempate final, para un orden estable aunque
@@ -341,7 +346,7 @@ export class SupabaseDataClientService extends DataClientService {
     if (error) throw error;
     // Con un SELECT armado en tiempo de ejecución (listaSelect()) supabase-js
     // no puede inferir el tipo de fila — se trata igual que con '*'.
-    const filas = ((data ?? []) as unknown as Fila[]).map(filaACamel);
+    const filas = await this.conCostos(entidad, ((data ?? []) as unknown as Fila[]).map(filaACamel), opciones?.columnas);
     return {
       filas: esTablaAdjuntos(def) ? await this.firmarAdjuntos(filas) : filas,
       total: count ?? filas.length,
@@ -353,26 +358,56 @@ export class SupabaseDataClientService extends DataClientService {
    *  nombre tal cual del cliente; `id` siempre incluido. Las tablas de
    *  adjuntos siempre usan '*' (firmarAdjuntos() necesita ruta_storage).
    *  Sin columnas válidas → '*' (comportamiento de siempre). */
-  private listaSelect(def: DefinicionTabla, columnas?: string[]): string {
-    if (!columnas?.length || esTablaAdjuntos(def)) return '*';
+  private listaSelect(entidad: string, def: DefinicionTabla, columnas?: string[]): string {
+    if (!columnas?.length || esTablaAdjuntos(def)) return this.todas(entidad, def);
     const snakes = new Set<string>(['id']);
     let validas = 0;
     for (const clave of columnas) {
       const columna = def.columnas.get(clave);
+      if (this.ocultaCosto(entidad, clave)) { validas++; continue; }
       if (columna) {
         snakes.add(columna.snake);
         validas++;
       }
     }
-    return validas > 0 ? [...snakes].join(',') : '*';
+    return validas > 0 ? [...snakes].join(',') : this.todas(entidad, def);
+  }
+
+  // 015: con `costosPorPermiso` las columnas de costo nunca se piden a la tabla (el servidor las niega); se completan con la
+  // función que valida el permiso, solo para quien puede verlas y solo si la pantalla las usa.
+  private ocultaCosto(entidad: string, columna: string): boolean { return FUNCIONES_SERVIDOR.costosPorPermiso && COLUMNA_COSTO[entidad] === columna; }
+  private todas(entidad: string, def: DefinicionTabla): string {
+    if (!FUNCIONES_SERVIDOR.costosPorPermiso || !COLUMNA_COSTO[entidad]) return '*';
+    return [...def.columnas.entries()].filter(([c]) => c !== COLUMNA_COSTO[entidad]).map(([, x]) => x.snake).join(',');
+  }
+  private async conCostos(entidad: string, filas: Fila[], columnas?: string[]): Promise<Fila[]> {
+    const campo = COLUMNA_COSTO[entidad];
+    if (!FUNCIONES_SERVIDOR.costosPorPermiso || !campo || !filas.length || (columnas?.length && !columnas.includes(campo))) return filas;
+    const costos = new Map<number, number>();
+    if ((await this.permisos.cargar()).veCostos) {
+      const tabla = definicionTabla(entidad).tabla;
+      for (let i = 0; i < filas.length; i += 1000) {
+        const { data, error } = await this.sb.schema('inventario').rpc('fn_costos_leer', { p_entidad: tabla, p_ids: filas.slice(i, i + 1000).map((f) => f['id']) });
+        if (error) throw error;
+        for (const c of (data ?? []) as { id: number; costo: number | null }[]) if (c.costo !== null) costos.set(c.id, Number(c.costo));
+      }
+    }
+    return filas.map((f) => ({ ...f, [campo]: costos.get(f['id'] as number) ?? null }));
+  }
+  /** Sin permiso, el costo ni se envía: no se puede fijar ni cambiar. */
+  private async sinCosto(entidad: string, dto: Fila): Promise<Fila> {
+    const campo = COLUMNA_COSTO[entidad];
+    if (!FUNCIONES_SERVIDOR.costosPorPermiso || !campo || !(campo in dto) || (await this.permisos.cargar()).veCostos) return dto;
+    const { [campo]: _costo, costoCeroDocumentado: _cero, ...resto } = dto;
+    return resto;
   }
 
   private async obtener(entidad: string, id: number): Promise<Fila> {
     const def = definicionTabla(entidad);
-    const { data, error } = await this.tabla(def).select('*').eq('id', id).maybeSingle();
+    const { data, error } = await this.tabla(def).select(this.todas(entidad, def)).eq('id', id).maybeSingle();
     if (error) throw error;
     if (!data) throw new Error(`No se encontró el registro ${id} en ${entidad}.`);
-    const fila = filaACamel(data as Fila);
+    const [fila] = await this.conCostos(entidad, [filaACamel(data as unknown as Fila)]);
     return esTablaAdjuntos(def) ? (await this.firmarAdjuntos([fila]))[0] : fila;
   }
 
@@ -381,22 +416,22 @@ export class SupabaseDataClientService extends DataClientService {
     const def = definicionTabla(entidad);
     if (esTablaAdjuntos(def)) return this.insertarAdjunto(entidad, def, dto);
 
-    const { data, error } = await this.tabla(def).insert(dtoASnake(def, dto)).select().single();
+    const { data, error } = await this.tabla(def).insert(dtoASnake(def, await this.sinCosto(entidad, dto))).select(this.todas(entidad, def)).single();
     if (error) throw error;
-    return filaACamel(data as Fila);
+    return (await this.conCostos(entidad, [filaACamel(data as unknown as Fila)]))[0];
   }
 
   private async actualizar(entidad: string, dto: Fila & { id: number }): Promise<Fila> {
     if (entidad === 'Usuario') return this.actualizarUsuario(dto);
     const def = definicionTabla(entidad);
-    const cambios = dtoASnake(def, dto);
+    const cambios = dtoASnake(def, await this.sinCosto(entidad, dto));
     if (esTablaAdjuntos(def)) {
       delete cambios['ruta_storage'];
       delete cambios['tamano_bytes'];
     }
-    const { data, error } = await this.tabla(def).update(cambios).eq('id', dto.id).select().single();
+    const { data, error } = await this.tabla(def).update(cambios).eq('id', dto.id).select(this.todas(entidad, def)).single();
     if (error) throw error;
-    const fila = filaACamel(data as Fila);
+    const [fila] = await this.conCostos(entidad, [filaACamel(data as unknown as Fila)]);
     return esTablaAdjuntos(def) ? (await this.firmarAdjuntos([fila]))[0] : fila;
   }
 

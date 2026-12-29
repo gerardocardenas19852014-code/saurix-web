@@ -32,6 +32,17 @@ export const environment = {
     reporteRotacionInventario: true,
     reporteMermasAjustes: true,
   },
+  /** Estabilización 01.04 — SOLO activar cada una después de aplicar y verificar su script (190 a 197). */
+  estabilizacion: {
+    rolesPermisos: false,
+    motivosOperacion: false,
+    cierreCaja: false,
+    diasCredito: false,
+    conteoAtomico: false,
+    dashboardUtilidad: false,
+    reportesDetalle: false,
+    costosPorPermiso: false,
+  },
   // Proyectos de Supabase disponibles (ver core/services/conexion.ts).
   // Hoy uno solo: todos los clientes ahí, separados por empresa. Para darle
   // a un cliente su propia base, agrega otra entrada con su proyecto.

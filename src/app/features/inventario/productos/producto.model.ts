@@ -20,7 +20,10 @@ export interface Producto {
   categoriaProductoId: number;
   unidadMedidaId: number;
   descripcion: string | null;
+  /** Vacío cuando el usuario no tiene permiso para ver costos (015). */
   costo: number;
+  /** 030 — el costo en cero está confirmado (no es un dato que falte). */
+  costoCeroDocumentado?: boolean;
   precioUnitario: number;
   /** NULL = servicio (sin inventario); con número = producto físico con esa existencia. */
   existencia: number | null;

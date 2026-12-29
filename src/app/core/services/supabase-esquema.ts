@@ -20,10 +20,12 @@ const MAPA: Record<string, [string, string, string]> = {
   ConteoFisico: ['inventario', 'conteo_fisico', 'id:n,bodega_id:n,usuario_id:n,fecha:h,total_productos:n,total_diferencias:n,notas:t,fecha_creacion:h,fecha_modificacion:h,creado_por:n,modificado_por:n,activo:b'],
   ConteoFisicoDetalle: ['inventario', 'conteo_fisico_detalle', 'id:n,conteo_fisico_id:n,producto_id:n,sistema:n,contado:n,diferencia:n,fecha_creacion:h,fecha_modificacion:h,creado_por:n,modificado_por:n,activo:b'],
   ExistenciaBodega: ['inventario', 'existencia_bodega', 'id:n,producto_id:n,bodega_id:n,existencia:n,ubicacion:t,fecha_creacion:h,fecha_modificacion:h,creado_por:n,modificado_por:n,activo:b'],
+  MotivoSalida: ['inventario', 'motivo_salida', 'id:n,nombre:t,clasificacion:t,requiere_observacion:b,activo:b,fecha_creacion:h,fecha_modificacion:h,creado_por:n,modificado_por:n'],
+  MotivoCancelacion: ['ventas', 'motivo_cancelacion', 'id:n,nombre:t,requiere_observacion:b,activo:b,fecha_creacion:h,fecha_modificacion:h,creado_por:n,modificado_por:n'],
   MovimientoInventario: ['inventario', 'movimiento_inventario', 'id:n,producto_id:n,bodega_origen_id:n,bodega_destino_id:n,cantidad:n,fecha:f,nota:t,orden_compra_id:n,costo_unitario:n,en_transito:b,fecha_recepcion:h,fecha_creacion:h,fecha_modificacion:h,creado_por:n,modificado_por:n,activo:b'],
   NivelMinimoBodega: ['inventario', 'nivel_minimo_bodega', 'id:n,producto_id:n,bodega_id:n,nivel_minimo:n,fecha_creacion:h,fecha_modificacion:h,creado_por:n,modificado_por:n,activo:b'],
   PrecioLista: ['inventario', 'precio_lista', 'id:n,tipo_lista_precio_id:n,producto_id:n,precio:n,fecha_creacion:h,fecha_modificacion:h,creado_por:n,modificado_por:n,activo:b'],
-  Producto: ['inventario', 'producto', 'id:n,nombre:t,codigo:t,categoria_producto_id:n,unidad_medida_id:n,descripcion:t,costo:n,precio_unitario:n,existencia:n,nivel_minimo:n,nivel_maximo:n,proveedor_id:n,unidad_compra_id:n,factor_conversion_compra:n,maneja_lotes:b,destacado:b,foto:t,fecha_creacion:h,fecha_modificacion:h,creado_por:n,modificado_por:n,activo:b'],
+  Producto: ['inventario', 'producto', 'id:n,nombre:t,codigo:t,categoria_producto_id:n,unidad_medida_id:n,descripcion:t,costo:n,costo_cero_documentado:b,precio_unitario:n,existencia:n,nivel_minimo:n,nivel_maximo:n,proveedor_id:n,unidad_compra_id:n,factor_conversion_compra:n,maneja_lotes:b,destacado:b,foto:t,fecha_creacion:h,fecha_modificacion:h,creado_por:n,modificado_por:n,activo:b'],
   Proveedor: ['inventario', 'proveedor', 'id:n,nombre:t,contacto:t,telefono:t,correo:t,fecha_creacion:h,fecha_modificacion:h,creado_por:n,modificado_por:n,activo:b'],
   ProductoProveedor: ['inventario', 'producto_proveedor', 'id:n,producto_id:n,proveedor_id:n,precio_compra:n,tiempo_entrega_dias:n,preferido:b,fecha_creacion:h,fecha_modificacion:h,creado_por:n,modificado_por:n,activo:b'],
   ProductoOpcionGrupo: ['inventario', 'producto_opcion_grupo', 'id:n,producto_id:n,nombre:t,tipo_seleccion:t,requerido:b,minimo:n,maximo:n,orden:n,fecha_creacion:h,fecha_modificacion:h,creado_por:n,modificado_por:n,activo:b'],
@@ -43,7 +45,8 @@ const MAPA: Record<string, [string, string, string]> = {
   DevolucionItem: ['ventas', 'devolucion_item', 'id:n,devolucion_id:n,venta_item_id:n,producto_id:n,descripcion:t,cantidad:n,precio_unitario:n,subtotal:n,bodega_id:n,fecha_creacion:h,fecha_modificacion:h,creado_por:n,modificado_por:n,activo:b'],
   Cotizacion: ['ventas', 'cotizacion', 'id:n,folio:t,fecha:h,fecha_vigencia:f,cliente_id:n,vendedor_usuario_id:n,subtotal:n,descuento:n,total:n,estado:t,notas:t,venta_convertida_id:n,fecha_creacion:h,fecha_modificacion:h,creado_por:n,modificado_por:n,activo:b'],
   CotizacionItem: ['ventas', 'cotizacion_item', 'id:n,cotizacion_id:n,producto_id:n,descripcion:t,cantidad:n,precio_unitario:n,descuento_pct:n,subtotal:n,fecha_creacion:h,fecha_modificacion:h,creado_por:n,modificado_por:n,activo:b'],
-  CuentaPorCobrar: ['ventas', 'cuenta_por_cobrar', 'id:n,venta_id:n,cliente_id:n,fecha:h,monto_original:n,saldo_pendiente:n,estado:t,fecha_creacion:h,fecha_modificacion:h,creado_por:n,modificado_por:n,activo:b'],
+  CuentaPorCobrar: ['ventas', 'cuenta_por_cobrar', 'id:n,venta_id:n,cliente_id:n,fecha:h,monto_original:n,saldo_pendiente:n,estado:t,fecha_creacion:h,fecha_modificacion:h,creado_por:n,modificado_por:n,activo:b'
+    + (FUNCIONES_SERVIDOR.diasCredito ? ',dias_credito:n,fecha_vencimiento:t' : '')],
   AbonoCuentaPorCobrar: ['ventas', 'abono_cuenta_por_cobrar', 'id:n,cuenta_por_cobrar_id:n,fecha:h,monto:n,metodo_pago:t,turno_caja_id:n,usuario_id:n,notas:t,fecha_creacion:h,fecha_modificacion:h,creado_por:n,modificado_por:n,activo:b'],
   ComisionVendedor: ['ventas', 'comision_vendedor', 'id:n,usuario_id:n,tipo:t,valor:n,fecha_creacion:h,fecha_modificacion:h,creado_por:n,modificado_por:n,activo:b'],
   ConfiguracionLealtad: ['ventas', 'configuracion_lealtad', 'id:n,programa_activo:b,pesos_por_punto:n,pesos_descuento_por_punto:n,fecha_creacion:h,fecha_modificacion:h,creado_por:n,modificado_por:n,activo:b'],
@@ -82,6 +85,9 @@ const MAPA: Record<string, [string, string, string]> = {
   Seccion: ['wikidocs', 'seccion', 'id:n,categoria_id:n,nombre:t,fecha_creacion:h,fecha_modificacion:h,creado_por:n,modificado_por:n,activo:b'],
   TipoSistema: ['wikidocs', 'tipo_sistema', 'id:n,nombre:t,fecha_creacion:h,fecha_modificacion:h,creado_por:n,modificado_por:n,activo:b'],
 };
+
+/** 015 — columnas de costo que solo entrega `inventario.fn_costos_leer`, con el permiso «reportes.costos». */
+export const COLUMNA_COSTO: Record<string, string> = { Producto: 'costo', MovimientoInventario: 'costoUnitario', OrdenCompraItem: 'costoUnitario', ProductoProveedor: 'precioCompra' };
 
 export interface DefinicionTabla {
   esquema: string;

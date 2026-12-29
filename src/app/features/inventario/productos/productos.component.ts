@@ -22,6 +22,8 @@ import { formatMoneda, existenciaTotal } from './producto.util';
 import { ExistenciaBodega } from '../movimientos-bodega/existencia-bodega.model';
 import { EscaneoCodigoComponent } from '../../../shared/components/escaneo-codigo/escaneo-codigo.component';
 import { ImprimirEtiquetasComponent } from './imprimir-etiquetas/imprimir-etiquetas.component';
+import { PermisosGerencialesService } from '../../../core/services/permisos-gerenciales.service';
+import { monedaODato } from '../../../shared/utils/costo.util';
 
 /** Una fila ya parseada del CSV de importación masiva. La validación real
  *  (única implementación -- ya no se duplica en Angular, ver auditoría en
@@ -327,7 +329,10 @@ export class ProductosComponent implements OnInit, OnDestroy {
     this.toast.advertencia(`Falta un campo obligatorio en la pestaña "${this.ETIQUETA_PESTANA[primero.pestana]}".`);
   }
 
-  protected readonly columnas: ColumnaTabla<Producto>[] = [
+  private readonly permisos = inject(PermisosGerencialesService);
+  protected readonly veCostos = this.permisos.veCostos;
+  protected readonly columnas = computed(() => this.todasLasColumnas.filter((c) => c.campo !== 'costo' || this.veCostos()));
+  private readonly todasLasColumnas: ColumnaTabla<Producto>[] = [
     { campo: 'codigo', etiqueta: 'Código', formatear: (fila) => fila.codigo ?? '—' },
     { campo: 'nombre', etiqueta: 'Nombre' },
     { campo: 'categoriaProductoId', etiqueta: 'Categoría', ordenable: false, formatear: (fila) => this.nombreCategoria(fila.categoriaProductoId) },
@@ -340,7 +345,7 @@ export class ProductosComponent implements OnInit, OnDestroy {
       formatear: (fila) => (fila.existencia === null ? 'Servicio' : 'Producto'),
       claseValor: (fila) => (fila.existencia === null ? 'grid-badge-muted' : 'grid-badge-warning'),
     },
-    { campo: 'costo', etiqueta: 'Costo', formatear: (fila) => formatMoneda(fila.costo) },
+    { campo: 'costo', etiqueta: 'Costo', formatear: (fila) => monedaODato(fila.costo) },
     { campo: 'precioUnitario', etiqueta: 'Precio', formatear: (fila) => formatMoneda(fila.precioUnitario) },
     {
       campo: 'existencia',
@@ -365,6 +370,8 @@ export class ProductosComponent implements OnInit, OnDestroy {
     unidadMedidaId: [0, [Validators.required, Validators.min(1)]],
     descripcion: [''],
     costo: [0, [Validators.required, Validators.min(0)]],
+    /** 030 — con costo en cero: true = de verdad no cuesta (regalo, promoción); false = falta capturarlo. */
+    costoCeroDocumentado: [false],
     precioUnitario: [0, [Validators.required, Validators.min(0)]],
     /** No se manda tal cual al backend — decide si `existencia` sale como
      *  null (servicio) o como el número del control `existencia` de abajo
@@ -585,7 +592,7 @@ export class ProductosComponent implements OnInit, OnDestroy {
                 categoriaProductoId: Number(f['categoria_producto_id']),
                 unidadMedidaId: Number(f['unidad_medida_id']),
                 existencia: f['existencia'] === null ? null : Number(f['existencia']),
-                costo: Number(f['costo']),
+                costo: f['costo'] === null ? null : Number(f['costo']),
                 precioUnitario: Number(f['precio_unitario']),
                 proveedorId: f['proveedor_id'] === null ? null : Number(f['proveedor_id']),
                 activo: f['activo'] !== false,
@@ -649,7 +656,7 @@ export class ProductosComponent implements OnInit, OnDestroy {
         { clave: 'categoria', etiqueta: 'Categoría' },
         { clave: 'unidad', etiqueta: 'Unidad' },
         { clave: 'tipo', etiqueta: 'Tipo' },
-        { clave: 'costo', etiqueta: 'Costo' },
+        ...(this.veCostos() ? [{ clave: 'costo' as const, etiqueta: 'Costo' }] : []),
         { clave: 'precio', etiqueta: 'Precio' },
         { clave: 'existencia', etiqueta: 'Existencia' },
         { clave: 'proveedor', etiqueta: 'Proveedor' },
@@ -701,6 +708,7 @@ export class ProductosComponent implements OnInit, OnDestroy {
       unidadMedidaId: 0,
       descripcion: '',
       costo: 0,
+      costoCeroDocumentado: false,
       precioUnitario: 0,
       esServicio: false,
       nivelMinimo: null,
@@ -755,7 +763,8 @@ export class ProductosComponent implements OnInit, OnDestroy {
       categoriaProductoId: producto.categoriaProductoId,
       unidadMedidaId: producto.unidadMedidaId,
       descripcion: producto.descripcion ?? '',
-      costo: producto.costo,
+      costo: producto.costo ?? 0,
+      costoCeroDocumentado: producto.costoCeroDocumentado === true,
       precioUnitario: producto.precioUnitario,
       esServicio: producto.existencia === null,
       nivelMinimo: producto.nivelMinimo ?? null,
@@ -822,7 +831,11 @@ export class ProductosComponent implements OnInit, OnDestroy {
     }
 
     const valor = this.form.getRawValue();
-    const { esServicio, nivelMinimo, nivelMaximo, manejaLotes, ...resto } = valor;
+    const { esServicio, nivelMinimo, nivelMaximo, manejaLotes, costo, costoCeroDocumentado, ...resto } = valor;
+    // 015: el costo solo viaja si se ve y se cambió; así, editar el nombre nunca pisa el promedio que dejó una compra reciente.
+    const anterior = this.productoEnEdicion();
+    const cero = costo === 0 && costoCeroDocumentado;
+    const cambiosCosto = !this.veCostos() ? {} : { ...(anterior && anterior.costo === costo ? {} : { costo }), ...(anterior && (anterior.costoCeroDocumentado === true) === cero ? {} : { costoCeroDocumentado: cero }) };
     // PENDIENTE 2.1 ("Correcciones y mejoras pendientes", 2026-11): la
     // existencia ya no se captura en este formulario, en NINGÚN caso --
     // un producto nuevo siempre inicia en 0, uno existente conserva
@@ -830,6 +843,7 @@ export class ProductosComponent implements OnInit, OnDestroy {
     const existenciaActual = this.productoEnEdicion()?.existencia ?? 0;
     const payload = {
       ...resto,
+      ...cambiosCosto,
       codigo: resto.codigo || null,
       descripcion: resto.descripcion || null,
       existencia: esServicio ? null : existenciaActual,

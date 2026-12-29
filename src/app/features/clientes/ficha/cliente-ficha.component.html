@@ -63,6 +63,7 @@
             <div><dt>Teléfono</dt><dd>{{ g.telefono || '—' }}</dd></div>
             <div><dt>Correo</dt><dd>{{ g.correo || '—' }}</dd></div>
             <div><dt>Alta</dt><dd>{{ g.fecha_creacion | date: 'dd/MM/yyyy' }}</dd></div>
+            @if (g.dias_credito !== undefined) {<div><dt>Días de crédito</dt><dd>{{ g.dias_credito === null ? 'Sin plazo definido' : g.dias_credito === 0 ? '0 (vence el mismo día)' : g.dias_credito }}</dd></div>}
             @if (g.licencia_clientes) {
               <div><dt>Tipo de cliente</dt><dd>{{ g.tipo_cliente || '—' }}</dd></div>
               <div><dt>Clasificación</dt><dd>{{ g.clasificacion || '—' }}</dd></div>

@@ -39,6 +39,7 @@ export interface DatosValidables {
   correo_facturacion: string;
   pais: string;
   codigo_postal: string;
+  dias_credito?: number | null;
 }
 
 export interface ContextoValidacion {
@@ -107,6 +108,9 @@ export function validarCliente(m: DatosValidables, ctx: ContextoValidacion): Err
   const cp = m.codigo_postal.trim();
   if (req('codigo_postal') && !cp) add('domfiscal', 'codigo_postal', 'El código postal fiscal es obligatorio.');
   else if (cp && esMexico(m.pais) && !CP_MX.test(cp)) add('domfiscal', 'codigo_postal', 'El código postal debe tener 5 dígitos.');
+
+  const dias = m.dias_credito;
+  if (dias !== null && dias !== undefined && (!Number.isInteger(dias) || dias < 0 || dias > 3650)) add('adicionales', 'dias_credito', 'Los días de crédito deben ser un número entero entre 0 y 3650, o quedar vacíos.');
 
   // ── Adicionales: campos personalizados configurados por la empresa (solo con licencia Clientes) ─────
   if (ctx.licClientes) {

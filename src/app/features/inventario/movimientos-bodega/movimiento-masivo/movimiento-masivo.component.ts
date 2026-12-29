@@ -9,6 +9,9 @@ import { EscaneoCodigoComponent } from '../../../../shared/components/escaneo-co
 import { Producto } from '../../productos/producto.model';
 import { Bodega } from '../../bodegas/bodega.model';
 import { ExistenciaBodega } from '../existencia-bodega.model';
+import { FUNCIONES_SERVIDOR } from '../../../../core/config/funciones-servidor';
+import { MotivosService, mensajeMotivo } from '../../../../shared/motivos/motivos.service';
+import { MotivoElegido, SelectorMotivoComponent, faltaMotivo } from '../../../../shared/motivos/selector-motivo.component';
 
 type TipoMovimientoMasivo = 'entrada' | 'traspaso' | 'salida';
 type PasoMasivo = 'captura' | 'revision' | 'confirmacion';
@@ -78,7 +81,7 @@ const TOPE_LINEAS_ADVERTENCIA = 500;
 @Component({
   selector: 'app-movimiento-masivo',
   standalone: true,
-  imports: [SelectBuscableComponent, EscaneoCodigoComponent],
+  imports: [SelectBuscableComponent, EscaneoCodigoComponent, SelectorMotivoComponent],
   templateUrl: './movimiento-masivo.component.html',
   styleUrl: './movimiento-masivo.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -118,6 +121,11 @@ export class MovimientoMasivoComponent implements OnInit, OnDestroy {
   protected readonly bodegaDestinoId = signal(0);
   protected readonly enTransito = signal(false);
   protected readonly nota = signal('');
+  /** 021 — motivo de la salida; las entradas y traspasos no lo piden. */
+  protected readonly conMotivos = FUNCIONES_SERVIDOR.motivosOperacion;
+  protected readonly motivo = signal<MotivoElegido>({ motivoId: null, observacion: '' });
+  private readonly motivos = inject(MotivosService);
+  protected readonly nombreMotivo = computed(() => this.motivos.activos('MotivoSalida').find((m) => m.id === this.motivo().motivoId)?.nombre ?? '');
 
   protected readonly filas = signal<FilaMasiva[]>([]);
   protected readonly totalProductos = computed(() => this.filas().length);
@@ -325,6 +333,7 @@ export class MovimientoMasivoComponent implements OnInit, OnDestroy {
     if (this.tipo() === 'traspaso' && this.bodegaOrigenId() && this.bodegaOrigenId() === this.bodegaDestinoId()) {
       errores.push('La bodega de origen y destino no pueden ser la misma.');
     }
+    if (this.conMotivos && this.tipo() === 'salida') { const f = faltaMotivo(this.motivo(), this.motivos.activos('MotivoSalida')); if (f) errores.push(f); }
     if (this.filas().length === 0) errores.push('Agrega al menos un producto.');
     if (this.filas().some((f) => !(Number(f.cantidadTexto) > 0))) errores.push('Hay productos con cantidad inválida (debe ser mayor a cero).');
     return errores;
@@ -369,6 +378,7 @@ export class MovimientoMasivoComponent implements OnInit, OnDestroy {
         p_nota: this.nota().trim() || null,
         p_lineas: lineas,
         p_operacion_id: this.operacionId,
+        ...(this.conMotivos && this.tipo() === 'salida' ? { p_motivo_id: this.motivo().motivoId, p_observacion: this.motivo().observacion.trim() || null } : {}),
       });
 
       if (error) throw error;
@@ -382,7 +392,7 @@ export class MovimientoMasivoComponent implements OnInit, OnDestroy {
       // Nunca se muestra éxito si Postgres no confirmó -- el operacionId NO
       // se regenera aquí a propósito: un "Reintentar" manda la MISMA
       // operación (ver plantilla), nunca una nueva.
-      this.resultadoConfirmacion.set({ exito: false, mensaje: (error as Error)?.message ?? 'No se pudo registrar la operación.' });
+      this.resultadoConfirmacion.set({ exito: false, mensaje: mensajeMotivo(error, 'No se pudo registrar la operación.') });
     } finally {
       this.confirmando.set(false);
     }

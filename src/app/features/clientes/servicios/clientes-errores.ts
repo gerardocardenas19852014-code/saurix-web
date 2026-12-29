@@ -9,6 +9,8 @@
 import { MENSAJES_GEO } from '../../../shared/geografia/geografia-errores';
 
 const MENSAJES: Record<string, string> = {
+  REGIMEN_NO_COMPATIBLE: 'El régimen fiscal no corresponde al tipo de persona según el SAT. Elige otro o corrige el tipo de persona',
+  USO_CFDI_NO_COMPATIBLE: 'El uso de CFDI no es compatible con el régimen fiscal y el tipo de persona. Elige uno de la lista',
   ...MENSAJES_GEO,
   SIN_SESION: 'Tu sesión terminó. Vuelve a iniciar sesión.',
   USUARIO_INACTIVO: 'Tu usuario está inactivo o fuera de vigencia.',

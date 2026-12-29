@@ -27,6 +27,9 @@ import { construirTicketHtml, estiloTicket, etiquetaEstadoVenta, formatMoneda, r
 import { exportarCsv } from '../../../shared/utils/csv.util';
 import { exportarTablaPdf } from '../../../shared/utils/pdf-tabla.util';
 import { fechaLocalISO, zonaComercial, formatearFechaHoraComercial } from '../../../shared/utils/dia-comercial.util';
+import { MotivosService } from '../../../shared/motivos/motivos.service';
+import { MotivoElegido, SelectorMotivoComponent, faltaMotivo } from '../../../shared/motivos/selector-motivo.component';
+import { VentaResumenComponent } from '../venta/venta-resumen.component';
 
 /** Cada renglón del listado — ya resuelto por el servidor (cliente/vendedor
  *  por nombre, total, etc. vía ventas.fn_historial_ventas_listar()), nunca
@@ -88,7 +91,7 @@ const TOPE_FILAS_PDF = 200;
 @Component({
   selector: 'app-historial-ventas',
   standalone: true,
-  imports: [ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent],
+  imports: [ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent, SelectorMotivoComponent, VentaResumenComponent],
   templateUrl: './historial-ventas.component.html',
   styleUrl: './historial-ventas.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -641,16 +644,28 @@ export class HistorialVentasComponent implements OnInit, OnDestroy {
     return `Se cancelará la venta ${venta.folio} por ${formatMoneda(venta.total)}. ${efecto} El folio se conserva con estado Cancelada y no se puede deshacer.`;
   });
 
+  /** 020 — motivo de la cancelación (con la bandera activa, el servidor lo valida y lo guarda). */
+  protected readonly conMotivos = FUNCIONES_SERVIDOR.motivosOperacion;
+  protected readonly motivo = signal<MotivoElegido>({ motivoId: null, observacion: '' });
+  protected readonly cancelando = signal(false);
+  private readonly motivos = inject(MotivosService);
+
   pedirCancelar(venta: Venta): void {
+    this.motivo.set({ motivoId: null, observacion: '' });
     this.ventaACancelar.set(venta);
   }
 
   async confirmarCancelar(): Promise<void> {
     const venta = this.ventaACancelar();
-    if (!venta) return;
+    if (!venta || this.cancelando()) return;
+    if (this.conMotivos) {
+      const falta = faltaMotivo(this.motivo(), this.motivos.activos('MotivoCancelacion'));
+      if (falta) { this.toast.advertencia(falta); return; }
+    }
 
+    this.cancelando.set(true);
     try {
-      const ventaCancelada = await this.ventaService.cancelar(venta);
+      const ventaCancelada = await this.ventaService.cancelar(venta, this.conMotivos ? this.motivo() : undefined);
       this.toast.exito(`Venta ${venta.folio} cancelada — existencia repuesta.`);
       this.ventaACancelar.set(null);
       this.ventaDetalle.set(ventaCancelada);
@@ -658,6 +673,8 @@ export class HistorialVentasComponent implements OnInit, OnDestroy {
     } catch (error) {
       this.ventaACancelar.set(null);
       this.toast.error(error instanceof Error ? error.message : 'No se pudo cancelar la venta.');
+    } finally {
+      this.cancelando.set(false);
     }
   }
 

@@ -71,6 +71,8 @@ interface Modelo {
   municipio: string;
   estado: string;
   lista_precio_predeterminada_id: number | null;
+  /** 023: plazo en días naturales. null = sin definir (no es lo mismo que 0). */
+  dias_credito: number | null;
   // Mandato 91.4.2 — vínculo del domicilio fiscal con el catálogo geográfico central.
   ciudad: string;
   pais_id: number | null;
@@ -99,6 +101,7 @@ const nucleo = (): (keyof Modelo)[] => [
     : []),
   // Mandato 91.4.3.3 (D-85): ubicación del domicilio fiscal, solo cuando el servidor tiene el script 130.
   ...(FUNCIONES_SERVIDOR.gpsDomicilioFiscal ? (['latitud', 'longitud', 'precision_metros', 'origen_ubicacion'] as const) : []),
+  ...(FUNCIONES_SERVIDOR.diasCredito ? (['dias_credito'] as const) : []),
 ];
 /** Llaves del domicilio fiscal que administra el componente universal. */
 const LLAVES_FISCAL_TEXTO = ['pais', 'codigo_postal', 'calle', 'numero_exterior', 'numero_interior', 'colonia', 'localidad', 'municipio', 'estado', 'ciudad'] as const;
@@ -109,7 +112,7 @@ const VACIO: Modelo = {
   nombre: '', telefono: '', correo: '', tipo_cliente_id: null, clasificacion_id: null, origen_id: null, responsable_usuario_id: null,
   tipo_persona: null, rfc: '', razon_social: '', regimen_fiscal_clave: null, uso_cfdi_clave: '', correo_facturacion: '',
   es_extranjero: false, id_fiscal_extranjero: '', pais: 'México', codigo_postal: '', calle: '', numero_exterior: '',
-  numero_interior: '', colonia: '', localidad: '', municipio: '', estado: '', lista_precio_predeterminada_id: null,
+  numero_interior: '', colonia: '', localidad: '', municipio: '', estado: '', lista_precio_predeterminada_id: null, dias_credito: null,
   ciudad: '', pais_id: null, estado_id: null, municipio_id: null, ciudad_id: null, localidad_id: null, asentamiento_id: null,
   solicitud_alta_id: null, tipo_vialidad_id: null, latitud: null, longitud: null, precision_metros: null, origen_ubicacion: null,
 };
@@ -379,6 +382,7 @@ export class ClienteFormularioComponent implements OnInit {
       municipio: df.municipio ?? '',
       estado: df.estado ?? '',
       lista_precio_predeterminada_id: null,
+      dias_credito: g.dias_credito ?? null,
       ciudad: df.ciudad ?? '',
       pais_id: df.pais_id ?? null,
       estado_id: df.estado_id ?? null,
@@ -446,6 +450,11 @@ export class ClienteFormularioComponent implements OnInit {
     if (v.solicitud_situacion !== undefined) this.fiscalSituacion.set(v.solicitud_situacion ?? null);
   }
 
+  protected readonly conCredito = FUNCIONES_SERVIDOR.diasCredito;
+  protected cambiarCredito(v: number | string | null): void {
+    this.cambiar('dias_credito', v === null || v === '' ? null : Number(v));
+  }
+
   protected cambiarCampo(clave: string, valor: ValorCampo): void {
     this.campos.update((c) => ({ ...c, [clave]: valor }));
   }
@@ -495,7 +504,7 @@ export class ClienteFormularioComponent implements OnInit {
   private datosAlta(): DatosCliente {
     const d: Record<string, unknown> = {};
     for (const k of nucleo()) {
-      if (k === 'lista_precio_predeterminada_id' && !this.licVentas) continue;
+      if ((k === 'lista_precio_predeterminada_id' || k === 'dias_credito') && !this.licVentas) continue;
       const v = this.valor(k);
       if (v !== null && v !== '' && !(k === 'es_extranjero' && v === false)) d[k] = v;
     }
@@ -519,7 +528,7 @@ export class ClienteFormularioComponent implements OnInit {
     const d: Record<string, unknown> = {};
     const claves = [...nucleo(), ...(this.licClientes ? AVANZADO : [])];
     for (const k of claves) {
-      if (k === 'lista_precio_predeterminada_id' && !this.licVentas) continue;
+      if ((k === 'lista_precio_predeterminada_id' || k === 'dias_credito') && !this.licVentas) continue;
       if (JSON.stringify(this.m()[k]) !== JSON.stringify(this.original[k])) d[k] = this.valor(k);
     }
     if (this.licClientes) {

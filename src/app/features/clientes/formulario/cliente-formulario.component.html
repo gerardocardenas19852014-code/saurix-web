@@ -254,6 +254,14 @@
                   <small class="hint">Se preselecciona en Cobro. Los puntos de lealtad se consultan en la ficha (solo lectura).</small>
                 </label>
               }
+              @if (licVentas && conCredito) {
+                <label [class.cf-campo-error]="err('dias_credito')" data-campo-grupo="dias_credito">
+                  Días de crédito
+                  <input type="number" min="0" max="3650" step="1" inputmode="numeric" placeholder="Sin plazo definido" data-campo="dias_credito" [ngModel]="x.dias_credito" (ngModelChange)="cambiarCredito($event)" />
+                  @if (err('dias_credito'); as e) {<small class="cf-error">{{ e }}</small>}
+                  @else {<small class="hint">0 = vence el mismo día. Vacío = sin plazo. Solo aplica a las ventas a crédito nuevas.</small>}
+                </label>
+              }
               @if (licClientes && esNuevo() && notasHabilitadas()) {
                 <label class="full-span">
                   Nota inicial (opcional)

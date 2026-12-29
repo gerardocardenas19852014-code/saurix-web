@@ -38,3 +38,8 @@
   .rep-indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rep-indicador-valor { font-size: 17px; }
   .rep-barra-fila { grid-template-columns: minmax(0, 1fr) max-content; row-gap: 2px; } .rep-barra-pista { grid-column: 1 / -1; grid-row: 2; height: 10px; }
 }
+// 026: la acción del renglón queda a la vista aunque la tabla se desplace hacia los lados.
+@media (min-width: 801px) {
+  :host ::ng-deep .grid-table .grid-actions-col { position: sticky; right: 0; background: var(--paper-raised); box-shadow: -1px 0 0 var(--line); }
+}
+.rep-contexto { padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper-raised); }

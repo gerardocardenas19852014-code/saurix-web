@@ -21,6 +21,9 @@ export interface CuentaPorCobrar {
   saldoPendiente: number;
   estado: EstadoCuentaPorCobrar;
   activo: boolean;
+  /** 024 (script 192): plazo y vencimiento con los que nació la cuenta. Nulo = sin vencimiento registrado. */
+  diasCredito?: number | null;
+  fechaVencimiento?: string | null;
 }
 
 /** Un pago parcial o total contra una CuentaPorCobrar — turnoCajaId es el

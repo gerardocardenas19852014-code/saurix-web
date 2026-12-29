@@ -43,7 +43,7 @@ export interface ResumenCxc {
  *  demasiado amplia (con la RPC activa este tope no existe). */
 export const TOPE_CANDIDATOS_CXC = 200;
 
-const COLUMNAS_CUENTA = ['id', 'ventaId', 'clienteId', 'fecha', 'montoOriginal', 'saldoPendiente', 'estado', 'activo'];
+const COLUMNAS_CUENTA = ['id', 'ventaId', 'clienteId', 'fecha', 'montoOriginal', 'saldoPendiente', 'estado', 'activo', ...(FUNCIONES_SERVIDOR.diasCredito ? ['diasCredito', 'fechaVencimiento'] : [])];
 
 /**
  * Mandato 90.5 (Bloque B) — consulta de Cuentas por cobrar sin descargar
@@ -169,9 +169,11 @@ export class CuentasPorCobrarConsultaService {
     });
     if (error) throw error;
     const filas = (data ?? []) as Array<Record<string, unknown>>;
+    const plazos = await this.plazos(filas.map((f) => Number(f['id'])));
     return {
       total: filas.length ? Number(filas[0]['total_filas']) : 0,
       filas: filas.map((f) => ({
+        ...plazos.get(Number(f['id'])),
         id: Number(f['id']),
         ventaId: Number(f['venta_id']),
         clienteId: Number(f['cliente_id']),
@@ -185,6 +187,15 @@ export class CuentasPorCobrarConsultaService {
         ventaFolio: String(f['venta_folio'] ?? '—'),
       })),
     };
+  }
+
+  /** 024: vencimiento de las cuentas visibles (una consulta por página; fn_cxc_listar conserva su contrato). */
+  private async plazos(ids: number[]): Promise<Map<number, Pick<CuentaPorCobrar, 'diasCredito' | 'fechaVencimiento'>>> {
+    if (!FUNCIONES_SERVIDOR.diasCredito || !ids.length) return new Map();
+    const { filas } = await firstValueFrom(
+      this.data.listarPagina<CuentaPorCobrar>('CuentaPorCobrar', { id: ids }, 0, ids.length, undefined, { columnas: ['id', 'diasCredito', 'fechaVencimiento'], conteo: 'ninguno' }),
+    );
+    return new Map(filas.map((c) => [c.id, { diasCredito: c.diasCredito, fechaVencimiento: c.fechaVencimiento }]));
   }
 
   /** Totales del filtro aplicado — solo existe con la RPC activa. */

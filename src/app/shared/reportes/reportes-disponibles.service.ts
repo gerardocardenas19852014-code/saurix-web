@@ -1,7 +1,6 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, inject } from '@angular/core';
 import { FUNCIONES_SERVIDOR } from '../../core/config/funciones-servidor';
-import { AuthService } from '../../core/services/auth.service';
-import { SupabaseService } from '../../core/services/supabase.service';
+import { PermisosGerencialesService } from '../../core/services/permisos-gerenciales.service';
 
 export interface EnlaceReporte { modulo: 'ventas' | 'inventario'; ruta: string; icono: string; titulo: string; descripcion: string; activo: boolean; costos?: boolean }
 
@@ -20,19 +19,11 @@ export const REPORTES: readonly EnlaceReporte[] = [
 /** Qué reportes mostrar. Es presentación: el servidor vuelve a validar licencia y permiso en cada consulta. */
 @Injectable({ providedIn: 'root' })
 export class ReportesDisponiblesService {
-  private readonly auth = inject(AuthService);
-  private readonly sb = inject(SupabaseService);
-  /** Permiso por rol («reportes.costos»), consultado una vez por sesión y empresa; el administrador no lo necesita. */
-  private readonly costosPorRol = signal<{ clave: string; si: boolean } | null>(null);
-  private consultando = '';
-
-  private readonly clave = computed(() => { const u = this.auth.usuarioActual(); return u ? `${u.id}:${u.empresaId ?? 0}` : ''; });
-  private readonly esAdmin = computed(() => { const u = this.auth.usuarioActual(); return u?.role === 'admin' || u?.esSuperadmin === true; });
-  private readonly costos = computed(() => this.esAdmin() || (this.costosPorRol()?.clave === this.clave() && this.costosPorRol()!.si));
+  private readonly permisos = inject(PermisosGerencialesService);
 
   readonly ventas = computed(() => this.de('ventas'));
   readonly inventario = computed(() => this.de('inventario'));
-  private de(m: EnlaceReporte['modulo']): EnlaceReporte[] { return REPORTES.filter((r) => r.modulo === m && r.activo && (!r.costos || this.costos())); }
+  private de(m: EnlaceReporte['modulo']): EnlaceReporte[] { return REPORTES.filter((r) => r.modulo === m && r.activo && (!r.costos || this.permisos.costos())); }
 
   visible(ruta: string): boolean {
     const r = REPORTES.find((x) => ruta === `/${x.modulo}/${x.ruta}`);
@@ -40,12 +31,5 @@ export class ReportesDisponiblesService {
   }
 
   /** La llama el shell al entrar a Ventas. No hace nada si no hay un reporte con costos activo. */
-  async confirmarPermisos(): Promise<void> {
-    const clave = this.clave();
-    if (!clave || this.esAdmin() || this.costosPorRol()?.clave === clave || this.consultando === clave || !REPORTES.some((r) => r.costos && r.activo)) return;
-    this.consultando = clave;
-    const { data } = await this.sb.cliente.schema('ventas').rpc('fn_rep_permisos');
-    this.consultando = '';
-    this.costosPorRol.set({ clave, si: (data as { costos?: boolean } | null)?.costos === true });
-  }
+  async confirmarPermisos(): Promise<void> { if (REPORTES.some((r) => r.costos && r.activo)) await this.permisos.cargar(); }
 }

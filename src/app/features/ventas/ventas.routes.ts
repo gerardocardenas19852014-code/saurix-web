@@ -72,6 +72,11 @@ export const VENTAS_ROUTES: Routes = [
     loadComponent: () =>
       import('./lealtad/configuracion-lealtad.component').then((m) => m.ConfiguracionLealtadComponent),
   },
+  // 01.04 — cada ventana existe solo si su bandera está activa.
+  ...(FUNCIONES_SERVIDOR.motivosOperacion
+    ? [{ path: 'motivos-cancelacion', loadComponent: () => import('../../shared/motivos/motivos.component').then((m) => m.MotivosComponent), data: { entidad: 'MotivoCancelacion' } }]
+    : []),
+  ...(FUNCIONES_SERVIDOR.cierreCaja ? [{ path: 'caja', loadComponent: () => import('./caja/caja.component').then((m) => m.CajaComponent) }] : []),
   // SAURIX-REP-001 — reportes (estabilización 01.03). Una sola ventana; cada ruta existe solo si su bandera está activa.
   ...(FUNCIONES_SERVIDOR.reporteVentasProducto
     ? [{ path: 'reporte-ventas-producto', loadComponent: () => import('../../shared/reportes/reporte.component').then((m) => m.ReporteComponent), resolve: { reporte: () => import('./reportes/definiciones').then((m) => m.VENTAS_PRODUCTO) } }]

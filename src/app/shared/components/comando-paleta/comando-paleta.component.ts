@@ -58,6 +58,7 @@ export class ComandoPaletaComponent {
 
   private autorizado(d: DestinoPaleta): boolean {
     if (d.ruta.startsWith('/seguridad/empresas') && !this.auth.usuarioActual()?.esSuperadmin) return false;
+    if (d.ruta === '/seguridad/roles') { const u = this.auth.usuarioActual(); return FUNCIONES_SERVIDOR.rolesPermisos && (u?.role === 'admin' || u?.esSuperadmin === true); }
     if (d.ruta.startsWith('/clientes') && !FUNCIONES_SERVIDOR.moduloClientes) return false;
     // Mandato 91.4.3: módulo interno, solo administradores de Saurix (no depende de licencias).
     if (d.ruta.startsWith('/catalogos-generales')) {

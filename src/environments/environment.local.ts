@@ -36,6 +36,8 @@ export const environment = {
     reporteRotacionInventario: true,
     reporteMermasAjustes: true,
   },
+  /** Estabilización 01.04 (scripts 190 a 197 en la réplica local). */
+  estabilizacion: { motivosOperacion: true, cierreCaja: true, diasCredito: true, conteoAtomico: true, dashboardUtilidad: true, reportesDetalle: true, costosPorPermiso: true, rolesPermisos: true },
   conexiones: [
     {
       clave: 'local',

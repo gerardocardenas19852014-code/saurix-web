@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
+import { PermisosGerencialesService } from '../../../core/services/permisos-gerenciales.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { RouterLink } from '@angular/router';
 
@@ -52,10 +54,13 @@ export class SeguridadLandingComponent {
   private readonly auth = inject(AuthService);
 
   /** Empresas solo para el superadministrador. */
+  private readonly base: GrupoModulo[] = FUNCIONES_SERVIDOR.rolesPermisos && inject(PermisosGerencialesService).esAdmin()
+    ? [{ ...GRUPOS[0], enlaces: [...GRUPOS[0].enlaces, { ruta: 'roles', icono: '🔑', color: 'indigo', titulo: 'Roles y permisos', descripcion: 'Quién puede ver costos, utilidad y la caja de todos.' }] }]
+    : GRUPOS;
   protected readonly grupos: GrupoModulo[] =
     this.auth.usuarioActual()?.esSuperadmin
       ? [
-          ...GRUPOS,
+          ...this.base,
           {
             titulo: 'Empresas',
             enlaces: [
@@ -69,5 +74,5 @@ export class SeguridadLandingComponent {
             ],
           },
         ]
-      : GRUPOS;
+      : this.base;
 }

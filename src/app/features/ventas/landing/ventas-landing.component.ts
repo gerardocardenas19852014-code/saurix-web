@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { ReportesDisponiblesService } from '../../../shared/reportes/reportes-disponibles.service';
 
 type ColorIcono = 'accent' | 'slate';
@@ -34,6 +35,7 @@ const GRUPOS: GrupoModulo[] = [
         titulo: 'Cobro',
         descripcion: 'Pantalla de venta — captura rápida, pensada para móvil/touch.',
       },
+      ...(FUNCIONES_SERVIDOR.cierreCaja ? [{ ruta: 'caja', icono: '💵', color: 'accent' as const, titulo: 'Caja', descripcion: 'Fondo, entradas y salidas de efectivo, conteo y cierre de tu caja.' }] : []),
       {
         ruta: 'cotizaciones',
         icono: '📝',
@@ -112,6 +114,7 @@ const GRUPOS: GrupoModulo[] = [
         titulo: 'Comisiones de vendedores',
         descripcion: 'Porcentaje o monto fijo de comisión por vendedor.',
       },
+      ...(FUNCIONES_SERVIDOR.motivosOperacion ? [{ ruta: 'motivos-cancelacion', icono: '🚫', color: 'slate' as const, titulo: 'Motivos de cancelación', descripcion: 'Lo que se elige al cancelar una venta.' }] : []),
     ],
   },
 ];

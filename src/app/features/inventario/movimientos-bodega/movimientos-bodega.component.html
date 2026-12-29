@@ -375,6 +375,8 @@
           }
         </label>
 
+        @if (conMotivos && form.controls.tipo.value === 'salida') {<app-selector-motivo entidad="MotivoSalida" etiqueta="Motivo de la salida" [(valor)]="motivo" />}
+
         <label class="full-span">
           Nota (opcional)
           <input type="text" formControlName="nota" placeholder="p.ej. mercancía dañada, conteo físico…" />

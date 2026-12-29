@@ -20,6 +20,9 @@
       <nav class="sidebar-nav" aria-label="Menú de seguridad">
         <a routerLink="/seguridad" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">⌂ Inicio</a>
         <a routerLink="/seguridad/usuarios" routerLinkActive="active">👥 Usuarios</a>
+        @if (funciones.rolesPermisos && permisosGerenciales.esAdmin()) {
+          <a routerLink="/seguridad/roles" routerLinkActive="active">🔑 Roles y permisos</a>
+        }
         @if (auth.usuarioActual()?.esSuperadmin) {
           <a routerLink="/seguridad/empresas" routerLinkActive="active">🏢 Empresas</a>
         }
@@ -186,6 +189,7 @@
           <a routerLink="/inventario/categorias-producto" routerLinkActive="active">🏷️ Categorías de producto</a>
           <a routerLink="/inventario/unidades-medida" routerLinkActive="active">📏 Unidades de medida</a>
           <a routerLink="/inventario/tipos-lista-precio" routerLinkActive="active">💲 Tipos de lista de precio</a>
+          @if (funciones.motivosOperacion) {<a routerLink="/inventario/motivos-salida" routerLinkActive="active">📤 Motivos de salida</a>}
         }
       </nav>
     }
@@ -200,6 +204,7 @@
         </button>
         @if (grupoAbierto('ventas', 'Proceso')) {
           <a routerLink="/ventas/cobro" routerLinkActive="active">🧾 Cobro</a>
+          @if (funciones.cierreCaja) {<a routerLink="/ventas/caja" routerLinkActive="active">💵 Caja</a>}
           <a routerLink="/ventas/cotizaciones" routerLinkActive="active">📝 Cotizaciones</a>
           <a routerLink="/ventas/pedidos-tienda" routerLinkActive="active">🛍️ Pedidos web</a>
           <a routerLink="/ventas/cuentas-por-cobrar" routerLinkActive="active">💳 Cuentas por cobrar</a>
@@ -228,6 +233,7 @@
         </button>
         @if (grupoAbierto('ventas', 'Catálogos')) {
           <a routerLink="/ventas/comisiones-vendedores" routerLinkActive="active">🤝 Comisiones de vendedores</a>
+          @if (funciones.motivosOperacion) {<a routerLink="/ventas/motivos-cancelacion" routerLinkActive="active">🚫 Motivos de cancelación</a>}
         }
       </nav>
     }

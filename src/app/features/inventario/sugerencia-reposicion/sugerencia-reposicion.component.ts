@@ -9,6 +9,7 @@ import { Bodega } from '../bodegas/bodega.model';
 import { Proveedor } from '../proveedores/proveedor.model';
 import { ToastService } from '../../../shared/services/toast.service';
 import { OrdenCompraBorradorService } from '../compras/orden-compra-borrador.service';
+import { PermisosGerencialesService } from '../../../core/services/permisos-gerenciales.service';
 
 /** Sentinel para el filtro de Proveedor: "Sin proveedor asignado" no es un
  *  id real (sería NULL), así que se representa con -1 en el combo y se
@@ -70,6 +71,9 @@ interface FilaReposicion {
 export class SugerenciaReposicionComponent implements OnInit, OnDestroy {
   private readonly data = inject(DataClientService);
   private readonly router = inject(Router);
+  private readonly permisos = inject(PermisosGerencialesService);
+  /** 015 — sin permiso, los costos y lo que se calcula con ellos no se muestran (el servidor tampoco los entrega). */
+  protected readonly veCostos = this.permisos.veCostos;
   private readonly borradorService = inject(OrdenCompraBorradorService);
   protected readonly toast = inject(ToastService);
   protected readonly preferenciasGrid = inject(PreferenciasGridService);

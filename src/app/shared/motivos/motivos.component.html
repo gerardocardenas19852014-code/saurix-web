@@ -1,0 +1,45 @@
+<div class="page-header"><h1>{{ titulo }}</h1></div>
+<p class="hint">{{ descripcion }} Los motivos no se borran: al inactivarlos dejan de ofrecerse y lo ya registrado conserva su texto.</p>
+
+<div class="grid-toolbar">
+  @if (esAdmin()) {<button type="button" class="toolbar-btn" (click)="nuevo()">+ Nuevo</button>}
+  <button type="button" class="btn-primary small" title="Buscar (Alt+B)" [disabled]="cargando()" (click)="buscar()">🔍 Buscar</button>
+  <button type="button" class="btn-secondary small" (click)="limpiar()">Limpiar</button>
+  <div class="grid-filter">
+    <input type="search" placeholder="Buscar por nombre…" [value]="texto()" (input)="texto.set($any($event.target).value)" (keyup.enter)="buscar()" />
+    <label class="checkbox-inline"><input type="checkbox" [checked]="inactivos()" (change)="inactivos.set($any($event.target).checked)" /> Mostrar inactivos</label>
+  </div>
+</div>
+
+@if (!buscado()) {
+  <p class="empty">Presiona Buscar para consultar los registros.</p>
+} @else {
+  <app-data-table [columnas]="columnas" [filas]="filas()" [cargando]="cargando()" [modoServidor]="true" [tamanoPagina]="preferencias.tamanoPagina()" [paginaExterna]="pagina()" [totalExterno]="total()" (paginaCambio)="irA($event)"
+    [ocultarEditarEliminar]="true" [accionExtraEtiqueta]="esAdmin() ? 'Editar' : ''" (accionExtra)="editar($event)" />
+}
+
+@if (edicion(); as e) {
+  <div class="modal-overlay show" (click)="edicion.set(null)">
+    <form class="modal-box" style="max-width: 460px; width: 94%;" (click)="$event.stopPropagation()" (ngSubmit)="guardar()">
+      <h3>{{ e.id ? 'Editar motivo' : 'Nuevo motivo' }}</h3>
+      <div class="edit-form" style="margin-bottom: 18px;">
+        <label>Nombre <input type="text" name="nombre" maxlength="80" [ngModel]="e.nombre" (ngModelChange)="cambiar({ nombre: $event })" /></label>
+        @if (deSalida) {
+          <label>
+            Clasificación
+            <select name="clasificacion" [ngModel]="e.clasificacion" (ngModelChange)="cambiar({ clasificacion: $event })">
+              @for (c of clasificaciones; track c.valor) {<option [value]="c.valor">{{ c.etiqueta }}</option>}
+            </select>
+          </label>
+        }
+        <label class="checkbox-inline"><input type="checkbox" name="obs" [ngModel]="e.requiereObservacion" (ngModelChange)="cambiar({ requiereObservacion: $event })" /> Pedir una observación</label>
+        <label class="checkbox-inline"><input type="checkbox" name="activo" [ngModel]="e.activo" (ngModelChange)="cambiar({ activo: $event })" /> Activo</label>
+        @if (deSalida && e.id) {<p class="hint" style="margin:0;">Cambiar la clasificación solo afecta a las salidas nuevas.</p>}
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" (click)="edicion.set(null)">Cancelar</button>
+        <button type="submit" class="btn-primary" [disabled]="guardando()">{{ guardando() ? 'Guardando…' : 'Guardar' }}</button>
+      </div>
+    </form>
+  </div>
+}

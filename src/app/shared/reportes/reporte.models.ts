@@ -26,7 +26,7 @@ export interface FiltroReporte {
   tipo: 'texto' | 'opciones' | 'casilla' | 'numero' | 'corte';
   opciones?: { valor: string; etiqueta: string }[];
   /** Catálogo que se consulta la primera vez que se abre «Más filtros». */
-  catalogo?: 'categorias' | 'bodegas' | 'usuarios';
+  catalogo?: 'categorias' | 'bodegas' | 'usuarios' | 'motivos';
   ayuda?: string;
   inicial?: string | number | boolean;
   /** Vistas donde aplica; sin este dato, todas. */
@@ -48,6 +48,10 @@ export interface VistaReporte {
   indicadores: IndicadorReporte[];
   grafica: { titulo: string; formato: FormatoReporte } | ((costos: boolean) => { titulo: string; formato: FormatoReporte });
   nota?: string;
+  /** 026: abre el desglose del renglón en otra vista del mismo reporte; al volver, todo queda como estaba. */
+  desglose?: { vista: string; titulo: string; /** Filtro del servidor → valor del renglón. */ filtros: (f: FilaReporte) => Record<string, string>; etiqueta: (f: FilaReporte) => string };
+  /** 026: el renglón corresponde a una venta (venta_id) y puede abrir su ficha de solo consulta. */
+  verVenta?: boolean;
 }
 
 export interface DefinicionReporte {
@@ -72,6 +76,10 @@ export interface RespuestaReporte {
   grafica?: { etiqueta: string; valor: number }[];
   permisos?: { costos?: boolean; caja?: boolean; ventas?: boolean };
   bodegas?: { id: number; nombre: string }[];
+  /** 030: venta neta que no entra en la utilidad, separada por causa (script 195). */
+  costos?: { indeterminado: number; faltante: number; sin_captura: number; no_aplica: number; renglones_faltantes: number };
+  /** Unidades de medida distintas en la búsqueda (script 196). */
+  unidades_distintas?: number;
 }
 
 const DINERO = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });

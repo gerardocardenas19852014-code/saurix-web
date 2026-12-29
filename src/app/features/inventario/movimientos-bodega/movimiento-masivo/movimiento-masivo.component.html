@@ -67,6 +67,7 @@
         Marcar como "en tránsito" (se confirma la recepción después, igual que en Nuevo movimiento)
       </label>
     }
+    @if (conMotivos && tipo() === 'salida') {<app-selector-motivo entidad="MotivoSalida" etiqueta="Motivo de la salida" [(valor)]="motivo" />}
     <label class="masivo-nota-campo">
       Nota (opcional)
       <input type="text" [value]="nota()" (input)="nota.set($any($event.target).value)" placeholder="Ej. Asignación inicial de inventario" />
@@ -177,6 +178,7 @@
     @if (tipo() !== 'salida') {
       <p><strong>Bodega de destino:</strong> {{ nombreBodegaDestino() }}</p>
     }
+    @if (conMotivos && tipo() === 'salida') {<p><strong>Motivo:</strong> {{ nombreMotivo() }}{{ motivo().observacion.trim() ? ' — ' + motivo().observacion.trim() : '' }}</p>}
     @if (tipo() === 'traspaso' && enTransito()) {
       <p><strong>En tránsito</strong> — la bodega de destino se abonará al confirmar la recepción, igual que en Nuevo movimiento.</p>
     }

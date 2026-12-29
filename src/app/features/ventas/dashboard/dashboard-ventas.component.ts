@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
+import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { ToastService } from '../../../shared/services/toast.service';
 import { exportarCsv } from '../../../shared/utils/csv.util';
@@ -16,6 +17,17 @@ interface ResumenDashboard {
   ventasAyer: number;
   costoVendidoHoy: number;
   margenBrutoHoy: number;
+}
+
+/** 017: misma definición que el reporte de Utilidad (script 194). Solo llega a quien tiene permiso de costos. */
+interface UtilidadHoy {
+  neto: number;
+  netoConCosto: number;
+  netoSinCosto: number;
+  costo: number;
+  utilidad: number;
+  margen: number | null;
+  cobertura: number | null;
 }
 
 interface FilaMetodoPago {
@@ -101,6 +113,8 @@ export class DashboardVentasComponent implements OnInit {
   protected readonly cargandoResumen = signal(true);
   protected readonly resumen = signal<ResumenDashboard | null>(null);
   private resumenCargado = false;
+  protected readonly conUtilidad = FUNCIONES_SERVIDOR.dashboardUtilidad;
+  protected readonly utilidad = signal<UtilidadHoy | null>(null);
 
   protected readonly cambioPctVsAyer = computed<number | null>(() => {
     const r = this.resumen();
@@ -160,6 +174,7 @@ export class DashboardVentasComponent implements OnInit {
   private async cargarResumen(): Promise<void> {
     this.resumenCargado = true;
     this.cargandoResumen.set(true);
+    if (this.conUtilidad) return this.cargarResumenV3();
     // 91.4.3.13 (D-ZONA · H-03): «hoy» y «ayer» en la zona de la empresa (171 v2); sin v2 en el servidor usa la anterior.
     let { data, error } = await this.sb.schema('ventas').rpc('fn_dashboard_ventas_resumen_v2', { p_hoy: this.hoyISO });
     if (funcionNoDisponible(error)) ({ data, error } = await this.sb.schema('ventas').rpc('fn_dashboard_ventas_resumen', { p_hoy: this.hoyISO }));
@@ -182,6 +197,19 @@ export class DashboardVentasComponent implements OnInit {
         : null,
     );
     this.cargandoResumen.set(false);
+  }
+
+  private async cargarResumenV3(): Promise<void> {
+    const { data, error } = await this.sb.schema('ventas').rpc('fn_dashboard_ventas_resumen_v3', { p_hoy: this.hoyISO });
+    this.cargandoResumen.set(false);
+    if (error) {
+      this.toast.error('No se pudo cargar el resumen del Dashboard: ' + error.message);
+      return;
+    }
+    const r = data as { ventas_hoy: number; numero_ventas_hoy: number; ticket_promedio_hoy: number; ventas_ayer: number; utilidad: { neto: number; neto_con_costo: number; neto_sin_costo: number; costo: number; utilidad: number; margen: number | null; cobertura: number | null } | null };
+    this.resumen.set({ ventasHoy: r.ventas_hoy, numeroVentasHoy: r.numero_ventas_hoy, ticketPromedioHoy: r.ticket_promedio_hoy, ventasAyer: r.ventas_ayer, costoVendidoHoy: 0, margenBrutoHoy: 0 });
+    const u = r.utilidad;
+    this.utilidad.set(u && { neto: u.neto, netoConCosto: u.neto_con_costo, netoSinCosto: u.neto_sin_costo, costo: u.costo, utilidad: u.utilidad, margen: u.margen, cobertura: u.cobertura });
   }
 
   /** Único disparador de una consulta nueva para Métodos de pago (botón

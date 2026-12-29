@@ -26,6 +26,9 @@ export const INVENTARIO_ROUTES: Routes = [
   },
 
   // Catálogos propios de Inventario.
+  ...(FUNCIONES_SERVIDOR.motivosOperacion
+    ? [{ path: 'motivos-salida', loadComponent: () => import('../../shared/motivos/motivos.component').then((m) => m.MotivosComponent), data: { entidad: 'MotivoSalida' } }]
+    : []),
   {
     path: 'bodegas',
     loadComponent: () => import('./bodegas/bodegas.component').then((m) => m.BodegasComponent),

@@ -10,6 +10,8 @@ import { CategoriaProducto } from '../categorias-producto/categoria-producto.mod
 import { Bodega } from '../bodegas/bodega.model';
 import { exportarCsv } from '../../../shared/utils/csv.util';
 import { exportarTablaPdf } from '../../../shared/utils/pdf-tabla.util';
+import { PermisosGerencialesService } from '../../../core/services/permisos-gerenciales.service';
+import { monedaODato, numeroONulo } from '../../../shared/utils/costo.util';
 
 type TabValorStock = 'resumen' | 'productos' | 'rotacion';
 type EstadoFiltro = '' | 'con_existencia' | 'sin_existencia' | 'stock_bajo' | 'sobre_stock';
@@ -23,8 +25,8 @@ interface FilaProductoValor {
   categoriaId: number;
   categoriaNombre: string;
   existencia: number;
-  costo: number;
-  valor: number;
+  costo: number | null;
+  valor: number | null;
   stockBajo: boolean;
   sobreStock: boolean;
 }
@@ -101,6 +103,10 @@ export class ValorStockComponent implements OnInit {
   private readonly data = inject(DataClientService);
   protected readonly preferenciasGrid = inject(PreferenciasGridService);
   protected readonly formatMoneda = formatMoneda;
+  protected readonly monedaODato = monedaODato;
+  private readonly permisos = inject(PermisosGerencialesService);
+  /** 015 — sin permiso, los costos y lo que se calcula con ellos no se muestran (el servidor tampoco los entrega). */
+  protected readonly veCostos = this.permisos.veCostos;
 
   private readonly sb = inject(SupabaseService).cliente;
 
@@ -125,9 +131,9 @@ export class ValorStockComponent implements OnInit {
 
   // ── Tarjetas + Resumen (cargan juntas al entrar a la pantalla) ──────────
   protected readonly cargandoResumen = signal(true);
-  protected readonly valorInventario = signal(0);
+  protected readonly valorInventario = signal<number | null>(0);
   protected readonly valorVenta = signal(0);
-  protected readonly margenPotencial = signal(0);
+  protected readonly margenPotencial = signal<number | null>(0);
   protected readonly totalProductosValorizables = signal(0);
   protected readonly sinExistencia = signal(0);
   protected readonly stockBajo = signal(0);
@@ -223,9 +229,9 @@ export class ValorStockComponent implements OnInit {
 
     const r = (resumenRes.data as Record<string, unknown>[] | null)?.[0];
     if (!resumenRes.error && r) {
-      this.valorInventario.set(Number(r['valor_costo']) || 0);
+      this.valorInventario.set(numeroONulo(r['valor_costo']));
       this.valorVenta.set(Number(r['valor_venta']) || 0);
-      this.margenPotencial.set(Number(r['margen']) || 0);
+      this.margenPotencial.set(numeroONulo(r['margen']));
       this.totalProductosValorizables.set(Number(r['total_productos']) || 0);
       this.sinExistencia.set(Number(r['sin_existencia']) || 0);
       this.stockBajo.set(Number(r['stock_bajo']) || 0);
@@ -335,8 +341,8 @@ export class ValorStockComponent implements OnInit {
       categoriaId: Number(f['categoria_id']),
       categoriaNombre: String(f['categoria_nombre'] ?? ''),
       existencia: Number(f['existencia']) || 0,
-      costo: Number(f['costo']) || 0,
-      valor: Number(f['valor']) || 0,
+      costo: numeroONulo(f['costo']),
+      valor: numeroONulo(f['valor']),
       stockBajo: Boolean(f['stock_bajo']),
       sobreStock: Boolean(f['sobre_stock']),
     };
@@ -415,8 +421,7 @@ export class ValorStockComponent implements OnInit {
       { clave: 'nombre' as const, etiqueta: 'Nombre' },
       { clave: 'categoriaNombre' as const, etiqueta: 'Categoría' },
       { clave: 'existencia' as const, etiqueta: 'Existencia' },
-      { clave: 'costo' as const, etiqueta: 'Costo' },
-      { clave: 'valor' as const, etiqueta: 'Valor' },
+      ...(this.veCostos() ? [{ clave: 'costo' as const, etiqueta: 'Costo' }, { clave: 'valor' as const, etiqueta: 'Valor' }] : []),
       { clave: 'alerta' as const, etiqueta: 'Alerta' },
     ];
 
@@ -458,7 +463,7 @@ export class ValorStockComponent implements OnInit {
     if (this.bodegaIdFiltro()) filtrosTexto.push(`bodega "${this.bodegas().find((b) => b.id === this.bodegaIdFiltro())?.nombre ?? ''}"`);
     if (this.estadoFiltro()) filtrosTexto.push(`estado "${this.estadoFiltro()}"`);
     const subtitulo =
-      `Valor total: ${formatMoneda(this.valorInventario())} · ${this.totalProductosValorizables()} producto(s)` +
+      `${this.veCostos() ? `Valor total: ${monedaODato(this.valorInventario())} · ` : ''}${this.totalProductosValorizables()} producto(s)` +
       (filtrosTexto.length ? ` · Filtros: ${filtrosTexto.join(', ')}` : '');
 
     const { data, error } = await this.sb.schema('inventario').rpc('fn_valor_stock_productos', {
@@ -489,8 +494,7 @@ export class ValorStockComponent implements OnInit {
         { etiqueta: 'Nombre' },
         { etiqueta: 'Categoría', ancho: 36 },
         { etiqueta: 'Existencia', ancho: 24 },
-        { etiqueta: 'Costo', ancho: 26 },
-        { etiqueta: 'Valor', ancho: 26 },
+        ...(this.veCostos() ? [{ etiqueta: 'Costo', ancho: 26 }, { etiqueta: 'Valor', ancho: 26 }] : []),
         { etiqueta: 'Alerta', ancho: 28 },
       ],
       filas: [
@@ -500,8 +504,7 @@ export class ValorStockComponent implements OnInit {
           f.nombre,
           f.categoriaNombre,
           String(f.existencia),
-          formatMoneda(f.costo),
-          formatMoneda(f.valor),
+          ...(this.veCostos() ? [monedaODato(f.costo), monedaODato(f.valor)] : []),
           this.etiquetaAlerta(f),
         ]),
       ],

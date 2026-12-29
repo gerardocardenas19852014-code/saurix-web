@@ -5,6 +5,8 @@ import { SupabaseService } from '../../../core/services/supabase.service';
 import { ToastService } from '../../../shared/services/toast.service';
 import { formatMoneda } from '../productos/producto.util';
 import { rpcDiaComercial } from '../../../shared/utils/dia-comercial.util';
+import { monedaODato, numeroONulo } from '../../../shared/utils/costo.util';
+import { PermisosGerencialesService } from '../../../core/services/permisos-gerenciales.service';
 
 type TipoMovimiento = 'entrada' | 'traspaso' | 'salida';
 
@@ -75,8 +77,11 @@ export class InventarioDashboardComponent implements OnInit, OnDestroy {
 
   protected readonly cargando = signal(true);
 
-  private readonly valorCosto = signal(0);
-  protected readonly valorTotalFormateado = computed(() => formatMoneda(this.valorCosto()));
+  private readonly valorCosto = signal<number | null>(0);
+  protected readonly valorTotalFormateado = computed(() => monedaODato(this.valorCosto()));
+  private readonly permisos = inject(PermisosGerencialesService);
+  /** 015 — sin permiso, los costos y lo que se calcula con ellos no se muestran (el servidor tampoco los entrega). */
+  protected readonly veCostos = this.permisos.veCostos;
   protected readonly totalStockBajo = signal(0);
   protected readonly totalSobreStock = signal(0);
   protected readonly ordenesPendientes = signal(0);
@@ -109,7 +114,7 @@ export class InventarioDashboardComponent implements OnInit, OnDestroy {
       return;
     }
     const fila = ((data ?? []) as Record<string, unknown>[])[0];
-    this.valorCosto.set(Number(fila?.['valor_costo'] ?? 0));
+    this.valorCosto.set(numeroONulo(fila?.['valor_costo']));
     this.totalStockBajo.set(Number(fila?.['stock_bajo'] ?? 0));
     this.totalSobreStock.set(Number(fila?.['sobre_stock'] ?? 0));
   }

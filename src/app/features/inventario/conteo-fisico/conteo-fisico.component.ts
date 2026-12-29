@@ -1,6 +1,8 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { firstValueFrom } from 'rxjs';
+import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
+import { capturaEnCurso } from '../../../core/utils/estado-version.util';
 import { DataClientService } from '../../../core/services/data-client.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { PreferenciasGridService } from '../../../shared/services/preferencias-grid.service';
@@ -132,7 +134,11 @@ export class ConteoFisicoComponent implements OnInit, OnDestroy {
     // busquedaRealizadaHistorial).
   }
 
+  /** 034: avisa antes de recargar si hay un conteo a medias. */
+  private readonly vigilarCaptura = effect(() => capturaEnCurso.set(this.totalCapturados() > 0));
+
   ngOnDestroy(): void {
+    capturaEnCurso.set(false);
     document.documentElement.removeAttribute('data-wide');
   }
 
@@ -203,6 +209,7 @@ export class ConteoFisicoComponent implements OnInit, OnDestroy {
 
   seleccionarBodega(id: number): void {
     this.bodegaId.set(id);
+    this.conflictos.set([]);
     // Nueva sesión de conteo — descarta lo capturado para la bodega
     // anterior y obliga a volver a dar Buscar antes de ver nada.
     this.capturas.set({});
@@ -358,6 +365,11 @@ export class ConteoFisicoComponent implements OnInit, OnDestroy {
       return;
     }
 
+    if (FUNCIONES_SERVIDOR.conteoAtomico) {
+      await this.guardarEnUnaOperacion(bodegaId, capturados);
+      return;
+    }
+
     const ajustes = capturados.map((c) => ({ ...c, diferencia: c.contado - c.sistema })).filter((c) => c.diferencia !== 0);
 
     this.guardando.set(true);
@@ -414,6 +426,55 @@ export class ConteoFisicoComponent implements OnInit, OnDestroy {
       this.capturas.set({});
       this.notas.set('');
       if (this.busquedaRealizada()) this.cargar(); // refresca la página visible (la existencia pudo cambiar)
+    } finally {
+      this.guardando.set(false);
+    }
+  }
+
+  /** 018: productos cuya existencia cambió mientras se contaba; no se guarda nada hasta que el usuario los revise. */
+  protected readonly conflictos = signal<{ producto_id: number; nombre: string; sistema: number; actual: number }[]>([]);
+  private operacion = { huella: '', clave: '' };
+  protected corregirConflicto(x: { producto_id: number }, valor: string): void {
+    const n = Number(valor);
+    this.capturas.update((c) => (c[x.producto_id] ? { ...c, [x.producto_id]: { ...c[x.producto_id], contado: Number.isNaN(n) ? 0 : Math.max(0, n) } } : c));
+  }
+
+  /** 018: encabezado, detalle, ajustes y movimientos en UNA transacción. El mismo contenido conserva su clave al reintentar. */
+  private async guardarEnUnaOperacion(bodegaId: number, capturados: ({ productoId: number } & CapturaConteo)[]): Promise<void> {
+    if (this.guardando()) return;
+    const lineas = capturados.map((c) => ({ producto_id: c.productoId, sistema: c.sistema, contado: c.contado }));
+    const notas = this.notas().trim() || null;
+    const huella = JSON.stringify([bodegaId, lineas, notas]);
+    if (this.operacion.huella !== huella) this.operacion = { huella, clave: crypto.randomUUID() };
+    this.guardando.set(true);
+    try {
+      const { data, error } = await this.sb.schema('inventario').rpc('fn_conteo_fisico_guardar', { p_bodega_id: bodegaId, p_lineas: lineas, p_notas: notas, p_clave_operacion: this.operacion.clave });
+      if (error) {
+        const sinRespuesta = !error.code || /fetch|network|abort/i.test(error.message);
+        this.toast.error(sinRespuesta
+          ? 'No hubo respuesta del servidor. Vuelve a presionar Guardar: si el conteo ya se registró, no se duplica.'
+          : error.code === '40001' || error.code === '40P01' ? 'Hubo movimientos al mismo tiempo. No se guardó nada; intenta de nuevo.' : error.message.replace(/^[A-Z_]+:\s*/, ''));
+        return;
+      }
+      const r = data as { ok: boolean; repetido?: boolean; productos: number; ajustes: number; conflictos?: { producto_id: number; nombre: string; sistema: number; actual: number }[] };
+      if (!r.ok) {
+        const nuevos = r.conflictos ?? [];
+        this.conflictos.set(nuevos);
+        this.capturas.update((c) => {
+          const n = { ...c };
+          for (const x of nuevos) if (n[x.producto_id]) n[x.producto_id] = { ...n[x.producto_id], sistema: x.actual };
+          return n;
+        });
+        this.filasPagina.update((l) => l.map((f) => { const x = nuevos.find((y) => y.producto_id === f.productoId); return x ? { ...f, sistema: x.actual } : f; }));
+        this.toast.advertencia('No se guardó nada: hubo movimientos mientras contabas. Revisa los productos señalados.');
+        return;
+      }
+      this.toast.exito(`${r.repetido ? 'Este conteo ya estaba guardado' : 'Conteo guardado'}: ${r.productos} producto(s), ${r.ajustes ? `${r.ajustes} ajuste${r.ajustes === 1 ? '' : 's'}` : 'sin diferencias'}.`);
+      this.operacion = { huella: '', clave: '' };
+      this.conflictos.set([]);
+      this.capturas.set({});
+      this.notas.set('');
+      if (this.busquedaRealizada()) await this.cargar();
     } finally {
       this.guardando.set(false);
     }

@@ -124,6 +124,26 @@
       </table>
     </div>
 
+    @if (conflictos().length) {
+      <div class="card" role="alert" style="margin-top:14px;">
+        <strong>La existencia cambió mientras contabas. No se guardó nada.</strong>
+        <p class="hint">Vuelve a contar estos productos, corrige la cantidad si hace falta y presiona Guardar otra vez.</p>
+        <div class="grid-table-scroll">
+          <table class="grid-table">
+            <thead><tr><th>Producto</th><th>Existencia al contar</th><th>Existencia actual</th><th>Tu conteo</th></tr></thead>
+            <tbody>
+              @for (c of conflictos(); track c.producto_id) {
+                <tr>
+                  <td data-label="Producto">{{ c.nombre }}</td><td data-label="Existencia al contar">{{ c.sistema }}</td><td data-label="Existencia actual">{{ c.actual }}</td>
+                  <td data-label="Tu conteo"><input type="number" min="0" step="any" style="width:90px;" [attr.aria-label]="'Tu conteo de ' + c.nombre" [value]="capturas()[c.producto_id]?.contado ?? ''" (input)="corregirConflicto(c, $any($event.target).value)" /></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    }
+
     <label class="board-filter-field full-span" style="margin-top:14px; max-width:520px;">
       Notas de este conteo (opcional)
       <input

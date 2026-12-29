@@ -12,6 +12,8 @@ import { TurnoCajaService } from '../turno/turno-caja.service';
 import { formatMoneda } from '../ventas.util';
 import { AbonoCuentaPorCobrar } from './cuenta-por-cobrar.model';
 import { CuentaPorCobrarService } from './cuenta-por-cobrar.service';
+import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
+import { formatearFechaDia } from '../../../shared/utils/dia-comercial.util';
 import {
   ColumnaOrdenCxc,
   CuentasPorCobrarConsultaService,
@@ -89,6 +91,9 @@ export class CuentasPorCobrarComponent implements OnInit, OnDestroy {
     { campo: 'clienteNombre', etiqueta: 'Cliente', ordenable: false, titulo: (c) => c.clienteRfc },
     { campo: 'ventaFolio', etiqueta: 'Venta', ordenable: false },
     { campo: 'fecha', etiqueta: 'Fecha', formatear: (c) => this.formatearFecha(c.fecha) },
+    ...(FUNCIONES_SERVIDOR.diasCredito
+      ? [{ campo: 'fechaVencimiento', etiqueta: 'Vence', ordenable: false, formatear: (c: FilaCuentaPorCobrar) => (c.fechaVencimiento ? formatearFechaDia(c.fechaVencimiento) : 'Sin vencimiento registrado') } as ColumnaTabla<FilaCuentaPorCobrar>]
+      : []),
     { campo: 'montoOriginal', etiqueta: 'Monto original', formatear: (c) => formatMoneda(c.montoOriginal) },
     { campo: 'saldoPendiente', etiqueta: 'Saldo pendiente', formatear: (c) => formatMoneda(c.saldoPendiente) },
     {
@@ -214,6 +219,7 @@ export class CuentasPorCobrarComponent implements OnInit, OnDestroy {
         { clave: 'rfc', etiqueta: 'RFC' },
         { clave: 'folio', etiqueta: 'Venta' },
         { clave: 'fecha', etiqueta: 'Fecha' },
+        ...(FUNCIONES_SERVIDOR.diasCredito ? [{ clave: 'vence' as const, etiqueta: 'Vence' }] : []),
         { clave: 'montoOriginal', etiqueta: 'Monto original' },
         { clave: 'saldoPendiente', etiqueta: 'Saldo pendiente' },
         { clave: 'estado', etiqueta: 'Estado' },
@@ -224,6 +230,7 @@ export class CuentasPorCobrarComponent implements OnInit, OnDestroy {
         rfc: f.clienteRfc,
         folio: f.ventaFolio,
         fecha: f.fecha,
+        vence: f.fechaVencimiento ?? '',
         montoOriginal: f.montoOriginal.toFixed(2),
         saldoPendiente: f.saldoPendiente.toFixed(2),
         estado: f.estado,

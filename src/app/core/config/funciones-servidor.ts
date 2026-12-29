@@ -57,6 +57,9 @@ const PORTADA_OPCIONES = (environment as { portadaOpciones?: boolean }).portadaO
  *  historial, asignación manual de C.P.). Sin el 181 los catálogos siguen de solo consulta. */
 const GEOGRAFIA_EDICION = CATALOGO_GEOGRAFICO && (environment as { geografiaEdicion?: boolean }).geografiaEdicion === true;
 
+/** Estabilización 01.04 — cada función nueva se activa por separado, DESPUÉS de aplicar su script (190–197). */
+const ESTABILIZACION = (environment as { estabilizacion?: Partial<Record<string, boolean>> }).estabilizacion ?? {};
+
 /** Estabilización 01.03 (scripts 185–187) — reportes 006 a 013. Cada uno se activa por separado en el environment, DESPUÉS
  *  de aplicar su script. Con false no existen la ruta, el menú, el mosaico ni la entrada en la paleta. */
 const REPORTES = (environment as { reportes?: Partial<Record<string, boolean>> }).reportes ?? {};
@@ -152,4 +155,20 @@ export const FUNCIONES_SERVIDOR = {
   reporteRotacionInventario: REPORTES['reporteRotacionInventario'] === true,
   /** 013 · inventario.fn_rep_mermas_ajustes. */
   reporteMermasAjustes: REPORTES['reporteMermasAjustes'] === true,
+  /** 020 y 021 · script 190 — motivos de cancelación y de salida: catálogos, captura y validación en servidor. */
+  /** 025 — Seguridad › Roles y permisos (no necesita script: usa tablas y reglas existentes). */
+  rolesPermisos: ESTABILIZACION['rolesPermisos'] === true,
+  motivosOperacion: ESTABILIZACION['motivosOperacion'] === true,
+  /** 022 · script 191 — ventana Caja: fondo, entradas y salidas, conteo, cierre y comprobante. */
+  cierreCaja: ESTABILIZACION['cierreCaja'] === true,
+  /** 023 y 024 · script 192 — días de crédito del cliente y vencimiento por cuenta. */
+  diasCredito: ESTABILIZACION['diasCredito'] === true,
+  /** 018 · script 193 — conteo físico en una sola operación, con aviso de conflictos. */
+  conteoAtomico: ESTABILIZACION['conteoAtomico'] === true,
+  /** 016 y 017 · script 194 — Dashboard de Ventas con utilidad según costo guardado, cobertura y permiso. */
+  dashboardUtilidad: ESTABILIZACION['dashboardUtilidad'] === true,
+  /** 006–013, 026 y 031 · scripts 195 y 196 — vistas nuevas de los reportes, desglose y «Ver venta». */
+  reportesDetalle: ESTABILIZACION['reportesDetalle'] === true,
+  /** 015 y 025 · script 197 — costos solo por función con permiso (necesario ANTES de activar la restricción, 198). */
+  costosPorPermiso: ESTABILIZACION['costosPorPermiso'] === true,
 } as const;

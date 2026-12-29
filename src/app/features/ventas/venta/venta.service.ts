@@ -4,6 +4,7 @@ import { DataClientService } from '../../../core/services/data-client.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { MetodoPago, Venta } from './venta.model';
 import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
+import { mensajeMotivo } from '../../../shared/motivos/motivos.service';
 
 /** Folio autogenerado 'VTA-0001' — mismo patrón exacto que
  *  folioSugeridoOrdenCompra() en orden-compra.service.ts: siguiente
@@ -271,11 +272,11 @@ export class VentaService {
    *  esta homologación, que se deja intacto a propósito (no se amplía el
    *  CHECK sin que el negocio decida el valor correcto) y que ahora, al
    *  ser atómico, ya no puede dejar el inventario revertido a medias. */
-  async cancelar(venta: Venta): Promise<Venta> {
+  async cancelar(venta: Venta, motivo?: { motivoId: number | null; observacion: string }): Promise<Venta> {
     if (venta.estado === 'Cancelada') return venta;
 
-    const { error } = await this.sb.schema('ventas').rpc('fn_venta_cancelar', { p_venta_id: venta.id });
-    if (error) throw new Error(error.message);
+    const { error } = await this.sb.schema('ventas').rpc('fn_venta_cancelar', motivo ? { p_venta_id: venta.id, p_motivo_id: motivo.motivoId, p_observacion: motivo.observacion.trim() || null } : { p_venta_id: venta.id });
+    if (error) throw new Error(mensajeMotivo(error, 'No se pudo cancelar la venta.'));
 
     const ventaActualizada = await firstValueFrom(this.data.getById<Venta>('Venta', venta.id));
     if (!ventaActualizada) throw new Error('La venta se canceló pero no se pudo recuperar.');

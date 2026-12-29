@@ -100,44 +100,7 @@
       @if (cargandoDetalle()) {
         <p class="empty">Cargando…</p>
       } @else {
-        <div class="pos-ticket-lineas" style="margin-bottom: 14px;">
-          @for (item of itemsDetalle(); track item.id) {
-            <div class="pos-ticket-item">
-              <div class="pos-ticket-item-info">
-                <span class="pos-ticket-item-desc">{{ item.cantidad }} x {{ item.descripcion }}</span>
-                <span class="pos-ticket-item-precio">{{ formatMoneda(item.precioUnitario) }} c/u</span>
-              </div>
-              <span class="pos-ticket-item-subtotal">{{ formatMoneda(item.subtotal) }}</span>
-            </div>
-          }
-        </div>
-
-        <div class="pos-ticket-totales" style="margin-bottom: 14px;">
-          @if (venta.descuento > 0) {
-            <div class="pos-ticket-total-linea"><span>Subtotal</span><span>{{ formatMoneda(venta.subtotal) }}</span></div>
-            <div class="pos-ticket-total-linea"><span>Descuento</span><span>-{{ formatMoneda(venta.descuento) }}</span></div>
-          }
-          <div class="pos-ticket-total-linea pos-ticket-total-grande"><span>Total</span><span>{{ formatMoneda(venta.total) }}</span></div>
-          @if (totalDevueltoDetalle() > 0) {
-            <div class="pos-ticket-total-linea" style="color: var(--danger);"><span>Devuelto</span><span>-{{ formatMoneda(totalDevueltoDetalle()) }}</span></div>
-            <div class="pos-ticket-total-linea"><span>Neto</span><span>{{ formatMoneda(venta.total - totalDevueltoDetalle()) }}</span></div>
-          }
-        </div>
-
-        <p class="hint" style="margin-bottom:6px;">Pagos</p>
-        <div class="pos-ticket-lineas" style="margin-bottom: 14px;">
-          @for (pago of pagosDetalle(); track pago.id) {
-            <div class="pos-ticket-item">
-              <div class="pos-ticket-item-info">
-                <span class="pos-ticket-item-desc">{{ pago.metodoPago }}</span>
-                @if (pago.cambio) {
-                  <span class="pos-ticket-item-precio">Cambio: {{ formatMoneda(pago.cambio) }}</span>
-                }
-              </div>
-              <span class="pos-ticket-item-subtotal">{{ formatMoneda(pago.monto) }}</span>
-            </div>
-          }
-        </div>
+        <app-venta-resumen [venta]="venta" [items]="itemsDetalle()" [pagos]="pagosDetalle()" [devoluciones]="devolucionItemsDetalle()" />
       }
 
       <div class="modal-actions">
@@ -235,6 +198,21 @@
   </div>
 }
 
+@if (conMotivos) {
+  @if (ventaACancelar()) {
+    <div class="modal-overlay show" (click)="ventaACancelar.set(null)">
+      <div class="modal-box" style="max-width: 520px; width: 94%;" (click)="$event.stopPropagation()">
+        <h3>Cancelar venta</h3>
+        <p>{{ mensajeCancelacion() }}</p>
+        <div class="edit-form" style="margin-bottom: 18px;"><app-selector-motivo entidad="MotivoCancelacion" etiqueta="Motivo de la cancelación" [(valor)]="motivo" /></div>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" (click)="ventaACancelar.set(null)">Volver</button>
+          <button type="button" class="btn-danger" [disabled]="cancelando()" (click)="confirmarCancelar()">{{ cancelando() ? 'Cancelando…' : 'Cancelar venta' }}</button>
+        </div>
+      </div>
+    </div>
+  }
+} @else {
 <app-confirm-dialog
   [visible]="ventaACancelar() !== null"
   titulo="Cancelar venta"
@@ -244,3 +222,4 @@
   (confirmar)="confirmarCancelar()"
   (cancelar)="ventaACancelar.set(null)"
 />
+}

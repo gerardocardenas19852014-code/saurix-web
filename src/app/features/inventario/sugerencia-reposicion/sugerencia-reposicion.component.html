@@ -61,7 +61,7 @@
       </div>
     </div>
 
-    @if (filtroProveedorId() && filtroProveedorId() !== -1) {
+    @if (veCostos() && filtroProveedorId() && filtroProveedorId() !== -1) {
       <div style="margin-bottom:14px;">
         <button type="button" class="btn-secondary small" (click)="generarOrdenCompra(filtroProveedorId())">
           🛒 Generar orden de compra

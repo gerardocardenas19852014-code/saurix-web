@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { ReportesDisponiblesService } from '../../../shared/reportes/reportes-disponibles.service';
 
 /** Mismo criterio de color que el selector de módulos (modulos.component.ts):
@@ -146,6 +147,7 @@ const GRUPOS: GrupoModulo[] = [
         titulo: 'Tipos de lista de precio',
         descripcion: 'Segmentos de lista de precio (General, Mayoreo, Distribuidor…) — da clic en "Ver precios" en cada uno para asignar precios por producto.',
       },
+      ...(FUNCIONES_SERVIDOR.motivosOperacion ? [{ ruta: 'motivos-salida', icono: '📤', color: 'slate' as const, titulo: 'Motivos de salida', descripcion: 'Por qué sale mercancía sin venderse: merma, muestra, donación…' }] : []),
     ],
   },
 ];

@@ -260,6 +260,7 @@ export interface DatosCliente {
   correo?: string | null;
   telefono?: string | null;
   lista_precio_predeterminada_id?: number | null;
+  dias_credito?: number | null;
   tipo_cliente_id?: number | null;
   clasificacion_id?: number | null;
   origen_id?: number | null;
@@ -336,6 +337,8 @@ export interface FichaGeneral {
   fecha_inactivacion: string | null;
   motivo_inactivacion: string | null;
   licencia_clientes: boolean;
+  /** 023 (script 192); ausente con el servidor anterior. */
+  dias_credito?: number | null;
   tipo_cliente?: string | null;
   tipo_cliente_id?: number | null;
   clasificacion?: string | null;

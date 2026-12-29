@@ -86,7 +86,17 @@
             </tr>
           </thead>
           <tbody>
-            @for (permiso of permisos(); track permiso.id) {
+            @for (g of gerenciales; track g.nombre) {
+              <tr>
+                <td data-label="Permiso"><strong>{{ g.titulo }}</strong><br /><small class="hint">{{ g.ayuda }}{{ esRolAdmin() ? ' El administrador ya lo tiene.' : '' }}</small></td>
+                <td class="grid-actions-col" data-label="Asignado">
+                  <label class="checkbox-inline">
+                    <input type="checkbox" [attr.aria-label]="g.titulo" [checked]="tieneGerencial(g.nombre)" [disabled]="esRolAdmin() || guardandoPermisoId() !== null" (change)="alternarGerencial(g.nombre, $any($event.target).checked)" />
+                  </label>
+                </td>
+              </tr>
+            }
+            @for (permiso of otrosPermisos(); track permiso.id) {
               <tr>
                 <td data-label="Permiso">{{ permiso.nombre }}</td>
                 <td class="grid-actions-col" data-label="Asignado">
@@ -98,14 +108,6 @@
                       (change)="alternarPermiso(permiso, $any($event.target).checked)"
                     />
                   </label>
-                </td>
-              </tr>
-            } @empty {
-              <tr>
-                <td colspan="2">
-                  <div class="empty-state-block">
-                    <p>No hay permisos dados de alta todavía.</p>
-                  </div>
                 </td>
               </tr>
             }

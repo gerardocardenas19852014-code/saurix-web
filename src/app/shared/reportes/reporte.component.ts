@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, HostListener, Injectable, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, Injectable, Injector, OnDestroy, OnInit, afterNextRender, computed, inject, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -7,6 +7,7 @@ import { SupabaseService } from '../../core/services/supabase.service';
 import { nombreCompletoUsuario } from '../../features/seguridad/usuarios/usuario.model';
 import { ColumnaTabla, DataTableComponent } from '../components/data-table/data-table.component';
 import { ColumnaElegible, PreferenciasColumnasComponent } from '../components/preferencias-columnas/preferencias-columnas.component';
+import { VentaConsultaComponent } from '../../features/ventas/venta/venta-consulta.component';
 import { ToastService } from '../services/toast.service';
 import { fechaLocalISO, formatearFechaHoraComercial, zonaComercial } from '../utils/dia-comercial.util';
 import { ClavePeriodo, PERIODOS, rangoPeriodo } from './periodos.util';
@@ -14,7 +15,9 @@ import { ColumnaReporte, DefinicionReporte, FilaReporte, FiltroReporte, Respuest
 
 type Valores = Record<string, string | number | boolean>;
 interface Busqueda { vista: string; filtros: Valores }
-interface EstadoReporte { vista: string; edicion: Valores; periodo: ClavePeriodo; aplicada: Busqueda | null; respuesta: RespuestaReporte | null; filas: FilaReporte[]; pagina: number; orden: string; desc: boolean; masFiltros: boolean; graficas: boolean }
+/** 026: filtros que vienen del renglón que se desglosó; el usuario los ve como una etiqueta, no como campos. */
+interface Contexto { etiqueta: string; filtros: Record<string, string> }
+interface EstadoReporte { contexto: Contexto | null; origen: EstadoReporte | null; desplazamiento: number; vista: string; edicion: Valores; periodo: ClavePeriodo; aplicada: Busqueda | null; respuesta: RespuestaReporte | null; filas: FilaReporte[]; pagina: number; orden: string; desc: boolean; masFiltros: boolean; graficas: boolean }
 
 /** Conserva cada reporte mientras dura la sesión: al volver de otra pantalla está como se dejó, sin consultar de nuevo. */
 @Injectable({ providedIn: 'root' })
@@ -31,7 +34,7 @@ const TOPE_PAPEL = 5_000;
 @Component({
   selector: 'app-reporte',
   standalone: true,
-  imports: [FormsModule, NgTemplateOutlet, DataTableComponent, PreferenciasColumnasComponent],
+  imports: [FormsModule, NgTemplateOutlet, DataTableComponent, PreferenciasColumnasComponent, VentaConsultaComponent],
   templateUrl: './reporte.component.html',
   styleUrl: './reporte.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -41,6 +44,7 @@ export class ReporteComponent implements OnInit, OnDestroy {
   private readonly toast = inject(ToastService);
   private readonly auth = inject(AuthService);
   private readonly memoria = inject(MemoriaReportesService);
+  private readonly injector = inject(Injector);
   protected readonly def = inject(ActivatedRoute).snapshot.data['reporte'] as DefinicionReporte;
   protected readonly periodos = PERIODOS;
   protected readonly tamanos = [25, 50, 100];
@@ -63,6 +67,13 @@ export class ReporteComponent implements OnInit, OnDestroy {
   protected readonly error = signal<string | null>(null);
   protected readonly masFiltros = signal(false);
   protected readonly graficas = signal(true);
+  protected readonly contexto = signal<Contexto | null>(null);
+  /** 026: la vista desde la que se abrió el desglose, tal como estaba. */
+  protected readonly origen = signal<EstadoReporte | null>(null);
+  protected readonly tituloOrigen = computed(() => { const o = this.origen(); return o ? this.def.vistas.find((v) => v.clave === o.vista)?.titulo ?? '' : ''; });
+  protected readonly ventaAbierta = signal<number | null>(null);
+  /** Una acción por renglón: ver la venta, o ver el desglose que la contiene. */
+  protected readonly accionRenglon = computed(() => { const v = this.vista(); return v.verVenta ? (f: FilaReporte) => (f['venta_id'] ? '🧾' : '') : v.desglose ? () => '🔎' : undefined; });
   protected readonly catalogos = signal<Record<string, { valor: string; etiqueta: string }[]>>({});
   protected readonly salida = signal<{ texto: string; hechas: number; total: number } | null>(null);
   protected readonly impresionLista = signal<(() => void) | null>(null);
@@ -104,17 +115,32 @@ export class ReporteComponent implements OnInit, OnDestroy {
     for (const v of this.def.vistas) { const x = this.leerLocal(`${this.idBase}.ocultas.${v.clave}`); if (Array.isArray(x)) o[v.clave] = x.filter((y): y is string => typeof y === 'string'); }
     this.ocultas.set(o);
     const e = this.memoria.leer(this.idBase);
-    if (e) {
-      this.claveVista.set(e.vista); this.edicion.set(e.edicion); this.periodo.set(e.periodo); this.aplicada.set(e.aplicada); this.respuesta.set(e.respuesta); this.filas.set(e.filas);
-      this.pagina.set(e.pagina); this.orden.set(e.orden); this.desc.set(e.desc); this.graficas.set(e.graficas);
-      if (e.masFiltros) this.alternarFiltros();
-    }
+    if (e) this.restaurar(e);
+  }
+  /** Al salir de la ventana la página ya se encogió: vale la última posición que tuvo el usuario. */
+  private ultimaPosicion = 0;
+  @HostListener('window:scroll') protected alDesplazar(): void { this.ultimaPosicion = window.scrollY; }
+  private estado(desplazamiento = window.scrollY): EstadoReporte {
+    return { vista: this.claveVista(), edicion: this.edicion(), periodo: this.periodo(), aplicada: this.respuesta() ? this.aplicada() : null, respuesta: this.respuesta(), filas: this.filas(), pagina: this.pagina(), orden: this.orden(), desc: this.desc(), masFiltros: this.masFiltros(), graficas: this.graficas(), contexto: this.contexto(), origen: this.origen(), desplazamiento };
+  }
+  private restaurar(e: EstadoReporte): void {
+    this.claveVista.set(e.vista); this.edicion.set(e.edicion); this.periodo.set(e.periodo); this.aplicada.set(e.aplicada); this.respuesta.set(e.respuesta); this.filas.set(e.filas);
+    this.pagina.set(e.pagina); this.orden.set(e.orden); this.desc.set(e.desc); this.graficas.set(e.graficas); this.contexto.set(e.contexto); this.origen.set(e.origen);
+    if (e.masFiltros !== this.masFiltros()) this.alternarFiltros();
+    // La tabla se dibuja en los cuadros siguientes: se espera a que la página vuelva a medir lo suficiente.
+    let intentos = 0;
+    const ubicar = (): void => {
+      const cabe = document.documentElement.scrollHeight - window.innerHeight >= e.desplazamiento;
+      if (++intentos < 20 && (intentos < 3 || !cabe)) { requestAnimationFrame(ubicar); return; }
+      window.scrollTo({ top: e.desplazamiento, behavior: 'instant' });
+    };
+    afterNextRender(() => requestAnimationFrame(ubicar), { injector: this.injector });
   }
   ngOnInit(): void { document.documentElement.setAttribute('data-wide', 'grid'); }
   ngOnDestroy(): void {
     document.documentElement.removeAttribute('data-wide');
     this.cancelar = true; this.secuencia++;
-    this.memoria.guardar(this.idBase, { vista: this.claveVista(), edicion: this.edicion(), periodo: this.periodo(), aplicada: this.respuesta() ? this.aplicada() : null, respuesta: this.respuesta(), filas: this.filas(), pagina: this.pagina(), orden: this.orden(), desc: this.desc(), masFiltros: this.masFiltros(), graficas: this.graficas() });
+    this.memoria.guardar(this.idBase, this.estado(this.ultimaPosicion));
   }
 
   protected formato(v: unknown, f?: ColumnaReporte['formato']): string { return formatearValor(v, f, formatearFechaHoraComercial); }
@@ -132,16 +158,34 @@ export class ReporteComponent implements OnInit, OnDestroy {
     const e = this.edicion(); const filtros: Valores = {};
     if (!this.vista().sinPeriodo) { filtros['desde'] = e['desde']; filtros['hasta'] = e['hasta']; }
     for (const f of this.filtrosVista()) { const x = typeof e[f.clave] === 'string' ? (e[f.clave] as string).trim() : e[f.clave]; if (x !== '' && x !== false && x !== null && x !== undefined) filtros[f.clave] = x; }
-    return { vista: this.claveVista(), filtros };
+    return { vista: this.claveVista(), filtros: { ...filtros, ...(this.contexto()?.filtros ?? {}) } };
   }
 
   protected editar(k: string, v: string | number | boolean): void { this.edicion.update((e) => ({ ...e, [k]: v })); if (k === 'desde' || k === 'hasta') this.periodo.set('personalizado'); }
   protected elegirPeriodo(p: ClavePeriodo): void { this.periodo.set(p); const r = rangoPeriodo(p, fechaLocalISO()); if (r) this.edicion.update((e) => ({ ...e, ...r })); }
   protected limpiar(): void { this.edicion.set(this.valoresIniciales()); this.periodo.set('mes'); }
 
+  /** 026: en un agregado primero se ve el desglose filtrado; en un renglón de venta, su ficha de solo consulta. */
+  protected accion(f: FilaReporte): void {
+    const v = this.vista(); const a = this.aplicada();
+    if (v.verVenta) { this.ventaAbierta.set(Number(f['venta_id'])); return; }
+    if (!v.desglose || !a) return;
+    const previo = this.estado(); const propios = v.desglose.filtros(f);
+    // El desglose parte de lo APLICADO, no de los filtros a medio editar.
+    const edicion = { ...this.valoresIniciales(), ...a.filtros, ...(propios['desde'] ? { desde: propios['desde'], hasta: propios['hasta'] } : {}) };
+    const { desde: _d, hasta: _h, ...filtros } = propios; void _d; void _h;
+    this.claveVista.set(v.desglose.vista); this.orden.set(this.vista().orden); this.desc.set(this.vista().desc);
+    this.edicion.set(edicion); this.periodo.set(propios['desde'] ? 'personalizado' : this.periodo());
+    this.contexto.set({ etiqueta: v.desglose.etiqueta(f), filtros: { ...(this.contexto()?.filtros ?? {}), ...filtros } });
+    this.respuesta.set(null); this.filas.set([]); this.origen.set(previo);
+    this.buscar(); window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+  protected volver(): void { const o = this.origen(); if (!o) return; this.secuencia++; this.cargando.set(false); this.error.set(null); this.restaurar(o); }
+
   protected cambiarVista(v: string): void {
     if (v === this.claveVista()) return;
     const habia = !!this.aplicada() && !this.pendientes();
+    this.contexto.set(null); this.origen.set(null);
     this.claveVista.set(v); this.orden.set(this.vista().orden); this.desc.set(this.vista().desc);
     this.secuencia++; this.cargando.set(false); this.respuesta.set(null); this.filas.set([]); this.aplicada.set(null); this.error.set(null); this.pagina.set(1);
     if (habia) this.buscar(); // la pestaña es otra vista de la misma búsqueda; con filtros sin aplicar espera a Buscar
@@ -151,11 +195,11 @@ export class ReporteComponent implements OnInit, OnDestroy {
 
   private async cargarCatalogos(): Promise<void> {
     const faltan = [...new Set(this.def.filtros.map((f) => f.catalogo).filter((c): c is NonNullable<FiltroReporte['catalogo']> => !!c && !this.catalogos()[c]))];
-    const tablas = { categorias: ['inventario', 'categoria_producto', 'id,nombre'], bodegas: ['inventario', 'bodega', 'id,nombre'], usuarios: ['seguridad', 'usuario', 'id,nombre,apellido_paterno,apellido_materno'] } as const;
+    const tablas = { categorias: ['inventario', 'categoria_producto', 'id,nombre'], bodegas: ['inventario', 'bodega', 'id,nombre'], usuarios: ['seguridad', 'usuario', 'id,nombre,apellido_paterno,apellido_materno'], motivos: ['ventas', 'motivo_cancelacion', 'id,nombre'] } as const;
     await Promise.all(faltan.map(async (c) => {
       const [esquema, tabla, campos] = tablas[c];
       const { data } = await this.sb.schema(esquema).from(tabla).select(campos).order('nombre').limit(500);
-      if (data) this.catalogos.update((x) => ({ ...x, [c]: (data as unknown as Record<string, string | number | null>[]).map((r) => ({ valor: String(r['id']), etiqueta: [r['nombre'], r['apellido_paterno'], r['apellido_materno']].filter(Boolean).join(' ') })) }));
+      if (data) this.catalogos.update((x) => ({ ...x, [c]: (data as unknown as Record<string, string | number | null>[]).map((r) => ({ valor: String(c === 'motivos' ? r['nombre'] : r['id']), etiqueta: [r['nombre'], r['apellido_paterno'], r['apellido_materno']].filter(Boolean).join(' ') })) }));
     }));
   }
   protected opciones(f: FiltroReporte): { valor: string; etiqueta: string }[] { return f.opciones ?? this.catalogos()[f.catalogo!] ?? []; }
@@ -184,7 +228,7 @@ export class ReporteComponent implements OnInit, OnDestroy {
     try {
       const r = await this.pedir(b, desde, this.tamano(), resumen);
       if (s !== this.secuencia) return;
-      this.respuesta.update((a) => (resumen || !a ? r : { ...r, indicadores: a.indicadores, grafica: a.grafica }));
+      this.respuesta.update((a) => (resumen || !a ? r : { ...r, indicadores: a.indicadores, grafica: a.grafica, costos: a.costos, unidades_distintas: a.unidades_distintas, totales: { ...a.totales, ...r.totales } }));
       this.filas.set(this.aFilas(r, desde));
     } catch (e) {
       if (s !== this.secuencia) return;
@@ -242,7 +286,7 @@ export class ReporteComponent implements OnInit, OnDestroy {
   }
   private textoFiltros(b: Busqueda): string {
     const p = b.filtros['desde'] ? [`Periodo: ${this.formato(b.filtros['desde'], 'dia')} a ${this.formato(b.filtros['hasta'], 'dia')}`] : [];
-    return [...p, ...this.filtrosVista().filter((f) => b.filtros[f.clave] !== undefined).map((f) => `${f.etiqueta}: ${f.tipo === 'corte' ? this.formato(b.filtros[f.clave], 'dia') : f.tipo === 'casilla' ? 'Sí' : f.tipo === 'opciones' ? (this.opciones(f).find((o) => o.valor === String(b.filtros[f.clave]))?.etiqueta ?? b.filtros[f.clave]) : b.filtros[f.clave]}`)].join(' · ');
+    return [...p, ...(this.contexto() ? [this.contexto()!.etiqueta] : []), ...this.filtrosVista().filter((f) => !this.contexto()?.filtros[f.clave]).filter((f) => b.filtros[f.clave] !== undefined).map((f) => `${f.etiqueta}: ${f.tipo === 'corte' ? this.formato(b.filtros[f.clave], 'dia') : f.tipo === 'casilla' ? 'Sí' : f.tipo === 'opciones' ? (this.opciones(f).find((o) => o.valor === String(b.filtros[f.clave]))?.etiqueta ?? b.filtros[f.clave]) : b.filtros[f.clave]}`)].join(' · ');
   }
 
   @HostListener('document:keydown', ['$event'])

@@ -42,20 +42,45 @@
         <div class="num">{{ formatMoneda(r.ventasAyer) }}</div>
         <div class="label">Ventas de ayer</div>
       </div>
-      <div class="dashboard-stat-card">
-        <div class="num">{{ formatMoneda(r.costoVendidoHoy) }}</div>
-        <div class="label">Costo de lo vendido hoy</div>
-      </div>
-      <div class="dashboard-stat-card" [class.dashboard-stat-danger]="r.margenBrutoHoy < 0">
-        <div class="num">{{ formatMoneda(r.margenBrutoHoy) }}</div>
-        <div class="label">Margen bruto de hoy ({{ margenPctHoy() | number: '1.0-0' }}%)</div>
-      </div>
+      @if (!conUtilidad) {
+        <div class="dashboard-stat-card">
+          <div class="num">{{ formatMoneda(r.costoVendidoHoy) }}</div>
+          <div class="label">Costo de lo vendido hoy</div>
+        </div>
+        <div class="dashboard-stat-card" [class.dashboard-stat-danger]="r.margenBrutoHoy < 0">
+          <div class="num">{{ formatMoneda(r.margenBrutoHoy) }}</div>
+          <div class="label">Margen bruto de hoy ({{ margenPctHoy() | number: '1.0-0' }}%)</div>
+        </div>
+      } @else if (utilidad(); as u) {
+        @if (u.netoConCosto !== 0 || u.costo !== 0) {
+          <div class="dashboard-stat-card">
+            <div class="num">{{ formatMoneda(u.costo) }}</div>
+            <div class="label">Costo de lo vendido hoy</div>
+          </div>
+          <div class="dashboard-stat-card" [class.dashboard-stat-danger]="u.utilidad < 0">
+            <div class="num">{{ formatMoneda(u.utilidad) }}</div>
+            <div class="label">{{ u.netoSinCosto !== 0 ? 'Utilidad parcial de hoy' : 'Utilidad bruta de hoy' }}{{ u.margen !== null ? ' (margen ' + (u.margen | number: '1.0-1') + '%)' : '' }}</div>
+          </div>
+        } @else {
+          <div class="dashboard-stat-card">
+            <div class="num" style="font-size:16px;">{{ u.neto === 0 ? '—' : 'Sin información suficiente' }}</div>
+            <div class="label">Utilidad bruta de hoy</div>
+          </div>
+        }
+      }
     </div>
-    <p class="hint" style="margin-top:0;">
-      El costo/margen solo considera renglones con producto del catálogo (usa el costo actual del
-      producto) — una "Venta simple" sin producto no tiene costo conocido y no se incluye. Estas
-      cifras son brutas: no restan devoluciones posteriores, igual que antes.
-    </p>
+    @if (!conUtilidad) {
+      <p class="hint" style="margin-top:0;">
+        El costo/margen solo considera renglones con producto del catálogo (usa el costo actual del
+        producto) — una "Venta simple" sin producto no tiene costo conocido y no se incluye. Estas
+        cifras son brutas: no restan devoluciones posteriores, igual que antes.
+      </p>
+    } @else if (utilidad(); as u) {
+      <p class="hint" style="margin-top:0;">
+        @if (u.netoSinCosto !== 0) {La utilidad solo considera {{ formatMoneda(u.netoConCosto) }} de {{ formatMoneda(u.neto) }} de venta neta{{ u.cobertura !== null ? ' (' + (u.cobertura | number: '1.0-1') + '%)' : '' }}; el resto no tiene costo registrado. }
+        Utilidad = venta neta como se cobró (Saurix no separa impuestos) − costo guardado al vender, con las devoluciones de hoy restadas. Es la misma cuenta del reporte Utilidad y margen.
+      </p>
+    }
   }
 }
 

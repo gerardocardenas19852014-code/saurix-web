@@ -16,6 +16,9 @@ import { MovimientoMasivoComponent } from './movimiento-masivo/movimiento-masivo
 import { exportarCsv } from '../../../shared/utils/csv.util';
 import { exportarTablaPdf } from '../../../shared/utils/pdf-tabla.util';
 import { formatearFechaDia, rpcDiaComercial } from '../../../shared/utils/dia-comercial.util';
+import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
+import { MotivosService, mensajeMotivo } from '../../../shared/motivos/motivos.service';
+import { MotivoElegido, SelectorMotivoComponent, faltaMotivo } from '../../../shared/motivos/selector-motivo.component';
 
 type TipoMovimiento = 'entrada' | 'traspaso' | 'salida';
 type TabMovimientosBodega = 'existencia' | 'historial' | 'transito';
@@ -137,7 +140,7 @@ export function evaluarAperturaMovimiento(
 @Component({
   selector: 'app-movimientos-bodega',
   standalone: true,
-  imports: [ReactiveFormsModule, SelectBuscableComponent, EscaneoCodigoComponent, DatePipe, MovimientoMasivoComponent],
+  imports: [ReactiveFormsModule, SelectBuscableComponent, EscaneoCodigoComponent, DatePipe, MovimientoMasivoComponent, SelectorMotivoComponent],
   templateUrl: './movimientos-bodega.component.html',
   styleUrl: './movimientos-bodega.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -631,6 +634,11 @@ export class MovimientosBodegaComponent implements OnInit, OnDestroy {
   // ── Modal "Nuevo movimiento" (reglas de negocio SIN CAMBIOS — ver
   // MovimientoInventarioService) ───────────────────────────────────────────
   protected readonly modalAbierto = signal(false);
+  /** 021 — motivo de la salida manual. */
+  protected readonly conMotivos = FUNCIONES_SERVIDOR.motivosOperacion;
+  protected readonly motivo = signal<MotivoElegido>({ motivoId: null, observacion: '' });
+  private readonly motivos = inject(MotivosService);
+  private claveSalida: string = crypto.randomUUID();
   protected readonly guardando = signal(false);
   /** Etiqueta a mostrar en el campo remoto de Producto cuando se precarga
    *  un valor programáticamente (seleccionarPorCodigo())
@@ -738,6 +746,7 @@ export class MovimientosBodegaComponent implements OnInit, OnDestroy {
     this.form.reset({ tipo, productoId: 0, bodegaOrigenId: 0, bodegaDestinoId: 0, cantidad: 1, nota: '', enTransito: false });
     this.productoPreseleccionadoEtiqueta.set(null);
     this.disponibleOrigen.set(null);
+    this.motivo.set({ motivoId: null, observacion: '' }); this.claveSalida = crypto.randomUUID();
     this.modalAbierto.set(true);
   }
 
@@ -770,6 +779,10 @@ export class MovimientosBodegaComponent implements OnInit, OnDestroy {
           return;
         }
       }
+      if (valor.tipo === 'salida' && this.conMotivos) {
+        const falta = faltaMotivo(this.motivo(), this.motivos.activos('MotivoSalida'));
+        if (falta) { this.toast.advertencia(falta); return; }
+      }
       const disponible = await this.movimientoService.existenciaEnBodega(valor.productoId, valor.bodegaOrigenId);
       if (valor.cantidad > disponible) {
         this.toast.advertencia(`Esa bodega solo tiene ${disponible} de existencia disponible para ese producto.`);
@@ -790,6 +803,19 @@ export class MovimientosBodegaComponent implements OnInit, OnDestroy {
     };
 
     this.guardando.set(true);
+    if (valor.tipo === 'salida' && this.conMotivos) {
+      // Misma función que el movimiento masivo, con una sola línea: motivo validado en el servidor y clave que evita duplicados.
+      const { error } = await this.sb.schema('inventario').rpc('fn_movimiento_masivo_registrar', {
+        p_tipo: 'salida', p_bodega_origen_id: bodegaOrigenId, p_bodega_destino_id: null, p_en_transito: false, p_nota: valor.nota || null,
+        p_lineas: [{ producto_id: valor.productoId, cantidad: valor.cantidad }], p_operacion_id: this.claveSalida, p_motivo_id: this.motivo().motivoId, p_observacion: this.motivo().observacion.trim() || null,
+      });
+      this.guardando.set(false);
+      if (error) { this.toast.error(mensajeMotivo(error, 'No se pudo registrar la salida.')); return; }
+      this.toast.exito('Salida registrada.');
+      this.modalAbierto.set(false);
+      this.refrescarTrasGuardar();
+      return;
+    }
     // "Marcar como en tránsito" solo aplica a Traspaso — resta de origen
     // ahora, pero el destino se abona después al confirmar la recepción.
     // Cualquier otro caso sigue igual que siempre, con registrar().

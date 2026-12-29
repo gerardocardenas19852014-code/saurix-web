@@ -1,0 +1,132 @@
+<div class="page-header">
+  <h1>Caja</h1>
+  @if (estado()?.abierta) {
+    <div class="page-actions">
+      <button type="button" class="btn-secondary small" [disabled]="ocupado()" (click)="nuevoMovimiento('entrada')">+ Entrada de efectivo</button>
+      <button type="button" class="btn-secondary small" [disabled]="ocupado()" (click)="nuevoMovimiento('salida')">− Salida de efectivo</button>
+      <button type="button" class="btn-primary small" [disabled]="ocupado()" (click)="prepararCierre()">Cerrar caja</button>
+    </div>
+  }
+</div>
+
+@if (cargando() && !estado()) {
+  <p class="empty">Consultando tu caja…</p>
+} @else if (error(); as e) {
+  <p class="empty" role="alert">{{ e }}</p>
+  <button type="button" class="btn-secondary small" (click)="consultar()">Intentar de nuevo</button>
+} @else {
+  @if (comprobante(); as c) {
+    <section class="caja-panel" role="status">
+      <h2>Caja {{ c.turno_id }} cerrada</h2>
+      <dl class="caja-lista">
+        <div><dt>Efectivo esperado</dt><dd>{{ formatMoneda(c.esperado ?? 0) }}</dd></div>
+        <div><dt>Efectivo contado</dt><dd>{{ formatMoneda(c.contado ?? 0) }}</dd></div>
+        <div class="caja-total" [class.caja-falta]="(c.diferencia ?? 0) < 0"><dt>{{ texto(c.diferencia) }}</dt><dd>{{ formatMoneda(c.diferencia ?? 0) }}</dd></div>
+      </dl>
+      <button type="button" class="btn-primary small" (click)="imprimir(c)">🖨️ Imprimir comprobante</button>
+    </section>
+  }
+
+  @if (puedePonerFondo()) {
+    <form class="caja-panel" (ngSubmit)="abrir()">
+      <h2>{{ estado()?.abierta ? 'Poner el fondo de caja' : 'Abrir caja' }}</h2>
+      <p class="hint">Escribe el efectivo con el que empiezas. Si cobras sin abrirla, Saurix abre la caja sola con fondo de $0.00.</p>
+      <div class="caja-fila">
+        <label>Fondo inicial <input type="text" inputmode="decimal" name="fondo" placeholder="0.00" [ngModel]="fondo()" (ngModelChange)="fondo.set($event)" /></label>
+        <button type="submit" class="btn-primary small" [disabled]="ocupado()">{{ estado()?.abierta ? 'Guardar fondo' : 'Abrir caja' }}</button>
+      </div>
+    </form>
+  }
+
+  @if (estado()?.abierta && d(); as x) {
+    <section class="caja-panel">
+      <h2>Efectivo que debe haber</h2>
+      <p class="hint">Caja {{ estado()!.turno_id }} · abierta el {{ fecha(estado()!.fecha_apertura!) }}</p>
+      <dl class="caja-lista">
+        @for (r of renglones; track r.clave) {<div><dt>{{ r.etiqueta }}</dt><dd>{{ formatMoneda(x[r.clave]) }}</dd></div>}
+        <div class="caja-total"><dt>Efectivo esperado</dt><dd>{{ formatMoneda(x.esperado) }}</dd></div>
+      </dl>
+      <p class="hint">No es efectivo en la caja: @for (r of otros; track r.clave) {{{ r.etiqueta }} {{ formatMoneda(x[r.clave]) }}{{ $last ? '.' : ' · ' }}}</p>
+      <button type="button" class="btn-secondary small" [disabled]="cargando()" (click)="consultar()">Actualizar</button>
+    </section>
+
+    @if (estado()!.movimientos?.length) {
+      <section class="caja-panel">
+        <h2>Entradas y salidas</h2>
+        <dl class="caja-lista">
+          @for (m of estado()!.movimientos; track m.id) {<div><dt>{{ m.concepto }}<small>{{ fecha(m.fecha) }}</small></dt><dd>{{ formatMoneda(m.tipo === 'entrada' ? m.monto : -m.monto) }}</dd></div>}
+        </dl>
+      </section>
+    }
+  }
+
+  <section class="caja-panel caja-panel-ancho">
+    <h2>Cierres anteriores</h2>
+    <p class="hint">{{ permisos.caja() ? 'De todos los usuarios de la empresa.' : 'Solo los tuyos.' }}</p>
+    <button type="button" class="btn-secondary small" [disabled]="ocupado()" (click)="buscarCierres(1)">🔍 Buscar</button>
+    @if (buscoCierres()) {
+      <div class="grid-table-scroll">
+        <table class="grid-table">
+          <thead><tr><th>Cierre</th><th>Usuario</th><th>Esperado</th><th>Contado</th><th>Diferencia</th><th>Observación</th><th></th></tr></thead>
+          <tbody>
+            @for (c of cierres(); track c.turno_id) {
+              <tr>
+                <td data-label="Cierre">{{ c.fecha_cierre ? fecha(c.fecha_cierre) : '—' }}</td><td data-label="Usuario">{{ c.usuario }}</td>
+                <td data-label="Esperado">{{ c.esperado === null ? '—' : formatMoneda(c.esperado) }}</td><td data-label="Contado">{{ c.contado === null ? 'Sin captura' : formatMoneda(c.contado) }}</td>
+                <td data-label="Diferencia">{{ c.diferencia === null ? 'Sin captura' : formatMoneda(c.diferencia) }}</td><td data-label="Observación">{{ c.observacion || '—' }}</td>
+                <td>@if (c.contado !== null) {<button type="button" class="btn-secondary small" (click)="imprimir(c)">🖨️ Imprimir</button>}</td>
+              </tr>
+            } @empty {<tr><td colspan="7"><p class="empty">Todavía no hay cierres.</p></td></tr>}
+          </tbody>
+        </table>
+      </div>
+      @if (paginas() > 1) {
+        <div class="grid-pagination">
+          <button type="button" [disabled]="paginaCierres() === 1 || ocupado()" (click)="buscarCierres(paginaCierres() - 1)">‹ Anterior</button><span>Página {{ paginaCierres() }} de {{ paginas() }}</span>
+          <button type="button" [disabled]="paginaCierres() === paginas() || ocupado()" (click)="buscarCierres(paginaCierres() + 1)">Siguiente ›</button>
+        </div>
+      }
+    }
+  </section>
+}
+
+@if (mov(); as m) {
+  <div class="modal-overlay show" (click)="mov.set(null)">
+    <form class="modal-box" style="max-width: 420px; width: 94%;" (click)="$event.stopPropagation()" (ngSubmit)="guardarMovimiento()">
+      <h3>{{ m.tipo === 'entrada' ? 'Entrada de efectivo' : 'Salida de efectivo' }}</h3>
+      <p class="hint">{{ m.tipo === 'entrada' ? 'Dinero que pones en la caja y no es una venta ni un abono.' : 'Retiros o gastos pagados con el dinero de la caja.' }}</p>
+      <div class="edit-form" style="margin-bottom: 18px;">
+        <label>Importe <input type="text" inputmode="decimal" name="monto" placeholder="0.00" [ngModel]="m.monto" (ngModelChange)="editarMov({ monto: $event })" /></label>
+        <label>Concepto <input type="text" name="concepto" maxlength="200" [ngModel]="m.concepto" (ngModelChange)="editarMov({ concepto: $event })" /></label>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" (click)="mov.set(null)">Cancelar</button>
+        <button type="submit" class="btn-primary" [disabled]="ocupado()">{{ ocupado() ? 'Guardando…' : 'Guardar' }}</button>
+      </div>
+    </form>
+  </div>
+}
+
+@if (cierre(); as c) {
+  <div class="modal-overlay show" (click)="cierre.set(null)">
+    <form class="modal-box" style="max-width: 460px; width: 94%;" (click)="$event.stopPropagation()" (ngSubmit)="cerrar()">
+      <h3>Cerrar caja</h3>
+      <dl class="caja-lista">
+        @for (r of renglones; track r.clave) {<div><dt>{{ r.etiqueta }}</dt><dd>{{ formatMoneda(d()![r.clave]) }}</dd></div>}
+        <div class="caja-total"><dt>Efectivo esperado</dt><dd>{{ formatMoneda(d()!.esperado) }}</dd></div>
+      </dl>
+      <div class="edit-form" style="margin: 14px 0 18px;">
+        <label>Efectivo contado <input type="text" inputmode="decimal" name="contado" placeholder="0.00" autocomplete="off" [ngModel]="c.contado" (ngModelChange)="editarCierre({ contado: $event })" /></label>
+        @if (diferencia() !== null) {
+          <p class="caja-diferencia" role="status" [class.caja-falta]="diferencia()! < 0">{{ texto(diferencia()) }}{{ diferencia() !== 0 ? ': ' + formatMoneda(diferencia()!) : '' }}</p>
+        }
+        <label>Observación {{ diferencia() ? '' : '(opcional)' }} <input type="text" name="observacion" maxlength="500" [ngModel]="c.observacion" (ngModelChange)="editarCierre({ observacion: $event })" /></label>
+      </div>
+      <p class="hint">Al cerrar no se puede cambiar. La siguiente venta abrirá una caja nueva.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" (click)="cierre.set(null)">Volver</button>
+        <button type="submit" class="btn-primary" [disabled]="ocupado()">{{ ocupado() ? 'Cerrando…' : 'Cerrar caja' }}</button>
+      </div>
+    </form>
+  </div>
+}

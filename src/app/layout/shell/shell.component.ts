@@ -18,6 +18,7 @@ import { ConfiguracionAparienciaService } from '../../shared/services/configurac
 import { Ticket } from '../../features/proyectos/kanban/ticket.model';
 import { ProyectoOpcion } from '../../features/proyectos/tableros/tablero-columna.model';
 import { Usuario, nombreCompletoUsuario } from '../../features/seguridad/usuarios/usuario.model';
+import { PermisosGerencialesService } from '../../core/services/permisos-gerenciales.service';
 
 /** Un resultado de búsqueda del asistente, clicable: navega directo a esa
  *  pantalla con el registro ya abierto (mismo patrón de deep link que
@@ -213,6 +214,8 @@ export class ShellComponent implements OnDestroy {
   private readonly configuracionApariencia = inject(ConfiguracionAparienciaService);
   /** Reportes activos y permitidos para este usuario (SAURIX-REP-001). */
   protected readonly reportes = inject(ReportesDisponiblesService);
+  protected readonly permisosGerenciales = inject(PermisosGerencialesService);
+  protected readonly funciones = FUNCIONES_SERVIDOR;
   /** Gatea el botón flotante del Asistente IA (ver ai-fab/ai-panel en la plantilla):
    *  si está apagado en Apariencia, el asistente no se muestra en ningún módulo. */
   protected readonly asistenteIaActivo = this.configuracionApariencia.asistenteIaActivo;
@@ -233,6 +236,7 @@ export class ShellComponent implements OnDestroy {
       this.menuMovilAbierto.set(false);
     });
     effect(() => { if (this.moduloActivo() === 'ventas') void this.reportes.confirmarPermisos(); });
+    effect(() => { if (FUNCIONES_SERVIDOR.costosPorPermiso && this.moduloActivo() === 'inventario') void this.permisosGerenciales.cargar(); }); // 015
     effect(() => {
       if (!this.asistenteIaActivo() && this.aiAbierto()) {
         this.aiAbierto.set(false);

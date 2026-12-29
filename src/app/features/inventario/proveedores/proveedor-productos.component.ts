@@ -13,6 +13,7 @@ import { Producto } from '../productos/producto.model';
 import { CategoriaProducto } from '../categorias-producto/categoria-producto.model';
 import { Proveedor } from './proveedor.model';
 import { ProductoProveedor } from './producto-proveedor.model';
+import { PermisosGerencialesService } from '../../../core/services/permisos-gerenciales.service';
 
 /** Una fila de la tabla: un Producto activo, con el precio de compra y
  *  tiempo de entrega que tiene para ESTE proveedor concreto (editables) —
@@ -64,6 +65,9 @@ type ColumnaOrdenProveedorProducto = 'nombre' | 'codigo';
 })
 export class ProveedorProductosComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
+  private readonly permisos = inject(PermisosGerencialesService);
+  /** 015 — sin permiso, los costos y lo que se calcula con ellos no se muestran (el servidor tampoco los entrega). */
+  protected readonly veCostos = this.permisos.veCostos;
   private readonly data = inject(DataClientService);
   private readonly sb = inject(SupabaseService).cliente;
   private readonly location = inject(Location);

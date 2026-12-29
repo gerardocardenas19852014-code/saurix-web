@@ -12,7 +12,7 @@
        Proveedor/Bodega/Estado/fechas solo actualiza el filtro en memoria
        hasta que se presione Buscar. -->
   <div class="grid-toolbar">
-    <button type="button" class="toolbar-btn" (click)="nuevaOrden()">+ Nueva orden</button>
+    @if (veCostos()) {<button type="button" class="toolbar-btn" (click)="nuevaOrden()">+ Nueva orden</button>}
     <button type="button" class="btn-primary small" [disabled]="cargando()" (click)="cambiarFiltro()">🔍 Buscar</button>
     <button type="button" class="btn-secondary small" (click)="limpiarFiltros()">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px; margin-right:4px;">
@@ -95,9 +95,11 @@
   <div class="page-header">
     <h1>{{ ordenActiva() ? ordenActiva()!.folio : 'Nueva orden de compra' }}</h1>
     <div class="page-actions">
-      <button type="button" class="btn-primary small" [disabled]="guardando()" (click)="guardar()">
-        {{ guardando() ? 'Guardando…' : 'Guardar' }}
-      </button>
+      @if (veCostos()) {
+        <button type="button" class="btn-primary small" [disabled]="guardando()" (click)="guardar()">
+          {{ guardando() ? 'Guardando…' : 'Guardar' }}
+        </button>
+      }
       <button type="button" class="btn-secondary small" (click)="volverALista()">← Volver</button>
     </div>
   </div>
@@ -137,7 +139,7 @@
 
   <h2 class="catalog-group-title">Productos</h2>
   @if (!puedeEditarItems()) {
-    <p class="hint" style="margin:0 0 12px;">Esta orden ya tiene mercancía recibida — las cantidades y costos de las líneas ya no se pueden editar.</p>
+    <p class="hint" style="margin:0 0 12px;">{{ veCostos() ? 'Esta orden ya tiene mercancía recibida — las cantidades y costos de las líneas ya no se pueden editar.' : 'Puedes recibir la mercancía. Para ver costos o cambiar la orden necesitas el permiso de costos.' }}</p>
   } @else {
     <!-- Barra de captura rápida — código/escaneo, nombre (autocomplete remoto)
          y cantidad, en ese orden, para poder escanear/teclear producto tras
@@ -184,8 +186,10 @@
           <th>Producto</th>
           <th>Unidad</th>
           <th>Cantidad</th>
-          <th>Costo unitario</th>
-          <th>Subtotal</th>
+          @if (veCostos()) {
+            <th>Costo unitario</th>
+            <th>Subtotal</th>
+          }
           @if (ordenActiva()) {
             <th>Recibido</th>
           }
@@ -228,6 +232,7 @@
                 {{ linea.cantidadTexto }}
               }
             </td>
+            @if (veCostos()) {
             <td data-label="Costo unitario">
               @if (puedeEditarItems()) {
                 <input
@@ -243,6 +248,7 @@
               }
             </td>
             <td data-label="Subtotal">{{ formatMoneda((+linea.cantidadTexto || 0) * (+linea.costoUnitarioTexto || 0)) }}</td>
+            }
             @if (ordenActiva()) {
               <td data-label="Recibido">{{ linea.cantidadRecibida }} / {{ linea.cantidadTexto }}</td>
             }
@@ -259,7 +265,7 @@
     </table>
   </div>
 
-  <p class="hint" style="text-align:right; font-weight:600; font-size:15px; margin-top:16px;">Total: {{ formatMoneda(totalOrden()) }}</p>
+  @if (veCostos()) {<p class="hint" style="text-align:right; font-weight:600; font-size:15px; margin-top:16px;">Total: {{ formatMoneda(totalOrden()) }}</p>}
 
   @if (ordenActiva(); as orden) {
     @if (orden.estado === 'pendiente' || orden.estado === 'recibida_parcial') {

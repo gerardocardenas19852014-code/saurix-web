@@ -20,6 +20,8 @@ import { OrdenCompraService, LineaRecepcion } from './orden-compra.service';
 import { OrdenCompraBorradorService } from './orden-compra-borrador.service';
 import { EscaneoCodigoComponent } from '../../../shared/components/escaneo-codigo/escaneo-codigo.component';
 import { fechaLocalISO, formatearFechaDia } from '../../../shared/utils/dia-comercial.util';
+import { monedaODato, numeroONulo } from '../../../shared/utils/costo.util';
+import { PermisosGerencialesService } from '../../../core/services/permisos-gerenciales.service';
 
 interface FilaOrdenCompra {
   id: number;
@@ -28,7 +30,8 @@ interface FilaOrdenCompra {
   bodegaNombre: string;
   fecha: string;
   estado: EstadoOrdenCompra;
-  total: number;
+  /** Vacío sin permiso de costos. */
+  total: number | null;
   /** true si estado es pendiente/recibida_parcial Y ya pasó su
    *  fechaEntregaEstimada. */
   vencida: boolean;
@@ -166,6 +169,10 @@ export class OrdenesCompraComponent implements OnInit, OnDestroy {
   protected readonly toast = inject(ToastService);
   protected readonly preferenciasGrid = inject(PreferenciasGridService);
   protected readonly formatMoneda = formatMoneda;
+  protected readonly monedaODato = monedaODato;
+  private readonly permisos = inject(PermisosGerencialesService);
+  /** 015 — sin permiso, los costos y lo que se calcula con ellos no se muestran (el servidor tampoco los entrega). */
+  protected readonly veCostos = this.permisos.veCostos;
   protected readonly etiquetaEstado = ETIQUETA_ESTADO;
   protected readonly claseEstado = CLASE_ESTADO;
 
@@ -279,7 +286,7 @@ export class OrdenesCompraComponent implements OnInit, OnDestroy {
     { campo: 'proveedorNombre', ordenable: false, etiqueta: 'Proveedor' },
     { campo: 'bodegaNombre', ordenable: false, etiqueta: 'Bodega destino' },
     { campo: 'fecha', ordenable: false, etiqueta: 'Fecha', formatear: (f) => formatearFechaDia(f.fecha) },
-    { campo: 'total', ordenable: false, etiqueta: 'Total', formatear: (f) => formatMoneda(f.total) },
+    { campo: 'total', ordenable: false, etiqueta: 'Total', formatear: (f) => monedaODato(f.total) },
     {
       campo: 'estado',
       etiqueta: 'Estado',
@@ -317,11 +324,11 @@ export class OrdenesCompraComponent implements OnInit, OnDestroy {
    *  fila "sin líneas todavía": 6 fijas (Código, Producto, Unidad,
    *  Cantidad, Costo unitario, Subtotal) + "Recibido" si la orden ya
    *  existe + acción "Quitar" si todavía se puede editar. */
-  protected readonly colspanItems = computed(() => 6 + (this.ordenActiva() ? 1 : 0) + (this.puedeEditarItems() ? 1 : 0));
+  protected readonly colspanItems = computed(() => (this.veCostos() ? 6 : 4) + (this.ordenActiva() ? 1 : 0) + (this.puedeEditarItems() ? 1 : 0));
 
   protected readonly puedeEditarItems = computed(() => {
     const orden = this.ordenActiva();
-    return !orden || orden.estado === 'pendiente';
+    return this.veCostos() && (!orden || orden.estado === 'pendiente'); // 015: capturar o cambiar una orden exige ver costos
   });
 
   protected readonly filasRecepcion = signal<FilaRecepcion[]>([]);
@@ -498,7 +505,7 @@ export class OrdenesCompraComponent implements OnInit, OnDestroy {
           bodegaNombre: this.nombreBodega(Number(f['bodega_destino_id'])),
           fecha: String(f['fecha']),
           estado,
-          total: Number(f['total']) || 0,
+          total: numeroONulo(f['total']),
           vencida:
             (estado === 'pendiente' || estado === 'recibida_parcial') &&
             !!fechaEntregaEstimada &&
@@ -557,6 +564,7 @@ export class OrdenesCompraComponent implements OnInit, OnDestroy {
   }
 
   nuevaOrden(): void {
+    if (!this.veCostos()) { this.toast.advertencia('Para capturar órdenes de compra necesitas el permiso de costos. Pídelo al administrador de tu empresa.'); return; }
     this.ordenActiva.set(null);
     this.form.reset({
       proveedorId: 0,
@@ -619,7 +627,7 @@ export class OrdenesCompraComponent implements OnInit, OnDestroy {
           unidadCompraNombre: info?.unidadCompraNombre ?? null,
           factorConversionCompra: info?.factorConversionCompra ?? null,
           cantidadTexto: String(i.cantidad),
-          costoUnitarioTexto: String(i.costoUnitario),
+          costoUnitarioTexto: String(i.costoUnitario ?? ''),
           cantidadRecibida: i.cantidadRecibida,
           unidadId: i.unidadId ?? null,
         };

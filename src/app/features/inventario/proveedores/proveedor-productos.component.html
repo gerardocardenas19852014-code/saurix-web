@@ -9,6 +9,9 @@
   Precio de compra y tiempo de entrega de cada producto con este proveedor. "★ Preferido" marca a este proveedor como el que usan Sugerencia de reposición y Compras por default para ese producto — se guarda de inmediato al hacer clic, sin esperar a "Guardar cambios".
 </p>
 
+@if (!veCostos()) {
+<p class="empty">Los precios de compra necesitan el permiso de costos. Pídelo al administrador de tu empresa.</p>
+} @else {
 <div class="grid-toolbar">
   <button type="button" class="btn-primary small" title="Buscar (Alt+B)" (click)="buscar()">🔍 Buscar</button>
   <button type="button" class="btn-secondary small" title="Limpiar filtros (Alt+L)" (click)="limpiarFiltros()">
@@ -133,4 +136,5 @@
       }
     </div>
   }
+}
 }

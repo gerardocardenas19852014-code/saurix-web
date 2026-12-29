@@ -1,3 +1,4 @@
+import { FUNCIONES_SERVIDOR } from '../../core/config/funciones-servidor';
 import { REPORTES } from '../reportes/reportes-disponibles.service';
 
 export interface DestinoPaleta {
@@ -23,6 +24,7 @@ export const DESTINOS: DestinoPaleta[] = [
 
   { label: 'Inicio', grupo: 'Seguridad', ruta: '/seguridad', icono: '⌂' },
   { label: 'Usuarios', grupo: 'Seguridad', ruta: '/seguridad/usuarios', icono: '👥' },
+  { label: 'Roles y permisos', grupo: 'Seguridad', ruta: '/seguridad/roles', icono: '🔑' },
   { label: 'Empresas', grupo: 'Seguridad', ruta: '/seguridad/empresas', icono: '🏢' },
 
   // Mandato 91.4.3 — módulo interno Catálogos generales (solo administradores de Saurix).
@@ -86,8 +88,11 @@ export const DESTINOS: DestinoPaleta[] = [
   { label: 'Categorías de producto', grupo: 'Inventario', ruta: '/inventario/categorias-producto', icono: '🏷️' },
   { label: 'Unidades de medida', grupo: 'Inventario', ruta: '/inventario/unidades-medida', icono: '📏' },
   { label: 'Tipos de lista de precio', grupo: 'Inventario', ruta: '/inventario/tipos-lista-precio', icono: '💲' },
+  ...(FUNCIONES_SERVIDOR.motivosOperacion ? [{ label: 'Motivos de salida', grupo: 'Inventario', ruta: '/inventario/motivos-salida', icono: '📤' }] : []),
   { label: 'Inicio', grupo: 'Ventas', ruta: '/ventas', icono: '⌂' },
   { label: 'Cobro', grupo: 'Ventas', ruta: '/ventas/cobro', icono: '🧾' },
+  ...(FUNCIONES_SERVIDOR.cierreCaja ? [{ label: 'Caja', grupo: 'Ventas', ruta: '/ventas/caja', icono: '💵' }] : []),
+  ...(FUNCIONES_SERVIDOR.motivosOperacion ? [{ label: 'Motivos de cancelación', grupo: 'Ventas', ruta: '/ventas/motivos-cancelacion', icono: '🚫' }] : []),
   { label: 'Historial de ventas', grupo: 'Ventas', ruta: '/ventas/historial', icono: '🧾' },
   { label: 'Dashboard de ventas', grupo: 'Ventas', ruta: '/ventas/dashboard', icono: '📊' },
   { label: 'Cotizaciones', grupo: 'Ventas', ruta: '/ventas/cotizaciones', icono: '📝' },

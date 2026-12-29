@@ -72,7 +72,7 @@
        en el servidor solo para columnas propias del producto. -->
   <app-data-table
     [tamanoPagina]="preferenciasGrid.tamanoPagina()"
-    [columnas]="columnas"
+    [columnas]="columnas()"
     [filas]="productos()"
     [cargando]="cargando()"
     [modoServidor]="true"
@@ -239,10 +239,18 @@
 
         @if (pestanaActiva() === 'precios') {
           <div class="edit-form form-grid-2col" style="margin-bottom: 4px;">
-            <label>
-              Costo
-              <input type="number" step="0.01" min="0" formControlName="costo" />
-            </label>
+            @if (veCostos()) {
+              <label>
+                Costo
+                <input type="number" step="0.01" min="0" formControlName="costo" />
+              </label>
+              @if (form.controls.costo.value === 0 && !form.controls.esServicio.value) {
+                <label class="checkbox-inline full-span">
+                  <input type="checkbox" formControlName="costoCeroDocumentado" />
+                  El costo de verdad es $0.00 (regalo o promoción). Sin marcar, sus ventas no cuentan para la utilidad.
+                </label>
+              }
+            }
 
             <label>
               Precio de venta
@@ -366,7 +374,7 @@
                 <th>Nombre</th>
                 <th>Categoría</th>
                 <th>Unidad</th>
-                <th>Costo</th>
+                @if (veCostos()) {<th>Costo</th>}
                 <th>Precio</th>
                 <th>Estado</th>
               </tr>
@@ -379,7 +387,7 @@
                   <td>{{ fila.nombre || '—' }}</td>
                   <td>{{ fila.categoriaTexto || '—' }}</td>
                   <td>{{ fila.unidadTexto || '—' }}</td>
-                  <td>{{ fila.costoTexto || '—' }}</td>
+                  @if (veCostos()) {<td>{{ fila.costoTexto || '—' }}</td>}
                   <td>{{ fila.precioTexto || '—' }}</td>
                   <td>
                     @if (fila.error) {

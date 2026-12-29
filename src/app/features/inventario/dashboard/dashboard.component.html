@@ -11,10 +11,12 @@
   <p class="empty">Cargando…</p>
 } @else {
   <div class="dashboard-stats" style="margin-bottom:24px;">
-    <div class="dashboard-stat-card">
-      <div class="num">{{ valorTotalFormateado() }}</div>
-      <div class="label">Valor total del inventario</div>
-    </div>
+    @if (veCostos()) {
+      <div class="dashboard-stat-card">
+        <div class="num">{{ valorTotalFormateado() }}</div>
+        <div class="label">Valor total del inventario</div>
+      </div>
+    }
     <a class="dashboard-stat-card" routerLink="/inventario/valor-stock" style="text-decoration:none; color:inherit;">
       <div class="num" [style.color]="totalStockBajo() > 0 ? 'var(--danger)' : null">{{ totalStockBajo() }}</div>
       <div class="label">Productos en stock bajo</div>
