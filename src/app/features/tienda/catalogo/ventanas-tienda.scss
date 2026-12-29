@@ -1,0 +1,430 @@
+/* 033 — ventanas de la tienda (opciones del producto, datos, revisión, compartir, imagen) y confeti. Los colores --t, --b, --c, --f, --e, --p, --x
+ * se definen en :host de catalogo-tienda.component.scss. */
+// ── Overlay / paneles ───────────────────────────────────────────────
+.tienda-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+  display: flex;
+  justify-content: flex-end;
+  z-index: 1000;
+}
+
+.tienda-cerrar {
+  border: none;
+  background: none;
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.tienda-enviar-boton {
+  border: none;
+  background: var(--p);
+  color: var(--x);
+  border-radius: 10px;
+  padding: 12px;
+  font-size: 1rem;
+  cursor: pointer;
+  width: 100%;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.tienda-nota-manual {
+  font-size: 0.78rem;
+  color: var(--t);
+  margin-top: 10px;
+}
+
+// ── Modal (opciones de producto / datos del cliente) ───────────────
+.tienda-modal {
+  margin: auto;
+  width: min(420px, 92vw);
+  max-height: 88vh;
+  overflow-y: auto;
+  background: var(--c);
+  border-radius: 14px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tienda-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+
+  h3 {
+    margin: 0;
+  }
+}
+
+.tienda-modal-resumen {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.tienda-modal-foto-contenedor {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.tienda-modal-foto {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: var(--f);
+
+  &-vacia {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2rem;
+  }
+}
+
+.tienda-modal-resumen-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tienda-modal-precio-base {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--p);
+}
+
+.tienda-modal-descripcion {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--t);
+}
+
+/* Solo el modal de "elegir opciones" (.tienda-modal-opciones) se ensancha
+ * y pone foto/información lado a lado en escritorio — los demás modales
+ * (datos del cliente, menú QR) siguen angostos, tal cual. */
+@media (min-width: 640px) {
+  .tienda-modal-opciones {
+    width: min(620px, 92vw);
+  }
+
+  .tienda-modal-opciones .tienda-modal-resumen {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+
+  .tienda-modal-opciones .tienda-modal-foto-contenedor {
+    width: 220px;
+    aspect-ratio: 4 / 3;
+  }
+}
+
+.tienda-imagen-ampliada {
+  position: relative;
+  margin: auto;
+  max-width: 92vw;
+  max-height: 92vh;
+
+  img {
+    display: block;
+    max-width: 92vw;
+    max-height: 92vh;
+    border-radius: 12px;
+    object-fit: contain;
+    background: var(--c);
+  }
+
+  &-cerrar {
+    position: absolute;
+    top: -14px;
+    right: -14px;
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    border: none;
+    background: #fff;
+    color: #111827;
+    font-size: 1rem;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  }
+}
+
+.tienda-modal-grupo {
+  margin-bottom: 10px;
+
+  h4 {
+    margin: 0 0 6px;
+    font-size: 0.9rem;
+  }
+}
+
+.tienda-modal-requerido {
+  color: var(--e);
+  font-weight: normal;
+  font-size: 0.8rem;
+}
+
+.tienda-modal-valor {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.tienda-modal-valor-precio {
+  margin-left: auto;
+  color: var(--t);
+}
+
+.tienda-modal-cantidad {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 10px 0;
+}
+
+.tienda-modal-cantidad-stepper {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  button {
+    border: 1px solid var(--b);
+    background: var(--f);
+    border-radius: 6px;
+    width: 34px;
+    height: 34px;
+    cursor: pointer;
+  }
+}
+
+.tienda-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.tienda-modal-footer-envio {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.tienda-modal-boton-agregar {
+  /* Un solo botón grande "Agregar • $precio" (antes: precio aparte +
+   * botón "Agregar al carrito" más chico) — mismo .tienda-enviar-boton de
+   * siempre, solo más grande/negrita para que se note como CTA principal
+   * del modal, igual al patrón de apps de pedidos. */
+  font-size: 1.1rem;
+  font-weight: 700;
+  padding: 16px;
+}
+
+.tienda-campo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+  font-size: 0.9rem;
+
+  input,
+  textarea {
+    padding: 9px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--b);
+    font-family: inherit;
+    font-size: 16px; // ver nota en .tienda-busqueda input
+    resize: vertical;
+  }
+}
+
+// ── Dirección por GPS (dentro del modal "Tus datos") ────────────────
+.tienda-ubicacion-boton {
+  border: 1px dashed var(--b);
+  border-radius: 8px;
+  padding: 10px;
+  background: var(--f);
+  cursor: pointer;
+  text-align: center;
+  font-size: 0.9rem;
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+}
+
+.tienda-ubicacion-error {
+  margin: 0;
+  color: var(--e);
+  font-size: 0.78rem;
+}
+
+.tienda-ubicacion-lista {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: var(--f);
+  font-size: 0.9rem;
+
+  button {
+    border: none;
+    background: none;
+    color: var(--e);
+    text-decoration: underline;
+    cursor: pointer;
+    font-size: 0.8rem;
+  }
+}
+
+.tienda-minimo-aviso {
+  margin: 0 0 8px;
+  font-size: 0.85rem;
+  color: var(--e);
+  text-align: center;
+}
+
+.tienda-resumen {
+  background: var(--f);
+  border-radius: 8px;
+  padding: 10px 12px;
+
+  > span:first-child {
+    font-weight: 600;
+  }
+}
+
+.tienda-resumen-lineas {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0;
+}
+
+.tienda-resumen-linea {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+
+.tienda-resumen-opcion {
+  font-size: 0.78rem;
+  color: var(--t);
+  padding-left: 12px;
+}
+
+.tienda-resumen-total {
+  display: flex;
+  justify-content: space-between;
+  border-top: 1px solid var(--b);
+  padding-top: 6px;
+  margin-top: 6px;
+  font-weight: 600;
+}
+
+.tienda-compartir-link {
+  background: var(--f);
+  border-radius: 8px;
+  padding: 10px;
+  font-size: 0.85rem;
+  word-break: break-all;
+  text-align: center;
+  margin: 0 0 10px;
+}
+
+.tienda-compartir-qr {
+  display: block;
+  width: 180px;
+  height: 180px;
+  margin: 14px auto;
+  border-radius: 8px;
+  border: 1px solid var(--b);
+}
+
+.tienda-envio-info {
+  margin: 6px 0 0;
+  font-size: 0.85rem;
+  color: var(--t);
+
+  &.tienda-envio-fuera-zona {
+    color: var(--e);
+  }
+}
+
+// ── Confeti al mandar el pedido (ver mostrarConfeti() en el .ts) — cada
+// pieza cae desde arriba con su propia posición horizontal y retraso
+// (nth-child, sin JS/aleatoriedad), puramente decorativo. ──────────────
+.tienda-confeti {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 500;
+}
+
+.tienda-confeti-pieza {
+  position: absolute;
+  top: -40px;
+  font-size: 1.8rem;
+  animation: tienda-confeti-caer 1.8s ease-in forwards;
+
+  @for $i from 1 through 8 {
+    &:nth-child(#{$i}) {
+      left: #{$i * 11}%;
+      animation-delay: #{$i * 0.07}s;
+    }
+  }
+}
+
+@keyframes tienda-confeti-caer {
+  100% {
+    transform: translateY(100vh) rotate(360deg);
+    opacity: 0;
+  }
+}
+
+/* 91.4.3.12 (H-15/H-17): error del paso y aviso de horario. */
+.tienda-error-paso {
+  margin: 4px 0 0;
+  color: #b42318;
+  font-weight: 600;
+  font-size: 13px;
+}
+.tienda-aviso-horario {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fff7e6;
+  color: #7a4b00;
+  font-size: 13px;
+}
+
+/* D-H16: aviso de carrito recuperado o con cambios. */
+.tienda-aviso-carrito {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 16px;
+}

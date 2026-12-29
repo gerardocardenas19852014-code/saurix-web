@@ -64,7 +64,7 @@ function calcularIconoMetodoPago(metodo: string): string {
   standalone: true,
   imports: [RouterLink, ReactiveFormsModule, DecimalPipe, NgTemplateOutlet],
   templateUrl: './catalogo-tienda.component.html',
-  styleUrl: './catalogo-tienda.component.scss',
+  styleUrls: ['./catalogo-tienda.component.scss', './ventanas-tienda.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   // Estabilización 005: el color de marca se define en la raíz para que lo hereden también el encabezado, el panel del
   // pedido, la barra inferior y los modales (antes solo lo recibía el catálogo y el resto quedaba en el azul por omisión).

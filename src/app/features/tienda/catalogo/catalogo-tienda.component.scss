@@ -1,5 +1,14 @@
 :host {
   display: block;
+  /* 033: cada color con su valor claro se escribe una vez; en oscuro solo cambian los nombres de abajo. */
+  --t: var(--texto-tenue, #6b7280);
+  --b: var(--borde, #e5e7eb);
+  --c: var(--fondo-tarjeta, #fff);
+  --f: var(--fondo-sutil, #f3f4f6);
+  --e: var(--color-error, #b91c1c);
+  --p: var(--color-primario, #2563eb);
+  --x: var(--color-texto-banner, #fff);
+  --q: var(--color-texto-banner, var(--p));
 }
 
 /* Estabilización 005 — la estructura (encabezado fijo, columnas, panel «Tu pedido», vista completa y barra inferior) vive en
@@ -25,7 +34,7 @@
 
 .tienda-estado {
   text-align: center;
-  color: var(--texto-tenue, #6b7280);
+  color: var(--t);
   padding: 40px 16px;
 
   a {
@@ -33,9 +42,6 @@
     margin-top: 10px;
   }
 
-  /* Estados chicos de la carga del catálogo (buscando/error/fin) — no
-   * deben verse como la pantalla completa de "cargando…"/error inicial,
-   * son solo una franja debajo de la cuadrícula ya cargada. */
   &-chica {
     padding: 16px;
     font-size: 0.9rem;
@@ -54,9 +60,9 @@
 }
 
 .tienda-cargar-mas-boton {
-  border: 1px solid var(--borde, #e5e7eb);
-  background: var(--fondo-tarjeta, #fff);
-  color: var(--color-primario, #2563eb);
+  border: 1px solid var(--b);
+  background: var(--c);
+  color: var(--p);
   font-weight: 600;
   padding: 10px 28px;
   border-radius: 999px;
@@ -83,15 +89,9 @@
 }
 
 @keyframes tienda-pulso-carrito {
-  0% {
-    transform: scale(1);
-  }
   30% {
     transform: scale(1.18);
     background: rgba(255, 255, 255, 0.35);
-  }
-  100% {
-    transform: scale(1);
   }
 }
 
@@ -107,16 +107,16 @@
 .tienda-agrupar-etiqueta {
   margin-right: 8px;
   font-size: 0.85rem;
-  color: var(--texto-tenue, #6b7280);
+  color: var(--t);
 }
 
 .tienda-agrupar-toggle button {
-  border: 1px solid var(--borde, #e5e7eb);
-  background: var(--fondo-tarjeta, #fff);
+  border: 1px solid var(--b);
+  background: var(--c);
   padding: 6px 12px;
   font-size: 0.85rem;
   cursor: pointer;
-  color: var(--texto-tenue, #6b7280);
+  color: var(--t);
 
   &:first-of-type {
     border-radius: 8px 0 0 8px;
@@ -128,9 +128,9 @@
   }
 
   &.activo {
-    background: var(--color-primario, #2563eb);
-    border-color: var(--color-primario, #2563eb);
-    color: var(--color-texto-banner, #fff);
+    background: var(--p);
+    border-color: var(--p);
+    color: var(--x);
   }
 }
 
@@ -139,25 +139,25 @@
 .tienda-vista-toggle {
   display: flex;
   flex-shrink: 0;
-  border: 1px solid var(--borde, #e5e7eb);
+  border: 1px solid var(--b);
   border-radius: 10px;
   overflow: hidden;
 
   button {
     border: none;
-    background: var(--fondo-tarjeta, #fff);
+    background: var(--c);
     padding: 0 14px;
     font-size: 1.1rem;
     line-height: 1;
     cursor: pointer;
-    color: var(--texto-tenue, #6b7280);
+    color: var(--t);
 
     &:first-child {
-      border-right: 1px solid var(--borde, #e5e7eb);
+      border-right: 1px solid var(--b);
     }
 
     &.activo {
-      background: var(--fondo-sutil, #f3f4f6);
+      background: var(--f);
       color: inherit;
     }
   }
@@ -187,11 +187,11 @@
     flex: 1;
     height: 2px;
     max-width: 70px;
-    background: linear-gradient(90deg, transparent, var(--color-primario, #2563eb));
+    background: linear-gradient(90deg, transparent, var(--p));
   }
 
   &::after {
-    background: linear-gradient(90deg, var(--color-primario, #2563eb), transparent);
+    background: linear-gradient(90deg, var(--p), transparent);
   }
 }
 
@@ -201,7 +201,7 @@
   font-size: 0.95rem;
   font-weight: 700;
   color: #fff;
-  background: var(--color-primario, #2563eb);
+  background: var(--p);
   padding: 6px 18px;
   border-radius: 999px;
   white-space: nowrap;
@@ -353,10 +353,10 @@
 }
 
 .tienda-tarjeta {
-  border: 1px solid var(--borde, #e5e7eb);
+  border: 1px solid var(--b);
   border-radius: 16px;
   overflow: hidden;
-  background: var(--fondo-tarjeta, #fff);
+  background: var(--c);
   display: flex;
   flex-direction: column;
   box-shadow: 0 3px 16px rgba(0, 0, 0, 0.09);
@@ -400,9 +400,12 @@
 
 .tienda-tarjeta-foto-contenedor {
   position: relative;
+  overflow: hidden;
+}
+.tienda-tarjeta-foto-contenedor,
+.tienda-tarjeta-foto {
   width: 100%;
   aspect-ratio: 4 / 3;
-  overflow: hidden;
 }
 
 // Botón invisible que envuelve toda la foto (antes solo la "+" chica de la
@@ -423,15 +426,13 @@
 }
 
 .tienda-tarjeta-foto {
-  width: 100%;
-  aspect-ratio: 4 / 3;
   // "contain" (no "cover"): las fotos de los productos no siempre tienen
   // la misma proporción (hay bolis angostos y alargados, otros más
   // cuadrados) — con "cover" se veían recortadas/con espacios en blanco
   // raros según la forma de cada foto; con "contain" siempre se ve la
   // foto completa, nomás con el fondo rellenando lo que sobra.
   object-fit: contain;
-  background: var(--fondo-sutil, #f3f4f6);
+  background: var(--f);
   transition: transform 0.35s ease;
 
   &-vacia {
@@ -480,7 +481,7 @@
   p {
     margin: 0;
     font-size: 0.85rem;
-    color: var(--texto-tenue, #6b7280);
+    color: var(--t);
     overflow: hidden;
     text-overflow: ellipsis;
     display: -webkit-box;
@@ -499,7 +500,7 @@
 
 .tienda-tarjeta-agotado-badge {
   font-size: 0.75rem;
-  color: var(--texto-tenue, #6b7280);
+  color: var(--t);
 }
 
 .tienda-tarjeta-acciones {
@@ -513,11 +514,13 @@
   width: 100%;
 }
 
-.tienda-tarjeta-agregar {
+/* «Agregar» y «Quitar»: el mismo botón, uno del color de la tienda y otro en rojo. */
+.tienda-tarjeta-agregar,
+.tienda-tarjeta-quitar {
   width: 100%;
   border: none;
-  background: var(--color-primario, #2563eb);
-  color: var(--color-texto-banner, #fff);
+  background: var(--p);
+  color: var(--x);
   border-radius: 8px;
   padding: 10px 12px;
   font-size: 0.9rem;
@@ -526,18 +529,10 @@
 }
 
 .tienda-tarjeta-quitar {
-  /* Mismo "look" que .tienda-tarjeta-agregar (relleno, sin borde, mismas
-   * esquinas) nomás que en rojo — para que se vea como un botón hermano del
-   * de Agregar, ahora justo debajo. */
-  width: 100%;
-  border: none;
-  background: var(--color-error, #b91c1c);
+  background: var(--e);
   color: #fff;
-  border-radius: 8px;
   padding: 8px 12px;
   font-size: 0.85rem;
-  font-weight: 600;
-  cursor: pointer;
 }
 
 .tienda-tarjeta-stepper {
@@ -561,29 +556,11 @@
   flex-shrink: 0;
 }
 
-.tienda-tarjeta-stepper-boton {
-  width: 38px;
-  height: 38px;
-  flex-shrink: 0;
-  border-radius: 8px;
-  border: 1px solid var(--borde, #e5e7eb);
-  background: var(--fondo-tarjeta, #fff);
-  color: var(--color-texto-banner, var(--color-primario, #2563eb));
-  font-size: 1.2rem;
-  line-height: 1;
-  font-weight: 700;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
+.tienda-tarjeta-stepper-boton,
 .tienda-tarjeta-stepper-cantidad {
-  min-width: 30px;
   height: 38px;
-  padding: 0 6px;
   border-radius: 8px;
-  border: 1px solid var(--borde, #e5e7eb);
+  border: 1px solid var(--b);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -591,11 +568,26 @@
   font-size: 0.95rem;
 }
 
+.tienda-tarjeta-stepper-cantidad {
+  min-width: 30px;
+  padding: 0 6px;
+}
+
+.tienda-tarjeta-stepper-boton {
+  width: 38px;
+  flex-shrink: 0;
+  background: var(--c);
+  color: var(--q);
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
 .tienda-tarjeta-stepper-precio {
   flex-shrink: 0;
   font-weight: 700;
   font-size: 1.1rem;
-  color: var(--color-texto-banner, var(--color-primario, #2563eb));
+  color: var(--q);
   white-space: nowrap;
 
   sup {
@@ -607,476 +599,6 @@
 .tienda-pie-portal {
   text-align: center;
   margin-top: 24px;
-}
-
-// ── Overlay / paneles ───────────────────────────────────────────────
-.tienda-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.4);
-  display: flex;
-  justify-content: flex-end;
-  z-index: 1000;
-}
-
-.tienda-cerrar {
-  border: none;
-  background: none;
-  font-size: 1.1rem;
-  cursor: pointer;
-}
-
-.tienda-enviar-boton {
-  border: none;
-  background: var(--color-primario, #2563eb);
-  color: var(--color-texto-banner, #fff);
-  border-radius: 10px;
-  padding: 12px;
-  font-size: 1rem;
-  cursor: pointer;
-  width: 100%;
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-}
-
-.tienda-nota-manual {
-  font-size: 0.78rem;
-  color: var(--texto-tenue, #6b7280);
-  margin-top: 10px;
-}
-
-// ── Modal (opciones de producto / datos del cliente) ───────────────
-.tienda-modal {
-  margin: auto;
-  width: min(420px, 92vw);
-  max-height: 88vh;
-  overflow-y: auto;
-  background: var(--fondo-tarjeta, #fff);
-  border-radius: 14px;
-  padding: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.tienda-modal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
-
-  h3 {
-    margin: 0;
-  }
-}
-
-.tienda-modal-resumen {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-
-.tienda-modal-foto-contenedor {
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  border-radius: 10px;
-  overflow: hidden;
-  flex-shrink: 0;
-}
-
-.tienda-modal-foto {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  background: var(--fondo-sutil, #f3f4f6);
-
-  &-vacia {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 2rem;
-  }
-}
-
-.tienda-modal-resumen-info {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.tienda-modal-precio-base {
-  margin: 0;
-  font-size: 1.15rem;
-  font-weight: 700;
-  color: var(--color-primario, #2563eb);
-}
-
-.tienda-modal-descripcion {
-  margin: 0;
-  font-size: 0.85rem;
-  color: var(--texto-tenue, #6b7280);
-}
-
-/* Solo el modal de "elegir opciones" (.tienda-modal-opciones) se ensancha
- * y pone foto/información lado a lado en escritorio — los demás modales
- * (datos del cliente, menú QR) siguen angostos, tal cual. */
-@media (min-width: 640px) {
-  .tienda-modal-opciones {
-    width: min(620px, 92vw);
-  }
-
-  .tienda-modal-opciones .tienda-modal-resumen {
-    flex-direction: row;
-    align-items: flex-start;
-  }
-
-  .tienda-modal-opciones .tienda-modal-foto-contenedor {
-    width: 220px;
-    aspect-ratio: 4 / 3;
-  }
-}
-
-.tienda-imagen-ampliada {
-  position: relative;
-  margin: auto;
-  max-width: 92vw;
-  max-height: 92vh;
-
-  img {
-    display: block;
-    max-width: 92vw;
-    max-height: 92vh;
-    border-radius: 12px;
-    object-fit: contain;
-    background: var(--fondo-tarjeta, #fff);
-  }
-
-  &-cerrar {
-    position: absolute;
-    top: -14px;
-    right: -14px;
-    width: 32px;
-    height: 32px;
-    border-radius: 999px;
-    border: none;
-    background: #fff;
-    color: #111827;
-    font-size: 1rem;
-    cursor: pointer;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
-  }
-}
-
-.tienda-modal-grupo {
-  margin-bottom: 10px;
-
-  h4 {
-    margin: 0 0 6px;
-    font-size: 0.9rem;
-  }
-}
-
-.tienda-modal-requerido {
-  color: var(--color-error, #b91c1c);
-  font-weight: normal;
-  font-size: 0.8rem;
-}
-
-.tienda-modal-valor {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 0;
-  font-size: 0.9rem;
-  cursor: pointer;
-}
-
-.tienda-modal-valor-precio {
-  margin-left: auto;
-  color: var(--texto-tenue, #6b7280);
-}
-
-.tienda-modal-cantidad {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin: 10px 0;
-}
-
-.tienda-modal-cantidad-stepper {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-
-  button {
-    border: 1px solid var(--borde, #e5e7eb);
-    background: var(--fondo-sutil, #f3f4f6);
-    border-radius: 6px;
-    width: 34px;
-    height: 34px;
-    cursor: pointer;
-  }
-}
-
-.tienda-modal-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-top: 8px;
-}
-
-.tienda-modal-footer-envio {
-  flex-direction: column;
-  align-items: stretch;
-}
-
-.tienda-modal-boton-agregar {
-  /* Un solo botón grande "Agregar • $precio" (antes: precio aparte +
-   * botón "Agregar al carrito" más chico) — mismo .tienda-enviar-boton de
-   * siempre, solo más grande/negrita para que se note como CTA principal
-   * del modal, igual al patrón de apps de pedidos. */
-  font-size: 1.1rem;
-  font-weight: 700;
-  padding: 16px;
-}
-
-.tienda-campo {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-bottom: 10px;
-  font-size: 0.9rem;
-
-  input,
-  textarea {
-    padding: 9px 10px;
-    border-radius: 8px;
-    border: 1px solid var(--borde, #e5e7eb);
-    font-family: inherit;
-    font-size: 16px; // ver nota en .tienda-busqueda input
-    resize: vertical;
-  }
-}
-
-// ── Dirección por GPS (dentro del modal "Tus datos") ────────────────
-.tienda-ubicacion-boton {
-  border: 1px dashed var(--borde, #e5e7eb);
-  border-radius: 8px;
-  padding: 10px;
-  background: var(--fondo-sutil, #f3f4f6);
-  cursor: pointer;
-  text-align: center;
-  font-size: 0.9rem;
-
-  &:disabled {
-    opacity: 0.6;
-    cursor: default;
-  }
-}
-
-.tienda-ubicacion-error {
-  margin: 0;
-  color: var(--color-error, #b91c1c);
-  font-size: 0.78rem;
-}
-
-.tienda-ubicacion-lista {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 9px 10px;
-  border-radius: 8px;
-  background: var(--fondo-sutil, #f3f4f6);
-  font-size: 0.9rem;
-
-  button {
-    border: none;
-    background: none;
-    color: var(--color-error, #b91c1c);
-    text-decoration: underline;
-    cursor: pointer;
-    font-size: 0.8rem;
-  }
-}
-
-// ── Horario, métodos de pago, volver a pedir, mínimo, resumen ──
-// (el "look" de .tienda-compartir-boton/.tienda-carrito-boton ya se definió
-// arriba, junto con .tienda-header/.tienda-hero.
-
-.tienda-horario-badge {
-  display: inline-block;
-  margin: 0 0 10px;
-  font-size: 0.85rem;
-  color: var(--texto-tenue, #6b7280);
-
-  &.tienda-horario-cerrado {
-    color: var(--color-error, #b91c1c);
-  }
-}
-
-.tienda-metodos-pago {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin: 0 0 10px;
-}
-
-.tienda-metodos-pago-etiqueta {
-  font-size: 0.85rem;
-  color: var(--texto-tenue, #6b7280);
-}
-
-.tienda-metodo-pago-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: var(--fondo-sutil, #f3f4f6);
-  border-radius: 999px;
-  padding: 3px 10px;
-  font-size: 0.85rem;
-}
-
-.tienda-volver-pedir {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  background: var(--fondo-sutil, #f3f4f6);
-  border-radius: 10px;
-  padding: 10px 14px;
-  margin-bottom: 16px;
-  font-size: 0.9rem;
-
-  button {
-    flex-shrink: 0;
-    border: none;
-    background: var(--color-primario, #2563eb);
-    color: var(--color-texto-banner, #fff);
-    border-radius: 8px;
-    padding: 8px 12px;
-    font-size: 0.85rem;
-    font-weight: 600;
-    cursor: pointer;
-  }
-}
-
-.tienda-minimo-aviso {
-  margin: 0 0 8px;
-  font-size: 0.85rem;
-  color: var(--color-error, #b91c1c);
-  text-align: center;
-}
-
-.tienda-resumen {
-  background: var(--fondo-sutil, #f3f4f6);
-  border-radius: 8px;
-  padding: 10px 12px;
-
-  > span:first-child {
-    font-weight: 600;
-  }
-}
-
-.tienda-resumen-lineas {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 6px 0;
-}
-
-.tienda-resumen-linea {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 0.85rem;
-}
-
-.tienda-resumen-opcion {
-  font-size: 0.78rem;
-  color: var(--texto-tenue, #6b7280);
-  padding-left: 12px;
-}
-
-.tienda-resumen-total {
-  display: flex;
-  justify-content: space-between;
-  border-top: 1px solid var(--borde, #e5e7eb);
-  padding-top: 6px;
-  margin-top: 6px;
-  font-weight: 600;
-}
-
-.tienda-compartir-link {
-  background: var(--fondo-sutil, #f3f4f6);
-  border-radius: 8px;
-  padding: 10px;
-  font-size: 0.85rem;
-  word-break: break-all;
-  text-align: center;
-  margin: 0 0 10px;
-}
-
-.tienda-compartir-qr {
-  display: block;
-  width: 180px;
-  height: 180px;
-  margin: 14px auto;
-  border-radius: 8px;
-  border: 1px solid var(--borde, #e5e7eb);
-}
-
-.tienda-envio-info {
-  margin: 6px 0 0;
-  font-size: 0.85rem;
-  color: var(--texto-tenue, #6b7280);
-
-  &.tienda-envio-fuera-zona {
-    color: var(--color-error, #b91c1c);
-  }
-}
-
-// ── Confeti al mandar el pedido (ver mostrarConfeti() en el .ts) — cada
-// pieza cae desde arriba con su propia posición horizontal y retraso
-// (nth-child, sin JS/aleatoriedad), puramente decorativo. ──────────────
-.tienda-confeti {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-  z-index: 500;
-}
-
-.tienda-confeti-pieza {
-  position: absolute;
-  top: -40px;
-  font-size: 1.8rem;
-  animation: tienda-confeti-caer 1.8s ease-in forwards;
-
-  @for $i from 1 through 8 {
-    &:nth-child(#{$i}) {
-      left: #{$i * 11}%;
-      animation-delay: #{$i * 0.07}s;
-    }
-  }
-}
-
-@keyframes tienda-confeti-caer {
-  0% {
-    transform: translateY(0) rotate(0deg);
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(100vh) rotate(360deg);
-    opacity: 0;
-  }
 }
 
 // Nombre + precio en la misma línea con una "guía punteada" entre los dos,
@@ -1116,8 +638,70 @@
   flex-shrink: 0;
   font-weight: 700;
   font-size: 1.05rem;
-  color: var(--color-primario, #2563eb);
+  color: var(--p);
   white-space: nowrap;
+}
+
+// ── Horario, métodos de pago, volver a pedir, mínimo, resumen ──
+// (el "look" de .tienda-compartir-boton/.tienda-carrito-boton ya se definió
+// arriba, junto con .tienda-header/.tienda-hero.
+
+.tienda-horario-badge {
+  display: inline-block;
+  margin: 0 0 10px;
+  font-size: 0.85rem;
+  color: var(--t);
+
+  &.tienda-horario-cerrado {
+    color: var(--e);
+  }
+}
+
+.tienda-metodos-pago {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+
+.tienda-metodos-pago-etiqueta {
+  font-size: 0.85rem;
+  color: var(--t);
+}
+
+.tienda-metodo-pago-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--f);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 0.85rem;
+}
+
+.tienda-volver-pedir {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--f);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  font-size: 0.9rem;
+
+  button {
+    flex-shrink: 0;
+    border: none;
+    background: var(--p);
+    color: var(--x);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
 }
 
 // Opciones de solo lectura (producto con variantes en menú visual) — mismo
@@ -1139,7 +723,7 @@
   margin: 0;
   font-size: 0.78rem;
   line-height: 1.5;
-  color: var(--texto-tenue, #6b7280);
+  color: var(--t);
 }
 
 .tienda-tarjeta-visual-grupo-nombre {
@@ -1153,19 +737,7 @@
   }
 }
 
-// Bloque C — el resultado de "Mostrar en caja" (folio + QR) usa estilos
-// inline en el HTML (ver catalogo-tienda.component.html) para no empujar
-// este archivo sobre el presupuesto por componente (20kB) — mismo
-// resultado visual, sin costo de CSS compilado.
-
-// ── Ajuste visual móvil (nov 2026) — continúa el bloque de arriba sobre
-// .tienda-grid: compacta tarjeta/búsqueda/categoría abajo de 1024px para
-// que quepan más productos por pantalla sin perder legibilidad (mismo
-// objetivo que la nota del comentario sobre el presupuesto de 20kB, más
-// abajo: todo lo nuevo concentrado en UN solo bloque al final, nada de
-// datos/lógica, solo tamaños). Colocado al final del archivo para que
-// gane por orden de aparición sobre cada regla base de arriba (misma
-// especificidad). ──
+// Celular y tablet: tarjeta, título de categoría y foto más compactos. Va al final para ganar por orden.
 @media (max-width: 1023px) {
   .tienda-tarjeta-foto-contenedor,
   .tienda-tarjeta-foto {
@@ -1207,29 +779,4 @@
     font-size: 0.82rem;
     padding: 5px 14px;
   }
-}
-
-/* 91.4.3.12 (H-15/H-17): error del paso y aviso de horario. */
-.tienda-error-paso {
-  margin: 4px 0 0;
-  color: #b42318;
-  font-weight: 600;
-  font-size: 13px;
-}
-.tienda-aviso-horario {
-  margin: 8px 0 0;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: #fff7e6;
-  color: #7a4b00;
-  font-size: 13px;
-}
-
-/* D-H16: aviso de carrito recuperado o con cambios. */
-.tienda-aviso-carrito {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin: 8px 16px;
 }
