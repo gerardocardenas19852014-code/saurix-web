@@ -37,7 +37,7 @@ export const environment = {
     rolesPermisos: false,
     motivosOperacion: false,
     cierreCaja: true,
-    diasCredito: false,
+    diasCredito: true,
     conteoAtomico: true,
     dashboardUtilidad: false,
     reportesDetalle: false,
