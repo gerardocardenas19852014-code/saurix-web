@@ -22,8 +22,8 @@
         }
       </label>
       @if (conCatalogo() && !catalogoNoDisponible()) {
-        <div class="dc-modo" role="radiogroup" aria-label="Método de búsqueda de la ubicación">
-          <span class="dc-modo-etiqueta">Buscar la colonia</span>
+        <div class="dc-modo" role="radiogroup" [attr.aria-labelledby]="id + '-metodo'">
+          <span class="dc-modo-etiqueta" [id]="id + '-metodo'">¿Cómo deseas buscar tu domicilio?</span>
           <span class="dc-modo-botones">
             <button type="button" role="radio" [attr.aria-checked]="modo() === 'cp'" [class.activo]="modo() === 'cp'" (click)="cambiarModo('cp')">Por código postal</button>
             <button type="button" role="radio" [attr.aria-checked]="modo() === 'municipio'" [class.activo]="modo() === 'municipio'" (click)="cambiarModo('municipio')">Por municipio</button>
@@ -43,134 +43,144 @@
 
     @if (conCatalogo() && !catalogoNoDisponible()) {
       @if (modo() === 'cp') {
-        <!-- Método 1: código postal → estado, municipio y colonia -->
+        <!-- Método 1: código postal (Buscar / Enter) → estado y municipio se completan solos → colonia -->
+        @let r = consultaCp();
         <div class="dc-grid dc-fila">
           <label class="dc-cp">
             Código postal{{ requerido('codigo_postal') ? ' *' : '' }}
             <span class="dc-cp-fila">
               <input
-                type="text" inputmode="numeric" maxlength="5" placeholder="5 dígitos" [attr.name]="id + '-cp'" autocomplete="postal-code"
+                type="text" inputmode="numeric" maxlength="5" placeholder="5 dígitos" [attr.name]="id + '-cp'" autocomplete="off"
                 [ngModel]="cpEnEdicion()" (ngModelChange)="editarCp($event)" (keydown.enter)="$event.preventDefault(); buscarCp()"
               />
               <button type="button" class="btn-primary small" [disabled]="buscandoCp()" (click)="buscarCp()">{{ buscandoCp() ? '…' : '🔍 Buscar' }}</button>
             </span>
           </label>
-          <label>
-            Estado
-            <select [attr.name]="id + '-estado'" autocomplete="off" [ngModel]="v.estado_id" (ngModelChange)="elegirEstado($event)" [disabled]="vinculado()">
-              <option [ngValue]="null">{{ v.estado && !v.estado_id ? v.estado + ' (texto)' : '(selecciona)' }}</option>
-              @for (e of estados(); track e.id) {<option [ngValue]="e.id">{{ e.nombre }}</option>}
-            </select>
-          </label>
-          <label>
-            Municipio / alcaldía
-            <select [attr.name]="id + '-municipio'" autocomplete="off" [ngModel]="v.municipio_id" (ngModelChange)="elegirMunicipio($event)" [disabled]="vinculado() || !v.estado_id">
-              <option [ngValue]="null">{{ v.municipio && !v.municipio_id ? v.municipio + ' (texto)' : '(selecciona)' }}</option>
-              @for (m of municipios(); track m.id) {<option [ngValue]="m.id">{{ m.nombre }}</option>}
-            </select>
-          </label>
-          <ng-container *ngTemplateOutlet="coloniaElegida" />
+          <label>Estado<input type="text" readonly [attr.name]="id + '-estado'" autocomplete="off" [value]="r ? (estadoDelCp() ?? '') : pendiente() ? '' : (v.estado ?? '')" placeholder="Se completa al buscar" /></label>
+          @if (r && municipiosDelCp().length > 1) {
+            <label>
+              Municipio / alcaldía
+              <select [attr.name]="id + '-municipio'" autocomplete="off" [ngModel]="municipioCp()" (ngModelChange)="municipioCp.set($event)">
+                <option [ngValue]="null">Todos los de este código postal ({{ municipiosDelCp().length }})</option>
+                @for (m of municipiosDelCp(); track m.id) {<option [ngValue]="m.id">{{ m.nombre }}{{ estadoDelCp() ? '' : ', ' + m.estado }}</option>}
+              </select>
+            </label>
+          } @else {
+            <label>Municipio / alcaldía<input type="text" readonly [attr.name]="id + '-municipio'" autocomplete="off" [value]="r ? (municipioDelCp()?.nombre ?? '') : pendiente() ? '' : (v.municipio ?? '')" placeholder="Se completa al buscar" /></label>
+          }
+          @if (!pendiente() && !r) {<ng-container *ngTemplateOutlet="coloniaElegida" />}
         </div>
+        @if (r) {
+          @if (r.total) {
+            <div class="dc-combinaciones" role="region" aria-label="Asentamientos del código postal">
+              <div class="dc-comb-encabezado">
+                <strong>{{ combinacionesVisibles().length }} {{ combinacionesVisibles().length === 1 ? 'asentamiento' : 'asentamientos' }} con el C.P. {{ r.codigo }}</strong> — elige el tuyo:
+                @if (r.total > 8) {
+                  <input type="search" placeholder="Filtrar…" aria-label="Filtrar asentamientos" [attr.name]="id + '-filtro-comb'" autocomplete="off" [ngModel]="filtroCombinaciones()" (ngModelChange)="filtroCombinaciones.set($event)" />
+                }
+              </div>
+              <ul>
+                @for (c of combinacionesVisibles(); track c.asentamiento_id) {
+                  <li>
+                    <button type="button" (click)="elegirCombinacion(c)">
+                      <span class="dc-comb-nombre">{{ c.nombre }}</span>
+                      <small [attr.title]="c.localidad ? 'Localidad: ' + c.localidad + ' · Municipio: ' + c.municipio : null">{{ c.tipo_asentamiento ?? 'Sin tipo' }}{{ c.localidad && !mismoNombre(c.localidad, c.municipio) ? ' · Loc. ' + c.localidad : '' }}{{ c.ciudad && !mismoNombre(c.ciudad, c.municipio) ? ' · ' + c.ciudad : '' }} · C.P. {{ r.codigo }} · Mpio. {{ c.municipio }}, {{ c.estado }}</small>
+                      @if (c.clave) {<small class="dc-clave">Clave {{ c.clave }}</small>}
+                      @if (c.origen === 'complementario') {<small class="dc-badge">Complementario</small>}
+                    </button>
+                  </li>
+                } @empty {
+                  <li class="hint">Sin coincidencias con el filtro.</li>
+                }
+              </ul>
+              <button type="button" class="btn-link" (click)="usarSoloCp()">Usar solo el C.P. {{ r.codigo }}{{ municipioDelCp() ? ' y ' + municipioDelCp()!.nombre : '' }}, sin colonia</button>
+            </div>
+          } @else {
+            <div class="dc-aviso" role="status">
+              <span>El código postal {{ r.codigo }} no tiene colonias registradas en Saurix. Búscala «Por municipio», solicita su alta, o usa solo el código postal.</span>
+              <button type="button" class="btn-secondary small" (click)="usarSoloCp()">Usar solo el C.P. {{ r.codigo }}</button>
+            </div>
+          }
+        }
       } @else {
-        <!-- Método 2: estado → municipio → nombre de la colonia (Buscar / Enter) -->
+        <!-- Método 2: estado → municipio → nombre de la colonia (Buscar / Enter) → el código postal se completa -->
         <div class="dc-grid dc-fila">
           <label>
             Estado
-            <select [attr.name]="id + '-estado-m'" autocomplete="off" [ngModel]="v.estado_id" (ngModelChange)="elegirEstado($event)">
+            <select [attr.name]="id + '-estado-m'" autocomplete="off" [ngModel]="filtroEstado()" (ngModelChange)="filtrarEstado($event)">
               <option [ngValue]="null">(selecciona)</option>
               @for (e of estados(); track e.id) {<option [ngValue]="e.id">{{ e.nombre }}</option>}
             </select>
           </label>
           <label>
             Municipio / alcaldía
-            <select [attr.name]="id + '-municipio-m'" autocomplete="off" [ngModel]="v.municipio_id" (ngModelChange)="elegirMunicipio($event)" [disabled]="!v.estado_id">
+            <select [attr.name]="id + '-municipio-m'" autocomplete="off" [ngModel]="filtroMunicipio()" (ngModelChange)="filtrarMunicipio($event)" [disabled]="!filtroEstado()">
               <option [ngValue]="null">(selecciona)</option>
-              @for (m of municipios(); track m.id) {<option [ngValue]="m.id">{{ m.nombre }}</option>}
+              @for (m of municipiosFiltro(); track m.id) {<option [ngValue]="m.id">{{ m.nombre }}</option>}
             </select>
           </label>
           <label class="dc-ancho">
             Nombre de la colonia o asentamiento
             <span class="dc-cp-fila">
               <input
-                type="search" maxlength="120" [attr.name]="id + '-nombre-asentamiento'" autocomplete="saurix-nombre-asentamiento" [disabled]="!v.municipio_id"
-                [placeholder]="v.municipio_id ? 'Al menos 3 letras' : 'Elige estado y municipio'" [ngModel]="textoColonia()" (ngModelChange)="textoColonia.set($event)"
+                type="search" maxlength="120" [attr.name]="id + '-nombre-asentamiento'" autocomplete="saurix-nombre-asentamiento" [disabled]="!filtroMunicipio()"
+                [placeholder]="filtroMunicipio() ? 'Al menos 3 letras' : 'Elige estado y municipio'" [ngModel]="textoColonia()" (ngModelChange)="textoColonia.set($event)"
                 (keydown.enter)="$event.preventDefault(); buscarColonia()"
               />
-              <button type="button" class="btn-primary small" [disabled]="buscandoColonia() || !v.municipio_id" (click)="buscarColonia()">{{ buscandoColonia() ? '…' : '🔍 Buscar' }}</button>
+              <button type="button" class="btn-primary small" [disabled]="buscandoColonia() || !filtroMunicipio()" (click)="buscarColonia()">{{ buscandoColonia() ? '…' : '🔍 Buscar' }}</button>
             </span>
           </label>
         </div>
-        @if (vinculado() || provisional()) {
-          <div class="dc-grid dc-fila">
-            @if (cpSinAsociar()) {
-              <label>
-                Código postal (opcional)
-                <input type="text" inputmode="numeric" maxlength="5" placeholder="5 dígitos" [attr.name]="id + '-cp-libre'" autocomplete="off" [value]="cpEnEdicion()" (input)="capturarCpSinAsociar($any($event.target).value)" />
-                <small class="hint">Esta colonia no tiene código postal en Saurix: el que captures queda solo en este domicilio.</small>
-              </label>
-            } @else {
-              <label>Código postal<input type="text" readonly [attr.name]="id + '-cp-m'" autocomplete="off" [value]="v.codigo_postal ?? ''" /></label>
-            }
-            <ng-container *ngTemplateOutlet="coloniaElegida" />
+        @if (sugerencias().length) {
+          <div class="dc-combinaciones" role="region" aria-label="Asentamientos encontrados">
+            <div class="dc-comb-encabezado"><strong>{{ sugerencias().length }}{{ sugerencias().length >= limiteSugerencias ? '+' : '' }} {{ sugerencias().length === 1 ? 'coincidencia' : 'coincidencias' }}</strong> — elige la tuya (se completa el código postal):</div>
+            <ul>
+              @for (s of sugerencias(); track s.asentamiento_id) {
+                <li>
+                  <button type="button" (click)="elegirSugerencia(s)">
+                    <span class="dc-comb-nombre">{{ s.nombre }}</span>
+                    <small>{{ s.tipo_asentamiento ?? 'Sin tipo' }} · {{ s.codigo_postal ? 'C.P. ' + s.codigo_postal + ((s.codigos_postales ?? 1) > 1 ? ' y otros' : '') : 'Sin C.P. asignado' }}{{ s.localidad && !mismoNombre(s.localidad, lugarBuscado().municipio) ? ' · Loc. ' + s.localidad : '' }}{{ s.ciudad && !mismoNombre(s.ciudad, lugarBuscado().municipio) ? ' · ' + s.ciudad : '' }} · Mpio. {{ lugarBuscado().municipio }}, {{ lugarBuscado().estado }}</small>
+                    @if (s.clave) {<small class="dc-clave">Clave {{ s.clave }}</small>}
+                  </button>
+                </li>
+              }
+            </ul>
+            @if (sugerencias().length >= limiteSugerencias) {<small class="hint">Hay más resultados: escribe más letras para acotar.</small>}
           </div>
+        } @else if (sinResultadosColonia()) {
+          <p class="dc-aviso" role="status">No hay colonias con «{{ sinResultadosColonia() }}» en {{ lugarBuscado().municipio }}. Si existe, usa «Solicitar alta de colonia o asentamiento».</p>
         }
-        @if (sugerencias(); as lista) {
-          @if (lista.length) {
-            <div class="dc-combinaciones" role="region" aria-label="Asentamientos encontrados">
-              <div class="dc-comb-encabezado"><strong>{{ lista.length }}{{ lista.length >= limiteSugerencias ? '+' : '' }} coincidencias</strong> — elige la tuya (se completa el código postal):</div>
-              <ul>
-                @for (s of lista; track s.asentamiento_id) {
-                  <li>
-                    <button type="button" (click)="elegirSugerencia(s)">
-                      <span class="dc-comb-nombre">{{ s.nombre }}</span>
-                      <small>{{ s.tipo_asentamiento ?? 'Sin tipo' }} · {{ s.codigo_postal ? 'C.P. ' + s.codigo_postal + ((s.codigos_postales ?? 1) > 1 ? ' y otros' : '') : 'Sin C.P. asignado' }}{{ s.localidad ? ' · ' + s.localidad : '' }}{{ s.ciudad ? ' · ' + s.ciudad : '' }}</small>
-                      @if (s.clave) {<small class="dc-clave">Clave {{ s.clave }}</small>}
-                    </button>
-                  </li>
-                }
-              </ul>
-              @if (lista.length >= limiteSugerencias) {<small class="hint">Hay más resultados: escribe más letras para acotar.</small>}
-            </div>
-          } @else if (sinResultadosColonia()) {
-            <p class="dc-aviso">No hay colonias con «{{ sinResultadosColonia() }}» en {{ v.municipio }}. Si existe, usa «Solicitar alta de colonia o asentamiento».</p>
+        @if (filtroMunicipio() && filtroMunicipio() !== v.municipio_id && !textoColonia().trim()) {
+          <button type="button" class="btn-link" (click)="usarSoloMunicipio()">Usar solo el municipio, sin colonia</button>
+        }
+      }
+
+      <!-- Domicilio elegido: lo único que se guarda. Buscar o cambiar de método no lo toca. -->
+      @if (hayUbicacionPostal() && (modo() === 'municipio' || pendiente() || cpSinAsociar() || cpPorElegir())) {
+        <div class="dc-elegido" role="status">
+          <div class="dc-elegido-texto">
+            <small>{{ pendiente() ? 'Domicilio actual (se conserva hasta que elijas otra ubicación)' : 'Domicilio elegido' }}</small>
+            <strong>{{ v.colonia || '(sin colonia)' }}</strong>
+            <span>{{ v.codigo_postal ? 'C.P. ' + v.codigo_postal : 'Sin código postal' }}{{ v.municipio ? ' · ' + v.municipio : '' }}{{ v.estado ? ', ' + v.estado : '' }}</span>
+          </div>
+          @if (!pendiente() && (cpSinAsociar() || cpPorElegir())) {
+            <label class="dc-elegido-cp">
+              Código postal{{ cpPorElegir() ? '' : ' (opcional)' }}
+              <input type="text" inputmode="numeric" maxlength="5" placeholder="5 dígitos" [attr.name]="id + '-cp-libre'" autocomplete="off" [value]="v.codigo_postal ?? ''" (change)="capturarCpSinAsociar($any($event.target).value)" />
+              <small class="hint">{{ cpPorElegir() ? 'Esta colonia tiene varios códigos postales: escribe el tuyo; se valida al guardar.' : vinculado() ? 'Esta colonia no tiene código postal en Saurix: el que captures queda solo en este domicilio.' : 'Si lo conoces, captúralo; queda solo en este domicilio.' }}</small>
+            </label>
           }
-        }
+          <span class="dc-acciones">
+            @if (pendiente()) {<button type="button" class="btn-secondary small" (click)="descartarBusqueda()">Conservar este</button>}
+            <button type="button" class="btn-secondary small" (click)="quitarUbicacionPostal()">Quitar ubicación</button>
+          </span>
+        </div>
+      } @else if (pendiente() && !consultaCp() && !sugerencias().length && !solicitud() && !buscandoCp() && !buscandoColonia() && !sinResultadosColonia()) {
+        <p class="hint dc-falta" role="status">Presiona Buscar (o Enter) y elige tu colonia para completar el domicilio.</p>
       }
 
       @if (avisoCpEstado(); as aviso) {
         <p class="dc-aviso" role="alert">{{ aviso }}</p>
-      }
-
-      @if (modo() === 'cp' && consultaCp(); as r) {
-        @if (r.total > 1) {
-          <div class="dc-combinaciones" role="region" aria-label="Asentamientos del código postal">
-            <div class="dc-comb-encabezado">
-              <strong>{{ r.total }} asentamientos con el C.P. {{ r.codigo }}</strong> — elige el tuyo:
-              @if (r.total > 8) {
-                <input type="search" placeholder="Filtrar…" aria-label="Filtrar asentamientos" [attr.name]="id + '-filtro-comb'" autocomplete="off" [ngModel]="filtroCombinaciones()" (ngModelChange)="filtroCombinaciones.set($event)" />
-              }
-            </div>
-            <ul>
-              @for (c of combinacionesVisibles(); track c.asentamiento_id) {
-                <li>
-                  <button type="button" (click)="elegirCombinacion(c)">
-                    <span class="dc-comb-nombre">{{ c.nombre }}</span>
-                    <small [attr.title]="c.localidad ? 'Localidad: ' + c.localidad + ' · Municipio: ' + c.municipio : null">{{ c.tipo_asentamiento ?? '' }}{{ c.localidad && !mismoNombre(c.localidad, c.municipio) ? ' · Loc. ' + c.localidad : '' }}{{ c.ciudad && !mismoNombre(c.ciudad, c.municipio) ? ' · ' + c.ciudad : '' }} · Mpio. {{ c.municipio }}, {{ c.estado }}</small>
-                    @if (c.clave) {<small class="dc-clave">Clave {{ c.clave }}</small>}
-                    @if (c.origen === 'complementario') {<small class="dc-badge">Complementario</small>}
-                  </button>
-                </li>
-              } @empty {
-                <li class="hint">Sin coincidencias con el filtro.</li>
-              }
-            </ul>
-          </div>
-        } @else if (r.total === 0) {
-          <p class="dc-aviso">
-            El código postal {{ r.codigo }} todavía no tiene colonias registradas en Saurix. Elige estado y municipio y busca «Por municipio»,
-            o usa «Solicitar alta de colonia o asentamiento» para guardar el domicilio como provisional.
-          </p>
-        }
       }
 
       <div class="dc-enlaces">
@@ -191,11 +201,25 @@
                 @for (t of tiposAsentamiento(); track t.id) {<option [ngValue]="t.id">{{ t.nombre }}</option>}
               </select>
             </label>
-            <label>Código postal *<input type="text" inputmode="numeric" maxlength="5" [attr.name]="id + '-sol-cp'" autocomplete="off" [ngModel]="cpEnEdicion()" (ngModelChange)="editarCp($event)" /></label>
+            <label>Código postal *<input type="text" inputmode="numeric" maxlength="5" [attr.name]="id + '-sol-cp'" autocomplete="off" [ngModel]="s.codigo_postal" (ngModelChange)="cambiarSolicitud('codigo_postal', $event)" /></label>
+            <label>
+              Estado *
+              <select [attr.name]="id + '-sol-estado'" autocomplete="off" [ngModel]="s.estado_id" (ngModelChange)="estadoSolicitud($event)">
+                <option [ngValue]="null">(selecciona)</option>
+                @for (e of estados(); track e.id) {<option [ngValue]="e.id">{{ e.nombre }}</option>}
+              </select>
+            </label>
+            <label>
+              Municipio / alcaldía *
+              <select [attr.name]="id + '-sol-municipio'" autocomplete="off" [ngModel]="s.municipio_id" (ngModelChange)="cambiarSolicitud('municipio_id', $event)" [disabled]="!s.estado_id">
+                <option [ngValue]="null">(selecciona)</option>
+                @for (m of municipiosSolicitud(); track m.id) {<option [ngValue]="m.id">{{ m.nombre }}</option>}
+              </select>
+            </label>
             <label>Ciudad (si aplica)<input type="text" maxlength="150" [attr.name]="id + '-sol-ciudad'" autocomplete="saurix-solicitud-ciudad" [ngModel]="s.ciudad_localidad" (ngModelChange)="cambiarSolicitud('ciudad_localidad', $event)" /></label>
             <label class="dc-completo">Referencia o justificación<input type="text" maxlength="500" [attr.name]="id + '-sol-just'" autocomplete="off" placeholder="p.ej. fraccionamiento nuevo, entregado en 2026" [ngModel]="s.justificacion" (ngModelChange)="cambiarSolicitud('justificacion', $event)" /></label>
           </div>
-          <p class="hint" [attr.title]="v.localidad_id ? 'Localidad: ' + v.localidad + ' · Municipio: ' + (v.municipio ?? '') : null">{{ v.municipio ? 'Mpio. ' + v.municipio : '(sin municipio)' }}, {{ v.estado ?? '(sin estado)' }}{{ v.localidad_id ? (mismoNombre(v.localidad, v.municipio) ? ' · localidad del mismo nombre' : ' · Loc. ' + v.localidad) : '' }}</p>
+          @if (avisoCpSolicitud(); as a) {<p class="dc-aviso" role="alert">{{ a }}</p>}
           <span class="dc-acciones">
             <button type="button" class="btn-secondary small" (click)="solicitud.set(null)">Cancelar</button>
             <button type="button" class="btn-primary small" [disabled]="enviandoSolicitud()" (click)="enviarSolicitud()">
@@ -375,8 +399,8 @@
   <label class="dc-colonia">
     {{ etiquetaColonia() }}
     <span class="dc-colonia-valor">
-      <input type="text" readonly [attr.name]="id + '-colonia'" autocomplete="off" [value]="v.colonia ?? ''" [placeholder]="modo() === 'cp' ? 'Busca el código postal' : ''" />
-      @if (vinculado() && modo() === 'cp') {<button type="button" class="btn-secondary small" title="Elegir otra colonia del mismo código postal" (click)="cambiarSeleccion()">Cambiar</button>}
+      <input type="text" readonly [attr.name]="id + '-colonia'" autocomplete="off" [value]="v.colonia ?? ''" placeholder="Se elige al buscar" />
+      @if (v.codigo_postal && v.colonia && !provisional()) {<button type="button" class="btn-secondary small" title="Elegir otra colonia del mismo código postal" (click)="cambiarSeleccion()">Cambiar</button>}
     </span>
     @if (vinculado()) {
       <small class="hint">Del catálogo geográfico{{ v.ciudad ? ' · ' + v.ciudad : '' }}{{ cpSinAsociar() ? ' · sin código postal asociado en el catálogo' : '' }}</small>

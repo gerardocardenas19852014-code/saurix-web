@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnInit, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
@@ -155,6 +155,8 @@ export class ClienteFormularioComponent implements OnInit {
   readonly abrirCliente = output<number>();
 
   protected readonly pestana = signal<Pestana>('general');
+  /** 036: si la búsqueda del domicilio quedó a medias, se avisa en vez de guardar sin ella. */
+  private readonly domicilio = viewChild(DomicilioCapturaComponent);
   /** Pestañas ya abiertas: se crean una vez y después solo se ocultan (sin perder captura ni repetir consultas). */
   private readonly visitadas = signal<ReadonlySet<Pestana>>(new Set<Pestana>(['general']));
   /** Se encienden las marcas de error después del primer intento de guardar. */
@@ -552,6 +554,11 @@ export class ClienteFormularioComponent implements OnInit {
       const n = this.errores().length;
       this.toast.advertencia(n === 1 ? primero.mensaje : `Hay ${n} campos por corregir (${this.pestanasErrorTexto()}). ${primero.mensaje}`);
       this.enfocarError(primero);
+      return;
+    }
+    if (this.domicilio()?.pendiente()) {
+      this.ir('domfiscal');
+      this.toast.advertencia(this.domicilio()!.avisoPendiente);
       return;
     }
     this.guardando.set(true);

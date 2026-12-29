@@ -35,6 +35,12 @@
 .dc-solicitud { margin-top: 10px; border: 1px dashed var(--technical, #1f4e79); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
 .dc-solicitud p { margin: 0; }
 .dc-aviso { margin: 8px 0 0; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 14px; padding: 8px 12px; border-radius: 8px; background: #fff7e0; border: 1px solid #f0d58c; color: #6b4e00; font-size: 13px; }
+.dc-elegido { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 8px 12px; border: 1px solid var(--line); border-left: 4px solid var(--technical, #1f4e79); border-radius: 8px; background: var(--paper); font-size: 13.5px; }
+.dc-elegido-texto { display: flex; flex-direction: column; gap: 1px; flex: 1 1 240px; min-width: 0; color: var(--text-strong); }
+.dc-elegido-texto small { color: var(--ink-soft); font-size: 12px; }
+.dc-elegido-cp { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-soft); max-width: 260px; }
+.dc-elegido-cp input { font: inherit; font-size: 14.5px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper-raised); color: var(--text-strong); width: 100%; box-sizing: border-box; min-height: 38px; }
+.dc-falta { margin: 8px 0 0; }
 .dc-acciones { display: flex; gap: 6px; flex-wrap: wrap; }
 .dc-badge { display: inline-block; font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--heading-navy); width: fit-content; }
 .dc-badge-pendiente { background: #fff1cc; color: #7a5600; }

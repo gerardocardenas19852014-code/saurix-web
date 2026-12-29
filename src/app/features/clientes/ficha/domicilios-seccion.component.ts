@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, untracked, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, untracked, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { DomicilioCapturaComponent } from '../../../shared/geografia/domicilio-captura/domicilio-captura.component';
@@ -71,6 +71,8 @@ export class DomiciliosSeccionComponent {
   readonly borrador = input<DomicilioCaptura[]>([]);
   readonly borradorCambio = output<DomicilioCaptura[]>();
   readonly irAFiscal = output<void>();
+  /** 036: si la búsqueda del domicilio quedó a medias, se avisa en vez de guardar sin ella. */
+  private readonly domicilio = viewChild(DomicilioCapturaComponent);
 
   protected readonly tipos = signal<OpcionCatalogo[]>([]);
   protected readonly persistidos = signal<Domicilio[]>([]);
@@ -230,6 +232,7 @@ export class DomiciliosSeccionComponent {
   protected async aceptar(): Promise<void> {
     const e = this.enEdicion();
     if (!e || this.guardando()) return;
+    if (this.domicilio()?.pendiente()) { this.toast.advertencia(this.domicilio()!.avisoPendiente); return; }
     const d = Object.fromEntries(
       Object.entries(e.datos).map(([k, v]) => [k, typeof v === 'string' ? v.trim() || null : v]),
     ) as unknown as DomicilioCaptura;

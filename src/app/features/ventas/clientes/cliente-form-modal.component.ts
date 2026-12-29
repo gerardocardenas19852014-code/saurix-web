@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
@@ -137,6 +137,8 @@ export class ClienteFormModalComponent {
     { id: 'domfiscal', titulo: 'Domicilio fiscal' },
   ];
   protected readonly pestana = signal<PestanaVentas>('general');
+  /** 036: si la búsqueda del domicilio quedó a medias, se avisa en vez de guardar sin ella. */
+  private readonly domicilio = viewChild(DomicilioCapturaComponent);
   private readonly visitadas = signal<ReadonlySet<PestanaVentas>>(new Set<PestanaVentas>(['general']));
   protected readonly intentoGuardar = signal(false);
   /** Se incrementa con cada cambio del formulario (los FormControl no son signals). */
@@ -477,6 +479,11 @@ export class ClienteFormModalComponent {
       this.form.markAllAsTouched();
       this.irAlPrimerError();
       this.toast.advertencia('Revisa los campos marcados antes de guardar.');
+      return;
+    }
+    if (this.domicilio()?.pendiente()) {
+      if (this.modo() === 'completo') this.ir('domfiscal');
+      this.toast.advertencia(this.domicilio()!.avisoPendiente);
       return;
     }
 

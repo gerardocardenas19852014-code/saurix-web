@@ -39,6 +39,9 @@ interface UbicacionPendiente {
 /** Datos del formulario «Solicitar alta de colonia o asentamiento». */
 interface SolicitudEnCaptura {
   nombre: string;
+  codigo_postal: string;
+  estado_id: number | null;
+  municipio_id: number | null;
   tipo_asentamiento_id: number | null;
   ciudad_localidad: string;
   justificacion: string;
@@ -86,7 +89,10 @@ let secuencia = 0;
  * - «Solicitar alta de colonia o asentamiento»: solicitud global sin datos personales + domicilio
  *   provisional para no bloquear la operación (D-54/D-55).
  * - Otros países: captura estructurada en texto, con el formato de CP del país (sin reglas mexicanas).
- * - Cambiar país/CP invalida las selecciones dependientes; calle y números se conservan.
+ * - 036: lo que se escribe para BUSCAR (código postal, estado, municipio, nombre) es un filtro temporal. El domicilio solo cambia
+ *   al elegir una ubicación, así que nunca se mezclan los dos métodos ni se guarda una combinación contradictoria. Cambiar de
+ *   método limpia la búsqueda, no el domicilio. `pendiente` permite al formulario avisar si se guarda sin haber elegido.
+ * - Cambiar país invalida la ubicación; calle, números, vialidad y referencias se conservan siempre.
  * - Geolocalización (si el módulo la habilita): solo bajo petición, con permiso del navegador y
  *   confirmación explícita; sin seguimiento continuo; mapas solo al pulsar (D-59 a D-63).
  * - El servidor revalida todo (trigger central); este componente solo guía la captura.
@@ -128,6 +134,18 @@ export class DomicilioCapturaComponent implements OnDestroy {
   protected readonly consultaCp = signal<ConsultaCp | null>(null);
   protected readonly buscandoCp = signal(false);
   protected readonly filtroCombinaciones = signal('');
+  /** 036 — filtros temporales de búsqueda; no forman parte del domicilio hasta que se elige una ubicación. */
+  protected readonly municipioCp = signal<number | null>(null);
+  protected readonly filtroEstado = signal<number | null>(null);
+  protected readonly filtroMunicipio = signal<number | null>(null);
+  protected readonly municipiosFiltro = signal<OpcionGeo[]>([]);
+  protected readonly municipiosSolicitud = signal<OpcionGeo[]>([]);
+  /** Municipio y estado con los que se hizo la búsqueda por nombre (para mostrarlos en cada resultado). */
+  protected readonly lugarBuscado = signal({ municipio: '', estado: '' });
+  protected readonly cpPorElegir = signal(false);
+  /** Cada búsqueda o cambio de método toma un turno: una respuesta de un turno anterior se ignora. */
+  private turno = 0;
+  private llavePostal: string | null = null;
   /** 91.4.3.1: método visible «Por código postal | Por municipio» (solo uno a la vez). */
   protected readonly modo = signal<ModoUbicacion>('cp');
   protected readonly adicionalAbierta = signal(false);
@@ -168,8 +186,28 @@ export class DomicilioCapturaComponent implements OnDestroy {
   protected readonly conCatalogo = computed(() => !!this.pais()?.catalogo_postal);
   protected readonly vinculado = computed(() => !!this.valor().asentamiento_id);
   protected readonly provisional = computed(() => !!this.valor().solicitud_alta_id);
+  /** Municipios (con su estado) que comparten el código postal consultado. */
+  protected readonly municipiosDelCp = computed(() => {
+    const m = new Map<number, { id: number; nombre: string; estado: string; estado_id: number }>();
+    for (const c of this.consultaCp()?.combinaciones ?? []) m.set(c.municipio_id, { id: c.municipio_id, nombre: c.municipio, estado: c.estado, estado_id: c.estado_id });
+    return [...m.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  });
+  protected readonly municipioDelCp = computed(() => { const l = this.municipiosDelCp(); return l.length === 1 ? l[0] : l.find((m) => m.id === this.municipioCp()) ?? null; });
+  protected readonly estadoDelCp = computed(() => { const e = [...new Set(this.municipiosDelCp().map((m) => m.estado))]; return e.length === 1 ? e[0] : this.municipioDelCp()?.estado ?? null; });
+  /** El domicilio ya tiene una ubicación (del catálogo, provisional o histórica en texto). */
+  protected readonly hayUbicacionPostal = computed(() => { const v = this.valor(); return !!(v.codigo_postal || v.colonia || v.municipio || v.estado); });
+  /** 036: hay una búsqueda escrita que todavía no se convirtió en ubicación. */
+  readonly pendiente = computed(() => {
+    if (!this.conCatalogo() || this.catalogoNoDisponible() || this.soloLectura()) return false;
+    const v = this.valor();
+    if (this.solicitud()) return true;
+    if (this.modo() === 'cp') { const cp = this.cpEnEdicion().trim(); return !!cp && cp !== (v.codigo_postal ?? ''); }
+    return !!this.textoColonia().trim() || (this.filtroMunicipio() ?? v.municipio_id ?? null) !== (v.municipio_id ?? null) || (this.filtroEstado() ?? v.estado_id ?? null) !== (v.estado_id ?? null);
+  });
+  readonly avisoPendiente = 'La búsqueda del domicilio quedó sin terminar: elige tu colonia (o «Usar solo…»), o borra lo que escribiste para conservar el domicilio que ya estaba.';
   protected readonly combinacionesVisibles = computed<CombinacionCp[]>(() => {
-    const c = this.consultaCp()?.combinaciones ?? [];
+    const m = this.municipioDelCp()?.id;
+    const c = (this.consultaCp()?.combinaciones ?? []).filter((x) => !m || x.municipio_id === m);
     const t = this.filtroCombinaciones().trim().toLowerCase();
     return t ? c.filter((x) => `${x.nombre} ${x.tipo_asentamiento ?? ''}`.toLowerCase().includes(t)) : c;
   });
@@ -177,16 +215,18 @@ export class DomicilioCapturaComponent implements OnDestroy {
   protected readonly direccion = computed(() => direccionEnTexto({ ...this.valor(), tipo_vialidad: this.nombreVialidad() }));
   protected readonly nombreVialidad = computed(() => this.tiposVialidad().find((t) => t.id === this.valor().tipo_vialidad_id)?.nombre ?? null);
   protected readonly etiquetaColonia = computed(() => (this.conCatalogo() ? 'Colonia o asentamiento' : 'Colonia / barrio / distrito'));
-  /** Aviso (no bloqueante) si el CP no corresponde al estado elegido. */
+  /** Aviso (no bloqueante) si el CP y el estado YA GUARDADOS no se corresponden (domicilios históricos). Los filtros no opinan. */
   protected readonly avisoCpEstado = computed<string | null>(() => {
     const v = this.valor();
-    if (!this.conCatalogo() || !v.estado_id) return null;
-    const cp = (v.codigo_postal ?? this.cpEnEdicion()).trim();
+    if (!this.conCatalogo() || !v.estado_id || !v.codigo_postal || this.vinculado() || this.pendiente()) return null;
     const estado = this.estados().find((e) => e.id === v.estado_id);
-    const ok = cpCorrespondeAEntidad(cp, estado?.clave);
-    return ok === false
-      ? `El código postal ${cp} no corresponde habitualmente a ${estado!.nombre}. Verifica el código postal o el estado antes de guardar.`
+    return cpCorrespondeAEntidad(v.codigo_postal, estado?.clave) === false
+      ? `El código postal ${v.codigo_postal} de este domicilio no corresponde habitualmente a ${estado!.nombre}. Búscalo de nuevo para corregirlo.`
       : null;
+  });
+  protected readonly avisoCpSolicitud = computed<string | null>(() => {
+    const s = this.solicitud(); const e = s && this.estados().find((x) => x.id === s.estado_id);
+    return e && cpCorrespondeAEntidad(s.codigo_postal, e.clave) === false ? `El código postal ${s.codigo_postal} no corresponde habitualmente a ${e.nombre}. Revísalo antes de enviar.` : null;
   });
   protected readonly resumenAdicional = computed(() => {
     const v = this.valor();
@@ -196,11 +236,13 @@ export class DomicilioCapturaComponent implements OnDestroy {
 
   constructor() {
     void this.iniciar();
-    // Sincroniza el CP en edición cuando el módulo carga otro domicilio.
+    // Los filtros vuelven a coincidir con el domicilio solo cuando la ubicación cambió (otro registro, o una elección). Editar
+    // la calle u otro dato no toca una búsqueda en curso.
     effect(() => {
       const v = this.valor();
       untracked(() => {
-        if ((v.codigo_postal ?? '') !== this.cpEnEdicion() && !this.buscandoCp()) this.cpEnEdicion.set(v.codigo_postal ?? '');
+        const llave = JSON.stringify([v.pais_id, v.codigo_postal, v.estado_id, v.municipio_id, v.asentamiento_id, v.solicitud_alta_id, v.colonia]);
+        if (llave !== this.llavePostal) { this.llavePostal = llave; this.sincronizarFiltros(v); }
         if (this.huellaUbicacion === null && coordenadasValidas(v.latitud, v.longitud)) this.huellaUbicacion = this.huellaPostal(v);
       });
     });
@@ -245,15 +287,95 @@ export class DomicilioCapturaComponent implements OnDestroy {
     this.municipios.set(await this.api.municipios(estadoId));
   }
 
+  // ── Filtros de búsqueda (036) ─────────────────────────────────────────────────────
+
+  /** Cancela lo que esté en camino y descarta resultados y avisos. Nunca toca el domicilio. */
+  private limpiarBusqueda(): void {
+    this.turno++;
+    this.abortCp?.abort();
+    this.abortColonia?.abort();
+    this.buscandoCp.set(false);
+    this.buscandoColonia.set(false);
+    this.consultaCp.set(null);
+    this.municipioCp.set(null);
+    this.filtroCombinaciones.set('');
+    this.sugerencias.set([]);
+    this.sinResultadosColonia.set(null);
+    this.textoColonia.set('');
+    this.solicitud.set(null);
+  }
+
+  private sincronizarFiltros(v: DomicilioGeo): void {
+    this.limpiarBusqueda();
+    this.cpEnEdicion.set(v.codigo_postal ?? '');
+    this.filtroEstado.set(v.estado_id ?? null);
+    this.filtroMunicipio.set(v.municipio_id ?? null);
+    if (this.modo() === 'municipio') void this.cargarMunicipiosFiltro(v.estado_id ?? null);
+  }
+
+  private async cargarMunicipiosFiltro(estadoId: number | null): Promise<void> {
+    this.municipiosFiltro.set([]);
+    if (!estadoId) return;
+    try {
+      const lista = await this.api.municipios(estadoId);
+      if (this.filtroEstado() === estadoId) this.municipiosFiltro.set(lista); // si ya eligió otro estado, se ignora
+    } catch (e) {
+      this.toast.error(mensajeErrorGeo(e));
+    }
+  }
+
+  protected filtrarEstado(id: number | null): void {
+    this.limpiarBusqueda();
+    this.filtroEstado.set(id ? Number(id) : null);
+    this.filtroMunicipio.set(null);
+    void this.cargarMunicipiosFiltro(this.filtroEstado());
+  }
+
+  protected filtrarMunicipio(id: number | null): void {
+    this.limpiarBusqueda();
+    this.filtroMunicipio.set(id ? Number(id) : null);
+  }
+
+  /** Borra la búsqueda y deja el domicilio como estaba. */
+  protected descartarBusqueda(): void { this.sincronizarFiltros(this.valor()); }
+
+  /** Quita la ubicación del domicilio (acción explícita); calle, números, vialidad y referencias se conservan. */
+  protected quitarUbicacionPostal(): void {
+    this.cpSinAsociar.set(false); this.cpPorElegir.set(false);
+    this.confirmar({ codigo_postal: null, estado: null, estado_id: null, municipio: null, municipio_id: null, ciudad: null, ciudad_id: null, localidad: null, localidad_id: null, colonia: null, asentamiento_id: null, solicitud_alta_id: null });
+  }
+
+  /** Ubicación sin colonia: solo código postal (y municipio y estado cuando son inequívocos). */
+  protected usarSoloCp(): void {
+    const r = this.consultaCp(); if (!r) return;
+    const m = this.municipioDelCp();
+    this.cpSinAsociar.set(false); this.cpPorElegir.set(false);
+    this.confirmar({ codigo_postal: r.codigo, colonia: null, asentamiento_id: null, solicitud_alta_id: null, ciudad: null, ciudad_id: null, localidad: null, localidad_id: null,
+      municipio_id: m?.id ?? null, municipio: m?.nombre ?? null, estado_id: m?.estado_id ?? null, estado: m?.estado ?? null });
+    if (m) void this.cargarMunicipios(m.estado_id).catch(() => undefined);
+  }
+
+  protected usarSoloMunicipio(): void {
+    const e = this.estados().find((x) => x.id === this.filtroEstado()); const m = this.municipiosFiltro().find((x) => x.id === this.filtroMunicipio());
+    if (!e || !m) return;
+    this.cpSinAsociar.set(true); this.cpPorElegir.set(false);
+    this.confirmar({ codigo_postal: null, colonia: null, asentamiento_id: null, solicitud_alta_id: null, ciudad: null, ciudad_id: null, localidad: null, localidad_id: null,
+      municipio_id: m.id, municipio: m.nombre, estado_id: e.id, estado: e.nombre });
+  }
+
   // ── Emisión ──────────────────────────────────────────────────────────────────────
 
-  private emitir(cambios: Partial<DomicilioGeo>, revisarUbicacion = true): void {
+  /** Una ubicación elegida: pasa al domicilio y la búsqueda queda limpia, coincidiendo con él. */
+  private confirmar(cambios: Partial<DomicilioGeo>): void { this.sincronizarFiltros(this.emitir(cambios)); }
+
+  private emitir(cambios: Partial<DomicilioGeo>, revisarUbicacion = true): DomicilioGeo {
     const nuevo = { ...this.valor(), ...cambios };
     this.valorCambio.emit(nuevo);
     if (revisarUbicacion && coordenadasValidas(nuevo.latitud, nuevo.longitud) && this.huellaUbicacion !== null
         && this.huellaPostal(nuevo) !== this.huellaUbicacion) {
       this.avisoUbicacion.set(true); // I.5: la ubicación GPS podría ya no corresponder
     }
+    return nuevo;
   }
 
   private huellaPostal(v: DomicilioGeo): string {
@@ -293,11 +415,7 @@ export class DomicilioCapturaComponent implements OnDestroy {
 
   protected async aplicarPais(p: PaisGeo): Promise<void> {
     this.confirmarPais.set(null);
-    this.consultaCp.set(null);
-    this.solicitud.set(null);
-    this.sugerencias.set([]);
-    this.sinResultadosColonia.set(null);
-    this.textoColonia.set('');
+    this.limpiarBusqueda();
     this.cpEnEdicion.set('');
     this.emitir({
       pais_id: p.id, pais: p.nombre, codigo_postal: null, estado: null, estado_id: null, municipio: null, municipio_id: null,
@@ -317,18 +435,11 @@ export class DomicilioCapturaComponent implements OnDestroy {
   // ── Código postal (solo con Buscar / Enter) ──────────────────────────────────────
 
   protected editarCp(texto: string): void {
-    const cp = texto.toUpperCase();
+    // Solo es el filtro: el domicilio conserva su código postal y su colonia hasta que se elija otra ubicación.
+    const cp = texto.replace(/\D/g, '').slice(0, 5);
+    if (cp === this.cpEnEdicion() && cp === texto) return;
+    this.limpiarBusqueda();
     this.cpEnEdicion.set(cp);
-    const v = this.valor();
-    if ((v.codigo_postal ?? '') === cp) return;
-    // Un CP distinto invalida la colonia elegida (y la solicitud provisional); calle y números se conservan.
-    this.consultaCp.set(null);
-    this.emitir({
-      codigo_postal: cp || null,
-      ...(v.asentamiento_id || v.solicitud_alta_id
-        ? { asentamiento_id: null, solicitud_alta_id: null, colonia: null, ciudad_id: null, localidad_id: null }
-        : {}),
-    });
   }
 
   protected cpValido(cp: string): boolean {
@@ -353,20 +464,16 @@ export class DomicilioCapturaComponent implements OnDestroy {
       this.toast.advertencia('El código postal de México tiene 5 dígitos.');
       return;
     }
-    this.abortCp?.abort();
+    this.limpiarBusqueda();
+    const turno = this.turno;
     this.abortCp = new AbortController();
     const signal = this.abortCp.signal;
     this.buscandoCp.set(true);
-    this.filtroCombinaciones.set('');
     try {
       const r = await this.api.consultarCp(p.id, cp, signal);
-      if (signal.aborted) return;
+      if (signal.aborted || turno !== this.turno) return;
       this.consultaCp.set(r);
       if (r.total === 1) this.elegirCombinacion(r.combinaciones[0]);
-      else if (r.total === 0) {
-        // Sin colonias registradas para el CP: se conserva el CP y el usuario elige estado/municipio o solicita el alta.
-        this.emitir({ codigo_postal: cp, asentamiento_id: null });
-      }
     } catch (e) {
       if (!signal.aborted) this.toast.error(mensajeErrorGeo(e));
     } finally {
@@ -382,26 +489,25 @@ export class DomicilioCapturaComponent implements OnDestroy {
   }
 
   protected elegirCombinacion(c: CombinacionCp): void {
-    this.cpSinAsociar.set(false);
+    this.cpSinAsociar.set(false); this.cpPorElegir.set(false);
     const cp = this.consultaCp()?.codigo ?? this.cpEnEdicion();
-    this.cpEnEdicion.set(cp);
-    this.emitir({
+    const v = this.valor();
+    this.confirmar({
       codigo_postal: cp, asentamiento_id: c.asentamiento_id, colonia: c.nombre, municipio_id: c.municipio_id, municipio: c.municipio,
       estado_id: c.estado_id, estado: c.estado, ciudad_id: c.ciudad_id, ciudad: c.ciudad, localidad_id: c.localidad_id,
-      localidad: c.localidad ?? this.valor().localidad, solicitud_alta_id: null,
+      localidad: c.localidad ?? (v.municipio_id === c.municipio_id ? v.localidad : null), solicitud_alta_id: null,
     });
-    this.consultaCp.set(null);
-    this.solicitud.set(null);
     if (this.estados().length === 0 && this.pais()) void this.cargarEstados(this.pais()!.id).catch(() => undefined);
     void this.cargarMunicipios(c.estado_id).catch(() => undefined);
   }
 
   protected cambiarSeleccion(): void {
-    // Volver a mostrar las combinaciones del CP actual (p.ej. eligió la colonia equivocada).
+    // Volver a mostrar las combinaciones del CP del domicilio (p.ej. eligió la colonia equivocada).
+    this.cpEnEdicion.set(this.valor().codigo_postal ?? '');
     void this.buscarCp();
   }
 
-  // ── Búsqueda alternativa: estado → municipio → colonia ──────────────────────────
+  // ── Países sin catálogo postal: estado y municipio SÍ son captura directa del domicilio ──
 
   protected async elegirEstado(id: number | null): Promise<void> {
     const e = this.estados().find((x) => x.id === Number(id)) ?? null;
@@ -431,22 +537,16 @@ export class DomicilioCapturaComponent implements OnDestroy {
     });
   }
 
-  /** 91.4.3.1: cambia el método de búsqueda sin consultar nada y sin perder lo ya vinculado. */
+  /** 036: cambia el método de búsqueda. No consulta colonias, no modifica el domicilio y descarta lo escrito en el otro método. */
   protected cambiarModo(m: ModoUbicacion): void {
     if (this.modo() === m) return;
     this.modo.set(m);
-    this.consultaCp.set(null);
-    this.sugerencias.set([]);
-    this.sinResultadosColonia.set(null);
-    this.abortCp?.abort();
-    this.abortColonia?.abort();
-    this.buscandoCp.set(false);
-    this.buscandoColonia.set(false);
+    this.sincronizarFiltros(this.valor()); // la búsqueda empieza limpia, con lo que ya tiene el domicilio; nada se emite ni se consulta
   }
 
   /** Búsqueda principal por municipio: SOLO con «Buscar» o Enter (mín. 3 letras, límite server-side). */
   protected async buscarColonia(): Promise<void> {
-    const municipio = this.valor().municipio_id;
+    const municipio = this.filtroMunicipio();
     const texto = this.textoColonia().trim();
     if (!municipio) {
       this.toast.advertencia('Elige primero el estado y el municipio.');
@@ -456,14 +556,16 @@ export class DomicilioCapturaComponent implements OnDestroy {
       this.toast.advertencia('Escribe al menos 3 letras del nombre de la colonia.');
       return;
     }
-    this.abortColonia?.abort();
+    this.limpiarBusqueda();
+    this.textoColonia.set(texto);
+    const turno = this.turno;
     this.abortColonia = new AbortController();
     const signal = this.abortColonia.signal;
     this.buscandoColonia.set(true);
-    this.sinResultadosColonia.set(null);
+    this.lugarBuscado.set({ municipio: this.municipiosFiltro().find((m) => m.id === municipio)?.nombre ?? '', estado: this.estados().find((e) => e.id === this.filtroEstado())?.nombre ?? '' });
     try {
       const r = await this.api.buscarAsentamientos(municipio, texto, signal);
-      if (signal.aborted) return;
+      if (signal.aborted || turno !== this.turno) return;
       this.sugerencias.set(r);
       if (!r.length) this.sinResultadosColonia.set(texto);
     } catch (e) {
@@ -502,39 +604,35 @@ export class DomicilioCapturaComponent implements OnDestroy {
 
   protected async elegirSugerencia(s: AsentamientoSugerido): Promise<void> {
     const p = this.pais();
-    if (!p) return;
-    if (!s.codigo_postal || (s.codigos_postales ?? 1) > 1) {
-      // Sin CP (o con varios): se vincula el asentamiento; el servidor completa municipio/estado/localidad y valida el CP
-      // que el usuario capture (si el asentamiento tiene CP relacionados, debe ser uno de ellos). No se inventa el CP.
+    const e = this.estados().find((x) => x.id === this.filtroEstado()); const m = this.municipiosFiltro().find((x) => x.id === this.filtroMunicipio());
+    if (!p || !e || !m) return;
+    const varios = (s.codigos_postales ?? 1) > 1;
+    if (!s.codigo_postal || varios) {
+      // Sin CP (o con varios): se vincula el asentamiento; el servidor valida el CP que el usuario capture (si el asentamiento tiene
+      // CP relacionados, debe ser uno de ellos). No se inventa ni se elige uno por el usuario.
       const v = this.valor();
-      this.emitir({
-        asentamiento_id: s.asentamiento_id, colonia: s.nombre, solicitud_alta_id: null,
-        codigo_postal: s.codigo_postal && (s.codigos_postales ?? 1) === 1 ? s.codigo_postal : (v.asentamiento_id === s.asentamiento_id ? v.codigo_postal : null),
-        ciudad: s.ciudad ?? v.ciudad, localidad: s.localidad ?? v.localidad,
+      this.confirmar({
+        asentamiento_id: s.asentamiento_id, colonia: s.nombre, solicitud_alta_id: null, estado_id: e.id, estado: e.nombre, municipio_id: m.id, municipio: m.nombre,
+        codigo_postal: v.asentamiento_id === s.asentamiento_id ? v.codigo_postal : null, ciudad_id: null, localidad_id: null, ciudad: s.ciudad ?? null, localidad: s.localidad ?? null,
       });
-      this.cpEnEdicion.set(this.valor().codigo_postal ?? '');
       this.cpSinAsociar.set(!s.codigo_postal);
-      this.textoColonia.set('');
-      this.sugerencias.set([]);
-      this.sinResultadosColonia.set(null);
+      this.cpPorElegir.set(varios);
       return;
     }
-    this.cpSinAsociar.set(false);
+    const turno = this.turno;
     try {
       const r = await this.api.consultarCp(p.id, s.codigo_postal);
+      if (turno !== this.turno) return; // cambió de método o de búsqueda mientras respondía
       const c = r.combinaciones.find((x) => x.asentamiento_id === s.asentamiento_id);
       if (c) {
         // El CP se completa desde el catálogo (relación inequívoca asentamiento → CP).
         this.consultaCp.set(r);
         this.elegirCombinacion(c);
-        this.textoColonia.set('');
-        this.sugerencias.set([]);
-        this.sinResultadosColonia.set(null);
       } else {
         this.toast.advertencia('La colonia ya no está vigente en el catálogo; vuelve a buscar.');
       }
-    } catch (e) {
-      this.toast.error(mensajeErrorGeo(e));
+    } catch (err) {
+      this.toast.error(mensajeErrorGeo(err));
     }
   }
 
@@ -542,18 +640,34 @@ export class DomicilioCapturaComponent implements OnDestroy {
 
   protected async abrirSolicitud(): Promise<void> {
     const v = this.valor();
-    if (!v.estado_id || !v.municipio_id) {
-      this.toast.advertencia('Selecciona primero el estado y el municipio (en cualquiera de los dos métodos).');
-      return;
+    const porCp = this.modo() === 'cp';
+    // Se propone lo que se estaba buscando; si no hay búsqueda, lo que ya tiene el domicilio.
+    const m = porCp ? this.municipioDelCp() : null;
+    const mismoCp = !this.cpEnEdicion().trim() || this.cpEnEdicion().trim() === (v.codigo_postal ?? '');
+    const estado_id = porCp ? m?.estado_id ?? (mismoCp ? v.estado_id ?? null : null) : this.filtroEstado();
+    const municipio_id = porCp ? m?.id ?? (mismoCp ? v.municipio_id ?? null : null) : this.filtroMunicipio();
+    this.solicitud.set({
+      nombre: porCp ? (this.vinculado() || !mismoCp ? '' : v.colonia ?? '') : this.textoColonia().trim(), tipo_asentamiento_id: null, ciudad_localidad: '', justificacion: '',
+      codigo_postal: porCp ? this.cpEnEdicion().trim() : '', estado_id, municipio_id,
+    });
+    this.municipiosSolicitud.set([]);
+    try {
+      if (estado_id) this.municipiosSolicitud.set(await this.api.municipios(estado_id));
+      if (!this.tiposAsentamiento().length) this.tiposAsentamiento.set(await this.api.tiposAsentamiento());
+    } catch (e) {
+      this.toast.error(mensajeErrorGeo(e));
     }
-    if (!this.tiposAsentamiento().length) {
-      try {
-        this.tiposAsentamiento.set(await this.api.tiposAsentamiento());
-      } catch (e) {
-        this.toast.error(mensajeErrorGeo(e));
-      }
-    }
-    this.solicitud.set({ nombre: this.textoColonia().trim() || (this.vinculado() ? '' : v.colonia ?? ''), tipo_asentamiento_id: null, ciudad_localidad: '', justificacion: '' });
+  }
+
+  protected async estadoSolicitud(id: number | null): Promise<void> {
+    const s = this.solicitud(); if (!s) return;
+    this.solicitud.set({ ...s, estado_id: id ? Number(id) : null, municipio_id: null });
+    this.municipiosSolicitud.set([]);
+    if (!id) return;
+    try {
+      const l = await this.api.municipios(Number(id));
+      if (this.solicitud()?.estado_id === Number(id)) this.municipiosSolicitud.set(l);
+    } catch (e) { this.toast.error(mensajeErrorGeo(e)); }
   }
 
   protected cambiarSolicitud<K extends keyof SolicitudEnCaptura>(campo: K, valor: SolicitudEnCaptura[K]): void {
@@ -570,15 +684,20 @@ export class DomicilioCapturaComponent implements OnDestroy {
       this.toast.advertencia('Escribe el nombre de la colonia o asentamiento.');
       return;
     }
-    if (!/^[0-9]{5}$/.test(this.cpEnEdicion().trim())) {
+    if (!/^[0-9]{5}$/.test(s.codigo_postal.trim())) {
       this.toast.advertencia('Captura el código postal de la colonia (5 dígitos).');
+      return;
+    }
+    const e = this.estados().find((x) => x.id === s.estado_id); const m = this.municipiosSolicitud().find((x) => x.id === s.municipio_id);
+    if (!e || !m) {
+      this.toast.advertencia('Elige el estado y el municipio de la colonia.');
       return;
     }
     this.enviandoSolicitud.set(true);
     try {
-      const cp = this.cpEnEdicion().trim();
+      const cp = s.codigo_postal.trim();
       const r = await this.api.crearSolicitud({
-        pais_id: p.id, estado_id: v.estado_id!, municipio_id: v.municipio_id!, localidad_id: v.localidad_id ?? null, codigo_postal: cp, nombre: s.nombre.trim(),
+        pais_id: p.id, estado_id: e.id, municipio_id: m.id, localidad_id: v.municipio_id === m.id ? v.localidad_id ?? null : null, codigo_postal: cp, nombre: s.nombre.trim(),
         tipo_asentamiento_id: s.tipo_asentamiento_id, ciudad_localidad: s.ciudad_localidad.trim() || null, justificacion: s.justificacion.trim() || null,
       });
       if (r.motivo === 'YA_EXISTE') {
@@ -591,14 +710,15 @@ export class DomicilioCapturaComponent implements OnDestroy {
         }
         return;
       }
-      this.emitir({
-        codigo_postal: cp, colonia: s.nombre.trim(), asentamiento_id: null, solicitud_alta_id: r.id ?? null, ciudad_id: null, localidad_id: null,
+      this.confirmar({
+        codigo_postal: cp, colonia: s.nombre.trim(), asentamiento_id: null, solicitud_alta_id: r.id ?? null, estado_id: e.id, estado: e.nombre, municipio_id: m.id, municipio: m.nombre,
+        ciudad_id: null, localidad_id: null, ...(v.municipio_id === m.id ? {} : { ciudad: null, localidad: null }),
         solicitud_situacion: r.situacion ?? 'pendiente',
       });
-      this.solicitud.set(null);
+      this.cpSinAsociar.set(false); this.cpPorElegir.set(false);
       this.toast.exito(r.repetida ? 'Ya habías solicitado ese asentamiento: se usará provisionalmente.' : 'Solicitud enviada. El domicilio queda como provisional.');
-    } catch (e) {
-      this.toast.error(mensajeErrorGeo(e));
+    } catch (err) {
+      this.toast.error(mensajeErrorGeo(err));
     } finally {
       this.enviandoSolicitud.set(false);
     }
