@@ -61,7 +61,6 @@
   </div>
 
   @if (busquedaRealizadaExistencia()) {
-    <app-aviso-consulta [ver]="existenciaConservada.desactualizada()" />
     <div class="grid-paginador" style="display:flex; align-items:center; justify-content:flex-end; gap:12px; margin-bottom:10px;">
       <span class="hint" style="margin:0;">
         Página {{ paginaActualExistencia() }} de {{ totalPaginasExistencia() }} — {{ totalExistenciaFiltrada() }} existencia(s)
@@ -135,8 +134,7 @@
           [busquedaRemota]="buscarProductosAutocomplete"
           [permiteLimpiar]="true"
           placeholder="Buscar producto por nombre o código…"
-          [etiquetaValorExterno]="filtroProductoEtiqueta()"
-          (valueChange)="elegirProductoHistorial($event ? +$event : 0)"
+          (valueChange)="filtroProductoId.set($event ? +$event : 0)"
         />
       </div>
       <div class="productos-filtro-categoria">
@@ -156,7 +154,6 @@
   </div>
 
   @if (busquedaRealizadaHistorial()) {
-    <app-aviso-consulta [ver]="historialConservado.desactualizada()" />
     <div class="grid-paginador" style="display:flex; align-items:center; justify-content:flex-end; gap:12px; margin-bottom:10px;">
       <span class="hint" style="margin:0;">
         Página {{ paginaActualHistorial() }} de {{ totalPaginasHistorial() }} — {{ totalHistorialFiltrado() }} movimiento(s)

@@ -10,8 +10,6 @@ import { Proveedor } from '../proveedores/proveedor.model';
 import { ToastService } from '../../../shared/services/toast.service';
 import { OrdenCompraBorradorService } from '../compras/orden-compra-borrador.service';
 import { PermisosGerencialesService } from '../../../core/services/permisos-gerenciales.service';
-import { AvisoConsultaComponent } from '../../../shared/reportes/aviso-consulta.component';
-import { conservarVentana, propio } from '../../../shared/reportes/memoria-reportes.service';
 
 /** Sentinel para el filtro de Proveedor: "Sin proveedor asignado" no es un
  *  id real (sería NULL), así que se representa con -1 en el combo y se
@@ -65,7 +63,7 @@ interface FilaReposicion {
 @Component({
   selector: 'app-sugerencia-reposicion',
   standalone: true,
-  imports: [SelectBuscableComponent, AvisoConsultaComponent],
+  imports: [SelectBuscableComponent],
   templateUrl: './sugerencia-reposicion.component.html',
   styleUrl: './sugerencia-reposicion.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -146,13 +144,6 @@ export class SugerenciaReposicionComponent implements OnInit, OnDestroy {
   /** Mandato 90.5 (Bloque L): filtros APLICADOS (congelados al buscar). El
    *  orden se aplica al hacer clic en el encabezado (acción explícita). */
   private aplicados = { nombre: '', codigo: '', proveedorId: 0, bodegaId: 0 };
-
-  /** 058 — al volver de otra ventana, la última consulta sigue aquí. */
-  protected readonly conservada = conservarVentana('inventario.sugerencia', {
-    area: 'inventario', consulta: this.filasPagina, ocupado: () => this.cargando(),
-    filtros: { nombre: this.busquedaNombre, codigo: this.busquedaCodigo, proveedor: this.filtroProveedorId, bodega: this.filtroBodegaId, orden: this.orden, direccion: this.direccion },
-    resultados: { aplicados: propio(() => this.aplicados, (v) => (this.aplicados = v)), buscado: this.busquedaRealizada, pagina: this.paginaActual, filas: this.filasPagina, total: this.totalFilas },
-  });
 
   protected cambiarFiltro(): void {
     this.aplicados = {

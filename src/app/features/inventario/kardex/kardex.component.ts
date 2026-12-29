@@ -10,8 +10,6 @@ import { Bodega } from '../bodegas/bodega.model';
 import { exportarCsv } from '../../../shared/utils/csv.util';
 import { exportarTablaPdf } from '../../../shared/utils/pdf-tabla.util';
 import { formatearFechaDia, funcionNoDisponible } from '../../../shared/utils/dia-comercial.util';
-import { AvisoConsultaComponent } from '../../../shared/reportes/aviso-consulta.component';
-import { conservarVentana } from '../../../shared/reportes/memoria-reportes.service';
 
 type TipoMovimiento = 'entrada' | 'traspaso' | 'salida';
 
@@ -87,7 +85,7 @@ const TOPE_FILAS_PDF = 200;
 @Component({
   selector: 'app-kardex',
   standalone: true,
-  imports: [SelectBuscableComponent, DatePipe, AvisoConsultaComponent],
+  imports: [SelectBuscableComponent, DatePipe],
   templateUrl: './kardex.component.html',
   styleUrl: './kardex.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -166,14 +164,6 @@ export class KardexComponent implements OnInit, OnDestroy {
   // (si llega después) nunca debe pisar los datos de B.
   private secuenciaResumen = 0;
   private secuenciaListado = 0;
-
-  /** 058 — al volver de otra ventana, la última consulta sigue aquí. */
-  protected readonly conservada = conservarVentana('inventario.kardex', {
-    area: 'inventario', consulta: this.filasListado, ocupado: () => this.cargandoListado() || this.cargandoResumen(),
-    filtros: { productoId: this.productoId, nombre: this.productoNombre, codigo: this.productoCodigo, bodega: this.filtroBodegaId, tipo: this.filtroTipo, desde: this.filtroDesde, hasta: this.filtroHasta },
-    resultados: { aplicados: this.filtrosAplicados, pagina: this.paginaActual, existencia: this.existenciaActual, filas: this.filasListado, total: this.totalFilasFiltradas },
-  });
-  protected readonly etiquetaProducto = computed(() => (this.productoId() ? [this.productoCodigo(), this.productoNombre()].filter(Boolean).join(' — ') : null));
 
   ngOnInit(): void {
     document.documentElement.setAttribute('data-wide', 'grid'); // ancho completo

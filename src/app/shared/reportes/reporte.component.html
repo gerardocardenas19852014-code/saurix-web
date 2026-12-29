@@ -64,7 +64,6 @@
   </div>
 }
 @if (pendientes()) {<p class="rep-aviso" role="status">Cambiaste filtros que todavía no se aplican. Presiona Buscar.</p>}
-@if (desactualizada()) {<p class="rep-aviso" role="status" data-desactualizada>Hubo operaciones después de esta consulta. Presiona Buscar para actualizarla.</p>}
 @if (salida(); as s) {
   <div class="rep-salida" role="status">
     <span>{{ s.texto }}… {{ formato(s.hechas, 'entero') }} de {{ formato(s.total, 'entero') }}</span>

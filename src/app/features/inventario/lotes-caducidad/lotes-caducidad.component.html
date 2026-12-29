@@ -37,8 +37,7 @@
         [permiteLimpiar]="true"
         [value]="filtroProductoId()"
         placeholder="Buscar producto…"
-        [etiquetaValorExterno]="filtroProductoEtiqueta()"
-        (valueChange)="elegirProductoFiltro(+($event ?? 0))"
+        (valueChange)="filtroProductoId.set(+($event ?? 0))"
       />
     </label>
 
@@ -74,7 +73,6 @@
 <!-- La tabla arranca vacía: nada se consulta ni se muestra hasta que el
      usuario presiona "🔍 Buscar" (busquedaRealizada()) — mismo patrón que
      Productos y servicios/Órdenes de compra. -->
-<app-aviso-consulta [ver]="conservada.desactualizada()" />
 @if (!busquedaRealizada()) {
   <div class="empty-state-block">
     <p>Usa los filtros de arriba y da click en <strong>🔍 Buscar</strong> para ver los lotes.</p>

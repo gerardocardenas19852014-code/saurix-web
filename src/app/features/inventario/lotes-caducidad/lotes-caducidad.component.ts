@@ -9,8 +9,6 @@ import { ToastService } from '../../../shared/services/toast.service';
 import { PreferenciasGridService } from '../../../shared/services/preferencias-grid.service';
 import { LoteProducto } from './lote-producto.model';
 import { Bodega } from '../bodegas/bodega.model';
-import { AvisoConsultaComponent } from '../../../shared/reportes/aviso-consulta.component';
-import { conservarVentana, propio } from '../../../shared/reportes/memoria-reportes.service';
 
 interface FilaLote {
   id: number;
@@ -67,7 +65,7 @@ type CampoOrden = 'fecha_caducidad' | 'producto' | 'lote' | 'bodega' | 'cantidad
 @Component({
   selector: 'app-lotes-caducidad',
   standalone: true,
-  imports: [ReactiveFormsModule, ConfirmDialogComponent, SelectBuscableComponent, AvisoConsultaComponent],
+  imports: [ReactiveFormsModule, ConfirmDialogComponent, SelectBuscableComponent],
   templateUrl: './lotes-caducidad.component.html',
   styleUrl: './lotes-caducidad.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -129,17 +127,6 @@ export class LotesCaducidadComponent implements OnInit, OnDestroy {
 
   /** 058 — filtros de la última búsqueda: paginar y ordenar usan estos, no los que se estén editando. */
   private aplicados = { productoId: 0, bodegaId: 0, lote: '', estado: '' as FiltroEstado, inactivos: false };
-  protected readonly filtroProductoEtiqueta = signal<string | null>(null);
-  protected elegirProductoFiltro(id: number): void {
-    const p = this.catalogoAutocomplete.get(id);
-    this.filtroProductoId.set(id); this.filtroProductoEtiqueta.set(p ? [p.codigo, p.nombre].filter(Boolean).join(' — ') : null);
-  }
-  /** 058 — al volver de otra ventana, la última consulta sigue aquí. */
-  protected readonly conservada = conservarVentana('inventario.lotes', {
-    area: 'inventario', consulta: this.filasListado, ocupado: () => this.cargando(),
-    filtros: { producto: this.filtroProductoId, etiqueta: this.filtroProductoEtiqueta, bodega: this.filtroBodegaId, lote: this.filtroLote, estado: this.filtroEstado, inactivos: this.mostrarInactivos, orden: this.ordenCampo, direccion: this.ordenDireccion },
-    resultados: { aplicados: propio(() => this.aplicados, (v) => (this.aplicados = v)), buscado: this.busquedaRealizada, pagina: this.paginaActual, filas: this.filasListado, total: this.totalFilasFiltradas },
-  });
 
   protected readonly modalAbierto = signal(false);
   protected readonly loteEnEdicion = signal<FilaLote | null>(null);

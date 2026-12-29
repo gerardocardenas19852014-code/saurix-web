@@ -12,8 +12,6 @@ import { exportarCsv } from '../../../shared/utils/csv.util';
 import { exportarTablaPdf } from '../../../shared/utils/pdf-tabla.util';
 import { PermisosGerencialesService } from '../../../core/services/permisos-gerenciales.service';
 import { costoODato, monedaODato, numeroONulo } from '../../../shared/utils/costo.util';
-import { AvisoConsultaComponent } from '../../../shared/reportes/aviso-consulta.component';
-import { conservarVentana, propio } from '../../../shared/reportes/memoria-reportes.service';
 
 type TabValorStock = 'resumen' | 'productos' | 'rotacion';
 type EstadoFiltro = '' | 'con_existencia' | 'sin_existencia' | 'stock_bajo' | 'sobre_stock';
@@ -96,7 +94,7 @@ const TOPE_FILAS_PDF = 200;
 @Component({
   selector: 'app-valor-stock',
   standalone: true,
-  imports: [DecimalPipe, DatePipe, SelectBuscableComponent, AvisoConsultaComponent],
+  imports: [DecimalPipe, DatePipe, SelectBuscableComponent],
   templateUrl: './valor-stock.component.html',
   styleUrl: './valor-stock.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -189,23 +187,10 @@ export class ValorStockComponent implements OnInit {
 
   /** 058 — filtros de la última búsqueda de Productos: página, orden y exportaciones usan estos, no los que se estén editando. */
   private aplProductos = { busqueda: '', categoriaId: 0, bodegaId: 0, estado: '' as EstadoFiltro };
-  /** 058 — al volver de otra ventana, las pestañas Productos y Rotación siguen como estaban. El Resumen es un tablero: se consulta al abrir. */
-  protected readonly conservada = conservarVentana('inventario.valor-stock', {
-    area: 'inventario', consulta: this.productosPagina, ocupado: () => this.cargandoProductos(),
-    filtros: { pestana: this.tabActiva, busqueda: this.busquedaProductos, categoria: this.categoriaIdFiltro, bodega: this.bodegaIdFiltro, estado: this.estadoFiltro, orden: this.ordenProductos, direccion: this.direccionProductos },
-    resultados: { aplicados: propio(() => this.aplProductos, (v) => (this.aplProductos = v)), buscado: this.busquedaProductosRealizada, pagina: this.paginaActualProductos, filas: this.productosPagina, total: this.totalProductosFiltrados },
-  });
-  private readonly rotacionConservada = conservarVentana('inventario.valor-stock.rotacion', {
-    area: 'inventario', consulta: this.rotacionPagina, ocupado: () => this.cargandoRotacion(), filtros: { umbral: this.umbralDias },
-    resultados: { cargada: this.rotacionTabCargada, pagina: this.paginaActualRotacion, filas: this.rotacionPagina, total: this.totalRotacionFiltrada },
-  });
 
   ngOnInit(): void {
     this.cargarCategoriasYBodegas();
     this.cargarResumen();
-    // Rotación se consulta sola al abrirla: si quedó a medias o hubo operaciones después, se vuelve a pedir.
-    if (this.rotacionConservada.desactualizada()) this.rotacionTabCargada.set(false);
-    if (this.tabActiva() === 'rotacion') this.seleccionarTab('rotacion');
   }
 
   seleccionarTab(tab: TabValorStock): void {

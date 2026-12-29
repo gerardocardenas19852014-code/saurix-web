@@ -141,7 +141,6 @@
     </div>
 
     @if (busquedaProductosRealizada()) {
-      <app-aviso-consulta [ver]="conservada.desactualizada()" />
       <div class="grid-paginador" style="display:flex; align-items:center; justify-content:flex-end; gap:12px; margin-bottom:10px;">
         <span class="hint" style="margin:0;">
           Página {{ paginaActualProductos() }} de {{ totalPaginasProductos() }} — {{ totalProductosFiltrados() }} producto(s)

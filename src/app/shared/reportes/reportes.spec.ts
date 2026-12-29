@@ -2,7 +2,6 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AuthService } from '../../core/services/auth.service';
-import { anotarCambio } from '../../core/utils/cambios-servidor.util';
 import { SupabaseService } from '../../core/services/supabase.service';
 import { ToastService } from '../services/toast.service';
 import * as V from '../../features/ventas/reportes/definiciones';
@@ -147,18 +146,15 @@ describe('SAURIX-REP-001 · ventana', () => {
     costos = false; x = await crear(I.EXISTENCIAS); x.boton('Buscar').click(); await x.estable();
     expect(x.el.textContent).not.toContain('Valor a costo');
   });
-  it('al volver conserva filtros, página y resultados sin consultar otra vez', async () => {
+  it('al volver de otra ventana empieza limpio y no consulta', async () => {
     const a = await crear(I.EXISTENCIAS); escribir(a.el, 'texto', 'mango'); a.boton('Buscar').click(); await a.estable(); a.f.destroy();
     const b = await abrir(); await b.estable();
     expect(rpcs.length).toBe(1);
-    expect(b.el.querySelector<HTMLInputElement>('[data-filtro=texto]')!.value).toBe('mango');
-    expect(b.el.textContent).toContain('de 60 registros');
+    expect(b.el.querySelector<HTMLInputElement>('[data-filtro=texto]')!.value).toBe('');
+    expect(b.el.querySelector('table')).toBeNull(); expect(b.el.textContent).toContain('Presiona Buscar para consultar información');
   });
-  it('058: si después se guardó algo, lo avisa; perder el permiso a media paginación retira lo consultado', async () => {
+  it('perder el permiso a media paginación retira lo consultado', async () => {
     const { f, el, estable, boton } = await crear(I.EXISTENCIAS); boton('Buscar').click(); await estable();
-    expect(el.querySelector('[data-desactualizada]')).toBeNull();
-    anotarCambio(['inventario'], Date.now() + 5); await estable(); expect(el.textContent).toContain('Hubo operaciones después de esta consulta');
-    expect(rpcs.length).toBe(1);
     fallo = { code: '42501', message: 'SIN_PERMISO: x' }; (f.componentInstance as unknown as { cambiarPagina(n: number): void }).cambiarPagina(2); await estable();
     expect(el.querySelector('table')).toBeNull(); expect(el.querySelector('.rep-indicadores')).toBeNull();
   });

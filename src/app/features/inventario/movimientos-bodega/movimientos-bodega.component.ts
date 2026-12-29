@@ -19,8 +19,6 @@ import { formatearFechaDia, rpcDiaComercial } from '../../../shared/utils/dia-co
 import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { MotivosService, mensajeMotivo } from '../../../shared/motivos/motivos.service';
 import { MotivoElegido, SelectorMotivoComponent, faltaMotivo } from '../../../shared/motivos/selector-motivo.component';
-import { AvisoConsultaComponent } from '../../../shared/reportes/aviso-consulta.component';
-import { conservarVentana, propio } from '../../../shared/reportes/memoria-reportes.service';
 
 type TipoMovimiento = 'entrada' | 'traspaso' | 'salida';
 type TabMovimientosBodega = 'existencia' | 'historial' | 'transito';
@@ -142,7 +140,7 @@ export function evaluarAperturaMovimiento(
 @Component({
   selector: 'app-movimientos-bodega',
   standalone: true,
-  imports: [ReactiveFormsModule, SelectBuscableComponent, EscaneoCodigoComponent, DatePipe, MovimientoMasivoComponent, SelectorMotivoComponent, AvisoConsultaComponent],
+  imports: [ReactiveFormsModule, SelectBuscableComponent, EscaneoCodigoComponent, DatePipe, MovimientoMasivoComponent, SelectorMotivoComponent],
   templateUrl: './movimientos-bodega.component.html',
   styleUrl: './movimientos-bodega.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -257,16 +255,11 @@ export class MovimientosBodegaComponent implements OnInit, OnDestroy {
       p_limite: limite,
     });
     if (error) return [];
-    const opciones = ((data ?? []) as Record<string, unknown>[]).map((f) => ({
+    return ((data ?? []) as Record<string, unknown>[]).map((f) => ({
       valor: Number(f['id']),
       etiqueta: f['codigo'] ? `${f['codigo']} — ${f['nombre']}` : String(f['nombre']),
     }));
-    for (const o of opciones) this.etiquetasProducto.set(o.valor, o.etiqueta);
-    return opciones;
   };
-  private readonly etiquetasProducto = new Map<number, string>();
-  protected readonly filtroProductoEtiqueta = signal<string | null>(null);
-  protected elegirProductoHistorial(id: number): void { this.filtroProductoId.set(id); this.filtroProductoEtiqueta.set(this.etiquetasProducto.get(id) ?? null); }
 
   // ── Pestaña "Existencia por bodega" (carga automática al abrir, ver
   // requerimiento 15) ──────────────────────────────────────────────────────
@@ -564,18 +557,6 @@ export class MovimientosBodegaComponent implements OnInit, OnDestroy {
     Math.max(1, Math.ceil(this.totalTransitoFiltrado() / Math.max(1, this.preferenciasGrid.tamanoPagina()))),
   );
   private secuenciaTransito = 0;
-
-  /** 058 — al volver de otra ventana, Existencia e Historial siguen como estaban. «En tránsito» es una bandeja: se consulta al abrirla. */
-  protected readonly existenciaConservada = conservarVentana('inventario.movimientos.existencia', {
-    area: 'inventario', consulta: this.existenciaPagina, ocupado: () => this.busquedaRealizadaExistencia() && this.cargandoExistencia(),
-    filtros: { pestana: this.tabActiva, busqueda: this.busquedaExistencia, bodega: this.bodegaIdFiltroExistencia, solo: this.soloConExistencia, origen: this.filtroBodegaOrigenTransito, destino: this.filtroBodegaDestinoTransito },
-    resultados: { aplicados: propio(() => this.aplExistencia, (v) => (this.aplExistencia = v)), buscado: this.busquedaRealizadaExistencia, cargando: this.cargandoExistencia, pagina: this.paginaActualExistencia, filas: this.existenciaPagina, total: this.totalExistenciaFiltrada },
-  });
-  protected readonly historialConservado = conservarVentana('inventario.movimientos.historial', {
-    area: 'inventario', consulta: this.historialPagina, ocupado: () => this.busquedaRealizadaHistorial() && this.cargandoHistorial(),
-    filtros: { producto: this.filtroProductoId, etiqueta: this.filtroProductoEtiqueta, bodega: this.filtroBodegaId, desde: this.filtroDesde, hasta: this.filtroHasta },
-    resultados: { aplicados: propio(() => this.aplHistorial, (v) => (this.aplHistorial = v)), buscado: this.busquedaRealizadaHistorial, cargando: this.cargandoHistorial, pagina: this.paginaActualHistorial, filas: this.historialPagina, total: this.totalHistorialFiltrado },
-  });
   protected readonly confirmandoRecepcionId = signal<number | null>(null);
 
   protected cambiarFiltroTransito(): void {
@@ -708,7 +689,6 @@ export class MovimientosBodegaComponent implements OnInit, OnDestroy {
     // Ninguna pestaña carga datos sola al abrir — igual que Productos y
     // servicios, la tabla arranca vacía hasta el primer click en "Buscar"
     // (ver busquedaRealizadaExistencia/busquedaRealizadaHistorial).
-    if (this.tabActiva() === 'transito') this.seleccionarTab('transito');
   }
 
   ngOnDestroy(): void {
