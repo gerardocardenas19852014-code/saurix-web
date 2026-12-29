@@ -45,6 +45,7 @@ export const environment = {
     inventarioProtegido: true,
     impuestosUtilidad: true,
     valuacionHistorica: true,
+    reintentoSeguro: true,
   },
   // Proyectos de Supabase disponibles (ver core/services/conexion.ts).
   // Hoy uno solo: todos los clientes ahí, separados por empresa. Para darle

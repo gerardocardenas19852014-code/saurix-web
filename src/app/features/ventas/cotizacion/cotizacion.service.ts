@@ -2,6 +2,9 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { DataClientService } from '../../../core/services/data-client.service';
 import { VentaService, LineaVentaEntrada, PagoEntrada } from '../venta/venta.service';
+import { SupabaseService } from '../../../core/services/supabase.service';
+import { ToastService } from '../../../shared/services/toast.service';
+import { mensajeMotivo } from '../../../shared/motivos/motivos.service';
 import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { Venta } from '../venta/venta.model';
 import { Cotizacion, CotizacionItem } from './cotizacion.model';
@@ -44,6 +47,8 @@ export interface LineaCotizacionEntrada {
 export class CotizacionService {
   private readonly data = inject(DataClientService);
   private readonly ventaService = inject(VentaService);
+  private readonly sb = inject(SupabaseService).cliente;
+  private readonly toast = inject(ToastService);
 
   async generar(params: {
     clienteId: number;
@@ -51,7 +56,21 @@ export class CotizacionService {
     fechaVigencia: string | null;
     notas: string | null;
     lineas: LineaCotizacionEntrada[];
-  }): Promise<Cotizacion> {
+    /** 045: una por captura; reintentar con la misma no crea otra cotización. */
+    claveOperacion?: string;
+  }): Promise<Pick<Cotizacion, 'id' | 'folio'>> {
+    if (FUNCIONES_SERVIDOR.reintentoSeguro && params.claveOperacion) {
+      // Encabezado y partidas en una sola transacción; el servidor asigna el folio y calcula los totales.
+      const { data, error } = await this.sb.schema('ventas').rpc('fn_cotizacion_generar', {
+        p_cliente_id: params.clienteId, p_fecha_vigencia: params.fechaVigencia, p_notas: params.notas, p_clave_operacion: params.claveOperacion,
+        p_lineas: params.lineas.map((l) => ({ producto_id: l.productoId, descripcion: l.descripcion, cantidad: l.cantidad, precio_unitario: l.precioUnitario, descuento_pct: l.descuentoPct })),
+      });
+      // PGRST202: el servidor aún no tiene el script 214 y no ejecutó nada; se guarda como hasta hoy.
+      if (error?.code !== 'PGRST202') {
+      if (error) { this.toast.error(mensajeMotivo(error, 'No se pudo guardar la cotización.')); throw error; }
+      return data as Pick<Cotizacion, 'id' | 'folio'>;
+      }
+    }
     // Antes descargaba la tabla Cotizacion COMPLETA solo para calcular el
     // siguiente folio (ver folioSugeridoCotizacion(), que sigue existiendo
     // para quien ya tenga el arreglo completo en memoria) -- ahora pide

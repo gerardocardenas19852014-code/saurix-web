@@ -9,6 +9,7 @@ import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialo
 import { SelectBuscableComponent, OpcionBuscable } from '../../../shared/components/select-buscable/select-buscable.component';
 import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { mensajeMotivo } from '../../../shared/motivos/motivos.service';
+import { nuevaClaveOperacion } from '../../ventas/venta/venta.service';
 import { ToastService } from '../../../shared/services/toast.service';
 import { PreferenciasGridService } from '../../../shared/services/preferencias-grid.service';
 import { Bodega } from '../bodegas/bodega.model';
@@ -566,9 +567,12 @@ export class OrdenesCompraComponent implements OnInit, OnDestroy {
     this.cargarListado();
   }
 
+  private claveNueva = nuevaClaveOperacion();
+
   nuevaOrden(): void {
     if (!this.veCostos()) { this.toast.advertencia('Para capturar órdenes de compra necesitas el permiso de costos. Pídelo al administrador de tu empresa.'); return; }
     this.ordenActiva.set(null);
+    this.claveNueva = nuevaClaveOperacion(); // 045: la misma en los reintentos de esta captura
     this.form.reset({
       proveedorId: 0,
       bodegaDestinoId: 0,
@@ -885,7 +889,7 @@ export class OrdenesCompraComponent implements OnInit, OnDestroy {
         }))
       : null; // ya no se pueden editar líneas (ver puedeEditarItems()) — no se tocan
 
-    const { error } = await this.sb.schema('inventario').rpc('fn_orden_compra_guardar', {
+    const datos = {
       p_orden_id: ordenExistente?.id ?? null,
       p_proveedor_id: valor.proveedorId,
       p_bodega_destino_id: valor.bodegaDestinoId,
@@ -893,7 +897,10 @@ export class OrdenesCompraComponent implements OnInit, OnDestroy {
       p_fecha_entrega_estimada: valor.fechaEntregaEstimada || null,
       p_notas: valor.notas || null,
       p_lineas: payloadLineas,
-    });
+    };
+    const guardar = (extra: object) => this.sb.schema('inventario').rpc('fn_orden_compra_guardar', { ...datos, ...extra });
+    let { error } = await guardar(FUNCIONES_SERVIDOR.reintentoSeguro && !ordenExistente ? { p_clave_operacion: this.claveNueva } : {});
+    if (error?.code === 'PGRST202') ({ error } = await guardar({})); // el servidor aún no tiene el script 214 y no ejecutó nada: como hasta hoy
     if (error) {
       this.toast.error(mensajeMotivo(error, 'No se pudo guardar la orden.'));
       return;

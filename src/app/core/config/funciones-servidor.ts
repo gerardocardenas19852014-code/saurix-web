@@ -178,4 +178,6 @@ export const FUNCIONES_SERVIDOR = {
   impuestosUtilidad: ESTABILIZACION['impuestosUtilidad'] === true,
   /** 040 · script 206 — rotación en dinero con el costo que tenía el inventario en cada fecha. */
   valuacionHistorica: ESTABILIZACION['valuacionHistorica'] === true,
+  /** 045 · script 214 — órdenes de compra y cotizaciones con clave: reintentar no las duplica. Aplicar el 214 ANTES de activarla. */
+  reintentoSeguro: ESTABILIZACION['reintentoSeguro'] === true,
 } as const;

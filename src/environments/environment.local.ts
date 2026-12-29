@@ -37,7 +37,7 @@ export const environment = {
     reporteMermasAjustes: true,
   },
   /** Estabilización 01.04 (scripts 190 a 197 en la réplica local). */
-  estabilizacion: { motivosOperacion: true, cierreCaja: true, diasCredito: true, conteoAtomico: true, dashboardUtilidad: true, reportesDetalle: true, costosPorPermiso: true, rolesPermisos: true, inventarioProtegido: true, impuestosUtilidad: true, valuacionHistorica: true },
+  estabilizacion: { motivosOperacion: true, cierreCaja: true, diasCredito: true, conteoAtomico: true, dashboardUtilidad: true, reportesDetalle: true, costosPorPermiso: true, rolesPermisos: true, inventarioProtegido: true, impuestosUtilidad: true, valuacionHistorica: true, reintentoSeguro: true },
   conexiones: [
     {
       clave: 'local',

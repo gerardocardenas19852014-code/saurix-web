@@ -269,7 +269,10 @@ export class CotizacionesComponent implements OnInit, OnDestroy {
     if (primero) document.getElementById(primero)?.focus();
   }
 
+  private claveNueva = nuevaClaveOperacion();
+
   async abrirNueva(): Promise<void> {
+    this.claveNueva = nuevaClaveOperacion(); // 045: la misma en los reintentos de esta captura
     this.cotizacionForm.reset({ fechaVigencia: '', notas: '' });
     this.lineaForm.reset({ productoId: 0, descripcion: '', cantidad: 1, precioUnitario: 0, descuentoPct: 0 });
     this.lineasNuevas.set([]);
@@ -319,11 +322,14 @@ export class CotizacionesComponent implements OnInit, OnDestroy {
         fechaVigencia: valor.fechaVigencia || null,
         notas: valor.notas || null,
         lineas,
+        claveOperacion: this.claveNueva,
       });
 
       this.toast.exito(`Cotización ${cotizacion.folio} generada.`);
       this.modalNuevaAbierto.set(false);
       await this.cargarListado();
+    } catch {
+      // El servicio ya mostró el motivo; la captura se conserva para reintentar.
     } finally {
       this.guardandoNueva.set(false);
     }
