@@ -36,7 +36,7 @@ export const environment = {
   estabilizacion: {
     rolesPermisos: false,
     motivosOperacion: false,
-    cierreCaja: false,
+    cierreCaja: true,
     diasCredito: false,
     conteoAtomico: false,
     dashboardUtilidad: false,
