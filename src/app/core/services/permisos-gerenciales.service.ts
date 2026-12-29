@@ -3,7 +3,7 @@ import { FUNCIONES_SERVIDOR } from '../config/funciones-servidor';
 import { AuthService } from './auth.service';
 import { SupabaseService } from './supabase.service';
 
-export interface PermisosGerenciales { costos: boolean; caja: boolean; veCostos: boolean }
+export interface PermisosGerenciales { costos: boolean; caja: boolean; veCostos: boolean; inventarioOperar?: boolean; inventarioCatalogos?: boolean }
 
 /**
  * 025 — permisos «reportes.costos» y «reportes.caja» del usuario, consultados UNA vez por sesión y empresa.
@@ -24,6 +24,10 @@ export class PermisosGerencialesService {
   /** Pantallas de Inventario y Compras: respeta si la restricción de costos ya está activada en el servidor. */
   readonly veCostos = computed(() => !FUNCIONES_SERVIDOR.costosPorPermiso || this.esAdmin() || this.actuales()?.veCostos === true);
 
+  /** 037 — solo para avisar antes de capturar; mientras no se conoce no estorba: el servidor decide. */
+  readonly inventarioOperar = computed(() => this.esAdmin() || this.actuales()?.inventarioOperar !== false);
+  readonly inventarioCatalogos = computed(() => this.esAdmin() || this.actuales()?.inventarioCatalogos !== false);
+
   async cargar(): Promise<PermisosGerenciales> {
     const clave = this.clave(); const nada = { costos: false, caja: false, veCostos: false };
     if (!clave) return nada;
@@ -33,9 +37,9 @@ export class PermisosGerencialesService {
     const promesa = (async () => {
       const { data, error } = await this.sb.schema('ventas').rpc('fn_rep_permisos');
       if (error) return nada; // no se guarda: la siguiente pantalla vuelve a preguntar
-      const d = data as { costos?: boolean; caja?: boolean; ve_costos?: boolean } | null;
+      const d = data as { costos?: boolean; caja?: boolean; ve_costos?: boolean; inventario_operar?: boolean; inventario_catalogos?: boolean } | null;
       // Sin «ve_costos» el servidor aún no tiene la restricción (script 197): todos ven costos, como hasta hoy.
-      const p = { costos: d?.costos === true, caja: d?.caja === true, veCostos: d?.ve_costos ?? true };
+      const p = { costos: d?.costos === true, caja: d?.caja === true, veCostos: d?.ve_costos ?? true, inventarioOperar: d?.inventario_operar ?? true, inventarioCatalogos: d?.inventario_catalogos ?? true };
       this.leidos.set({ clave, p });
       return p;
     })();

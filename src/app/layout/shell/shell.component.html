@@ -234,6 +234,7 @@
         @if (grupoAbierto('ventas', 'Catálogos')) {
           <a routerLink="/ventas/comisiones-vendedores" routerLinkActive="active">🤝 Comisiones de vendedores</a>
           @if (funciones.motivosOperacion) {<a routerLink="/ventas/motivos-cancelacion" routerLinkActive="active">🚫 Motivos de cancelación</a>}
+          @if (funciones.impuestosUtilidad) {<a routerLink="/ventas/impuestos" routerLinkActive="active">🧮 Impuestos en la utilidad</a>}
         }
       </nav>
     }

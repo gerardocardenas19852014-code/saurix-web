@@ -55,6 +55,7 @@ export class OrdenCompraService {
 
   /** Recepciones en curso por orden — ver comentario de clase (doble clic). */
   private readonly enCurso = new Map<number, Promise<void>>();
+  private operacion = { huella: '', clave: '' };
 
   async recibir(orden: OrdenCompra, lineas: LineaRecepcion[]): Promise<void> {
     const existente = this.enCurso.get(orden.id);
@@ -76,12 +77,22 @@ export class OrdenCompraService {
       cantidad: l.cantidadARecibir,
     }));
 
+    // Misma recepción = misma clave: si se perdió la respuesta, reintentar no recibe la mercancía dos veces.
+    const huella = JSON.stringify([orden.id, payload]);
+    if (this.operacion.huella !== huella) this.operacion = { huella, clave: crypto.randomUUID() };
     const { error } = await this.sb.schema('inventario').rpc('fn_orden_compra_recibir', {
       p_orden_id: orden.id,
       p_lineas: payload,
-      p_operacion_id: crypto.randomUUID(),
+      p_operacion_id: this.operacion.clave,
     });
 
+    if (error) throw error;
+    this.operacion = { huella: '', clave: '' };
+  }
+
+  /** 037 — elimina la orden y sus renglones en una sola operación; el servidor rechaza una orden con mercancía recibida. */
+  async eliminar(ordenId: number): Promise<void> {
+    const { error } = await this.sb.schema('inventario').rpc('fn_orden_compra_eliminar', { p_orden_id: ordenId });
     if (error) throw error;
   }
 }

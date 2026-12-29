@@ -74,6 +74,9 @@ function campoPadreAdjunto(def: DefinicionTabla): string | undefined {
 
 function mensajeError(error: unknown): string {
   const e = error as Partial<PostgrestError> & { message?: string };
+  // Mensajes propios del servidor («CLAVE: explicación»): se muestra la explicación, no un texto genérico.
+  const propio = /^[A-Z][A-Z_]{5,}: (.+)$/s.exec(e?.message ?? '')?.[1];
+  if (propio) return propio;
   switch (e?.code) {
     case '23505':
       return 'Ya existe un registro con esos datos.';

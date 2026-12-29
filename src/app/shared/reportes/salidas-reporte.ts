@@ -10,7 +10,7 @@ export interface DocumentoReporte {
   totales: Record<string, number | null>; notas: string[]; zona: string; archivo: string;
 }
 
-const NUMERICOS: FormatoReporte[] = ['dinero', 'numero', 'entero', 'porcentaje'];
+const NUMERICOS: FormatoReporte[] = ['dinero', 'costo', 'numero', 'entero', 'porcentaje'];
 const esNumero = (c: ColumnaReporte) => NUMERICOS.includes(c.formato ?? 'texto');
 const texto = (v: unknown, c: ColumnaReporte) => formatearValor(v, c.formato, formatearFechaHoraComercial);
 const encabezado = (d: DocumentoReporte) => [d.empresa, `Generado: ${d.generado}${d.usuario ? ` · ${d.usuario}` : ''}`, d.filtros].filter(Boolean);

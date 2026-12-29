@@ -242,7 +242,8 @@
             @if (veCostos()) {
               <label>
                 Costo
-                <input type="number" step="0.01" min="0" formControlName="costo" />
+                <input type="number" step="any" min="0" formControlName="costo" />
+                <small class="hint">Por unidad base. Admite hasta 6 decimales (p. ej. 0.035).</small>
               </label>
               @if (form.controls.costo.value === 0 && !form.controls.esServicio.value) {
                 <label class="checkbox-inline full-span">
@@ -256,6 +257,18 @@
               Precio de venta
               <input type="number" step="0.01" min="0" formControlName="precioUnitario" />
             </label>
+
+            @if (conImpuestos) {
+              <label>
+                <span class="label-con-tip">
+                  Impuesto (IVA)
+                  <button type="button" class="info-tip" aria-label="Más información"><span class="info-tip-texto">Solo se usa para calcular la utilidad sin impuestos. No cambia el precio ni lo que se cobra. Si no sabes cuál es, pregunta a tu contador y déjalo sin definir.</span></button>
+                </span>
+                <select formControlName="impuesto">
+                  @for (o of opcionesImpuesto; track o.valor) {<option [value]="o.valor">{{ o.etiqueta }}</option>}
+                </select>
+              </label>
+            }
 
             @if (!form.controls.esServicio.value) {
               <label>

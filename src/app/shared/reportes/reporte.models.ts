@@ -3,7 +3,7 @@
  * no consulta al abrir, busca solo con Buscar o Enter, filtros en edición vs. aplicados, y página, orden, gráfica, Excel,
  * PDF e impresión usan siempre la última búsqueda. Permisos, licencia y aislamiento se validan en el servidor (186/187).
  */
-export type FormatoReporte = 'texto' | 'dinero' | 'numero' | 'entero' | 'porcentaje' | 'fecha' | 'dia' | 'si_no';
+export type FormatoReporte = 'texto' | 'dinero' | 'costo' | 'numero' | 'entero' | 'porcentaje' | 'fecha' | 'dia' | 'si_no';
 
 export interface ColumnaReporte {
   campo: string;
@@ -77,12 +77,14 @@ export interface RespuestaReporte {
   permisos?: { costos?: boolean; caja?: boolean; ventas?: boolean };
   bodegas?: { id: number; nombre: string }[];
   /** 030: venta neta que no entra en la utilidad, separada por causa (script 195). */
+  /** 038 (script 205): la empresa separa el impuesto de la utilidad. */
   costos?: { indeterminado: number; faltante: number; sin_captura: number; no_aplica: number; renglones_faltantes: number };
   /** Unidades de medida distintas en la búsqueda (script 196). */
   unidades_distintas?: number;
 }
 
 const DINERO = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
+const COSTO = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 2, maximumFractionDigits: 6 });
 const NUMERO = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 });
 const ENTERO = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 0 });
 
@@ -101,6 +103,7 @@ export function formatearValor(v: unknown, f: FormatoReporte | undefined, fechaH
   if (!f || f === 'texto') return String(v);
   const n = numeroODato(v);
   if (n === null) return String(v);
+  if (f === 'costo') return COSTO.format(n);
   const cero = Math.abs(n) < 0.005 ? 0 : n; // evita «-$0.00»
   return f === 'dinero' ? DINERO.format(cero) : f === 'porcentaje' ? `${NUMERO.format(cero)} %` : f === 'entero' ? ENTERO.format(cero) : NUMERO.format(cero);
 }

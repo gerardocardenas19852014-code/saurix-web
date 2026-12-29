@@ -3,10 +3,10 @@
  * Los números y fechas viajan como números de Excel. Los textos van como «inlineStr»: Excel nunca los evalúa, así que un
  * nombre como =HYPERLINK(...) se ve como texto (sin inyección de fórmulas).
  */
-export type EstiloXlsx = 'texto' | 'titulo' | 'encabezado' | 'dinero' | 'numero' | 'entero' | 'porcentaje' | 'fecha' | 'dia' | 'total_texto' | 'total_dinero' | 'total_numero';
+export type EstiloXlsx = 'texto' | 'titulo' | 'encabezado' | 'dinero' | 'numero' | 'entero' | 'porcentaje' | 'fecha' | 'dia' | 'total_texto' | 'total_dinero' | 'total_numero' | 'costo';
 export interface CeldaXlsx { v: string | number | null; e: EstiloXlsx }
 
-const ESTILOS: EstiloXlsx[] = ['texto', 'titulo', 'encabezado', 'dinero', 'numero', 'entero', 'porcentaje', 'fecha', 'dia', 'total_texto', 'total_dinero', 'total_numero'];
+const ESTILOS: EstiloXlsx[] = ['texto', 'titulo', 'encabezado', 'dinero', 'numero', 'entero', 'porcentaje', 'fecha', 'dia', 'total_texto', 'total_dinero', 'total_numero', 'costo'];
 const MAX_TEXTO = 32767;
 
 const xml = (t: string) => t.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -17,8 +17,8 @@ export function serieExcel(d: string): number | null {
   return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] ?? 0), +(m[5] ?? 0), +(m[6] ?? 0)) / 86400000 + 25569 : null;
 }
 
-const HOJA_ESTILOS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="4"><numFmt numFmtId="164" formatCode="&quot;$&quot;#,##0.00;[Red]\\-&quot;$&quot;#,##0.00"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy\\ hh:mm"/><numFmt numFmtId="166" formatCode="dd/mm/yyyy"/><numFmt numFmtId="167" formatCode="0.00&quot; %&quot;"/></numFmts><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE6E8EB"/></patternFill></fill></fills><borders count="2"><border/><border><top style="thin"/></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="12">${[
-  [0, 0, 0, 0], [0, 1, 0, 0], [0, 2, 2, 0], [164, 0, 0, 0], [4, 0, 0, 0], [3, 0, 0, 0], [167, 0, 0, 0], [165, 0, 0, 0], [166, 0, 0, 0], [0, 2, 0, 1], [164, 2, 0, 1], [4, 2, 0, 1],
+const HOJA_ESTILOS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="5"><numFmt numFmtId="168" formatCode="&quot;$&quot;#,##0.00####"/><numFmt numFmtId="164" formatCode="&quot;$&quot;#,##0.00;[Red]\\-&quot;$&quot;#,##0.00"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy\\ hh:mm"/><numFmt numFmtId="166" formatCode="dd/mm/yyyy"/><numFmt numFmtId="167" formatCode="0.00&quot; %&quot;"/></numFmts><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE6E8EB"/></patternFill></fill></fills><borders count="2"><border/><border><top style="thin"/></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="13">${[
+  [0, 0, 0, 0], [0, 1, 0, 0], [0, 2, 2, 0], [164, 0, 0, 0], [4, 0, 0, 0], [3, 0, 0, 0], [167, 0, 0, 0], [165, 0, 0, 0], [166, 0, 0, 0], [0, 2, 0, 1], [164, 2, 0, 1], [4, 2, 0, 1], [168, 0, 0, 0],
 ].map(([n, f, l, b]) => `<xf numFmtId="${n}" fontId="${f}" fillId="${l}" borderId="${b}" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>`).join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
 export function crearXlsx(hoja: string, filas: CeldaXlsx[][], anchos: number[], filaEncabezado: number, ultimaFila: number): Blob {

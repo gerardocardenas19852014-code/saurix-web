@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { firstValueFrom } from 'rxjs';
-import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { capturaEnCurso } from '../../../core/utils/estado-version.util';
 import { DataClientService } from '../../../core/services/data-client.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
@@ -9,8 +8,6 @@ import { PreferenciasGridService } from '../../../shared/services/preferencias-g
 import { ToastService } from '../../../shared/services/toast.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { Bodega } from '../bodegas/bodega.model';
-import { MovimientoInventarioService } from '../movimientos-bodega/movimiento-inventario.service';
-import { ConteoFisico, ConteoFisicoDetalle } from './conteo-fisico.model';
 import { EscaneoCodigoComponent } from '../../../shared/components/escaneo-codigo/escaneo-codigo.component';
 import { exportarCsv } from '../../../shared/utils/csv.util';
 import { exportarTablaPdf } from '../../../shared/utils/pdf-tabla.util';
@@ -119,7 +116,6 @@ const TOPE_FILAS_PDF = 200;
 export class ConteoFisicoComponent implements OnInit, OnDestroy {
   private readonly data = inject(DataClientService);
   protected readonly toast = inject(ToastService);
-  private readonly movimientoService = inject(MovimientoInventarioService);
   private readonly auth = inject(AuthService);
   protected readonly preferenciasGrid = inject(PreferenciasGridService);
 
@@ -335,11 +331,8 @@ export class ConteoFisicoComponent implements OnInit, OnDestroy {
     return filas.find((f) => f.codigo.trim().toLowerCase() === codigo.toLowerCase());
   }
 
-  /** Guarda la sesión completa: el encabezado ConteoFisico + una línea de
-   *  ConteoFisicoDetalle por cada producto CAPTURADO en la sesión (tenga
-   *  diferencia o no), sin importar en qué página se haya tecleado cada
-   *  uno (ver capturas()) — y, solo para los que sí tuvieron diferencia,
-   *  el ajuste de existencia de siempre (MovimientoInventarioService.registrar()).
+  /** Guarda la sesión completa en una sola operación del servidor (script 193): encabezado, una línea por cada producto
+   *  CAPTURADO (tenga diferencia o no, sin importar en qué página se haya tecleado) y los ajustes de existencia.
    *
    *  A diferencia de la versión anterior (que guardaba TODA la bodega,
    *  porque la tenía completa en memoria), ahora solo se guardan los
@@ -365,70 +358,7 @@ export class ConteoFisicoComponent implements OnInit, OnDestroy {
       return;
     }
 
-    if (FUNCIONES_SERVIDOR.conteoAtomico) {
-      await this.guardarEnUnaOperacion(bodegaId, capturados);
-      return;
-    }
-
-    const ajustes = capturados.map((c) => ({ ...c, diferencia: c.contado - c.sistema })).filter((c) => c.diferencia !== 0);
-
-    this.guardando.set(true);
-    try {
-      for (const a of ajustes) {
-        const nota = `Ajuste por conteo físico (sistema: ${a.sistema}, contado: ${a.contado})`;
-        if (a.diferencia > 0) {
-          await this.movimientoService.registrar({
-            productoId: a.productoId,
-            bodegaOrigenId: null,
-            bodegaDestinoId: bodegaId,
-            cantidad: a.diferencia,
-            nota,
-          });
-        } else {
-          await this.movimientoService.registrar({
-            productoId: a.productoId,
-            bodegaOrigenId: bodegaId,
-            bodegaDestinoId: null,
-            cantidad: -a.diferencia,
-            nota,
-          });
-        }
-      }
-
-      const conteo = await firstValueFrom(
-        this.data.alta<ConteoFisico>('ConteoFisico', {
-          bodegaId,
-          usuarioId,
-          fecha: new Date().toISOString(),
-          totalProductos: capturados.length,
-          totalDiferencias: ajustes.length,
-          notas: this.notas().trim() || null,
-        }),
-      );
-
-      for (const c of capturados) {
-        await firstValueFrom(
-          this.data.alta<ConteoFisicoDetalle>('ConteoFisicoDetalle', {
-            conteoFisicoId: conteo.id,
-            productoId: c.productoId,
-            sistema: c.sistema,
-            contado: c.contado,
-            diferencia: c.contado - c.sistema,
-          }),
-        );
-      }
-
-      this.toast.exito(
-        ajustes.length > 0
-          ? `Conteo guardado: ${capturados.length} producto(s), ${ajustes.length} ajuste${ajustes.length === 1 ? '' : 's'}.`
-          : `Conteo guardado: ${capturados.length} producto(s), sin diferencias.`,
-      );
-      this.capturas.set({});
-      this.notas.set('');
-      if (this.busquedaRealizada()) this.cargar(); // refresca la página visible (la existencia pudo cambiar)
-    } finally {
-      this.guardando.set(false);
-    }
+    await this.guardarEnUnaOperacion(bodegaId, capturados);
   }
 
   /** 018: productos cuya existencia cambió mientras se contaba; no se guarda nada hasta que el usuario los revise. */

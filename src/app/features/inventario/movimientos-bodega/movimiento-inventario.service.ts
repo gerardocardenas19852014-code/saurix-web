@@ -46,6 +46,31 @@ export class MovimientoInventarioService {
     return existencias[0]?.existencia ?? 0;
   }
 
+  /**
+   * 037 — movimiento individual por la misma función que el masivo: una sola transacción, existencia validada en el servidor y
+   * una clave que evita registrarlo dos veces si se perdió la respuesta o se presionó dos veces.
+   */
+  async registrarConClave(tipo: 'entrada' | 'traspaso' | 'salida', registro: RegistroMovimiento, enTransito: boolean, clave: string): Promise<{ repetido: boolean }> {
+    const { data, error } = await this.sb.schema('inventario').rpc('fn_movimiento_masivo_registrar', {
+      p_tipo: tipo,
+      p_bodega_origen_id: registro.bodegaOrigenId,
+      p_bodega_destino_id: registro.bodegaDestinoId,
+      p_en_transito: enTransito,
+      p_nota: registro.nota,
+      p_lineas: [{ producto_id: registro.productoId, cantidad: registro.cantidad }],
+      p_operacion_id: clave,
+    });
+    if (error) throw error;
+    return { repetido: (data as { duplicada?: boolean } | null)?.duplicada === true };
+  }
+
+  /** 037 — guarda SOLO la ubicación física. La existencia no viaja: nunca puede pisar una venta hecha mientras tanto. */
+  async guardarUbicacion(existenciaId: number, ubicacion: string | null): Promise<void> {
+    const { error } = await this.sb.schema('inventario').rpc('fn_ubicacion_guardar', { p_existencia_id: existenciaId, p_ubicacion: ubicacion });
+    if (error) throw error;
+  }
+
+  /** Ruta anterior, sin clave de operación. Solo se usa mientras `inventarioProtegido` esté apagada; el script 210 la cierra. */
   async registrar(registro: RegistroMovimiento): Promise<void> {
     const { productoId, bodegaOrigenId, bodegaDestinoId, cantidad, nota, ordenCompraId, costoUnitario } = registro;
     const { error } = await this.sb.schema('inventario').rpc('fn_registrar_movimiento_inventario', {

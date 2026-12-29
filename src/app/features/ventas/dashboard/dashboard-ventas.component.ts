@@ -28,6 +28,8 @@ interface UtilidadHoy {
   utilidad: number;
   margen: number | null;
   cobertura: number | null;
+  separaImpuestos: boolean;
+  netoSinFiscal: number;
 }
 
 interface FilaMetodoPago {
@@ -206,10 +208,10 @@ export class DashboardVentasComponent implements OnInit {
       this.toast.error('No se pudo cargar el resumen del Dashboard: ' + error.message);
       return;
     }
-    const r = data as { ventas_hoy: number; numero_ventas_hoy: number; ticket_promedio_hoy: number; ventas_ayer: number; utilidad: { neto: number; neto_con_costo: number; neto_sin_costo: number; costo: number; utilidad: number; margen: number | null; cobertura: number | null } | null };
+    const r = data as { ventas_hoy: number; numero_ventas_hoy: number; ticket_promedio_hoy: number; ventas_ayer: number; utilidad: { neto: number; neto_con_costo: number; neto_sin_costo: number; costo: number; utilidad: number; margen: number | null; cobertura: number | null; separa_impuestos?: boolean; neto_sin_fiscal?: number } | null };
     this.resumen.set({ ventasHoy: r.ventas_hoy, numeroVentasHoy: r.numero_ventas_hoy, ticketPromedioHoy: r.ticket_promedio_hoy, ventasAyer: r.ventas_ayer, costoVendidoHoy: 0, margenBrutoHoy: 0 });
     const u = r.utilidad;
-    this.utilidad.set(u && { neto: u.neto, netoConCosto: u.neto_con_costo, netoSinCosto: u.neto_sin_costo, costo: u.costo, utilidad: u.utilidad, margen: u.margen, cobertura: u.cobertura });
+    this.utilidad.set(u && { neto: u.neto, netoConCosto: u.neto_con_costo, netoSinCosto: u.neto_sin_costo, costo: u.costo, utilidad: u.utilidad, margen: u.margen, cobertura: u.cobertura, separaImpuestos: u.separa_impuestos === true, netoSinFiscal: u.neto_sin_fiscal ?? 0 });
   }
 
   /** Único disparador de una consulta nueva para Métodos de pago (botón

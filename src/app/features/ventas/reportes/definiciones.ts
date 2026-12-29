@@ -1,7 +1,7 @@
 import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { ColumnaReporte, DefinicionReporte, FilaReporte, FiltroReporte, IndicadorReporte, VistaReporte, numeroODato } from '../../../shared/reportes/reporte.models';
 
-/** SAURIX-REP-001 — definiciones 006 a 010 (script 186). Los importes son los cobrados; Saurix no separa IVA. */
+/** SAURIX-REP-001 — definiciones 006 a 010 (script 186). Los importes son los cobrados; la utilidad se separa del impuesto solo si la empresa lo activa (205). */
 /** 01.04: lo que necesita los scripts 191, 192 y 195 (desglose, conteo de caja, vencimientos y motivos) solo se define con la bandera. */
 const D = FUNCIONES_SERVIDOR.reportesDetalle;
 const si = <T>(x: T[]): T[] => (D ? x : []);
@@ -46,15 +46,17 @@ export const VENTAS_PRODUCTO: DefinicionReporte = {
   ],
 };
 
+const F = FUNCIONES_SERVIDOR.impuestosUtilidad;
 const colUtilidad: ColumnaReporte[] = [
   { campo: 'unidades', etiqueta: 'Unidades netas', formato: 'numero' }, { campo: 'neto', etiqueta: 'Venta neta', formato: 'dinero' }, { campo: 'neto_sin_costo', etiqueta: 'Venta sin costo', formato: 'dinero' },
-  { campo: 'neto_con_costo', etiqueta: 'Venta con costo', formato: 'dinero', oculta: D }, { campo: 'costo', etiqueta: 'Costo', formato: 'dinero' }, { campo: 'utilidad', etiqueta: 'Utilidad', formato: 'dinero', fija: true }, { campo: 'margen', etiqueta: 'Margen', formato: 'porcentaje', fija: true },
+  { campo: 'neto_con_costo', etiqueta: 'Venta con costo', formato: 'dinero', oculta: D }, ...(F ? [{ campo: 'impuestos', etiqueta: 'Impuesto separado', formato: 'dinero' as const, sinOrden: true, oculta: true }, { campo: 'neto_sin_fiscal', etiqueta: 'Venta sin información fiscal', formato: 'dinero' as const, sinOrden: true, oculta: true }] : []), { campo: 'costo', etiqueta: 'Costo', formato: 'dinero' }, { campo: 'utilidad', etiqueta: 'Utilidad', formato: 'dinero', fija: true }, { campo: 'margen', etiqueta: 'Margen', formato: 'porcentaje', fija: true },
 ];
 const indUtilidad: IndicadorReporte[] = [
   { clave: 'utilidad', etiqueta: 'Utilidad bruta', formato: 'dinero' }, { clave: 'margen', etiqueta: 'Margen', formato: 'porcentaje' }, { clave: 'neto_con_costo', etiqueta: 'Venta con costo conocido', formato: 'dinero' },
   { clave: 'costo', etiqueta: 'Costo de lo vendido', formato: 'dinero' }, ...si<IndicadorReporte>([{ clave: 'rendimiento', etiqueta: 'Rendimiento sobre costo', formato: 'porcentaje', ayuda: 'Utilidad ÷ costo de lo vendido' }]), { clave: 'cobertura', etiqueta: 'Venta cubierta por costo', formato: 'porcentaje', ayuda: 'Parte de la venta neta de la que se conoce el costo' },
 ];
-const NOTA_UTILIDAD = 'Utilidad = venta neta − costo guardado al vender. Margen = utilidad ÷ venta con costo. Rendimiento = utilidad ÷ costo. Los porcentajes salen de los totales, no de promediar renglones.';
+const NOTA_UTILIDAD = 'Utilidad = venta neta − costo guardado al vender. Margen = utilidad ÷ venta con costo. Rendimiento = utilidad ÷ costo. Los porcentajes salen de los totales, no de promediar renglones.'
+  + (F ? ' Si tu empresa separa impuestos, venta y costo se comparan sin el IVA que cada uno incluya.' : '');
 const vistaUtilidad = (vista: string, titulo: string, columna: string, orden: string, grafica: string): VistaReporte => ({
   clave: vista, titulo, orden, desc: true, columnas: [...nombreSegun(vista === 'producto', columna), ...colUtilidad], indicadores: indUtilidad, grafica: { titulo: grafica, formato: 'dinero' as const },
   ...(D ? { nota: NOTA_UTILIDAD } : {}), ...desglosar(vista, columna),
@@ -67,13 +69,17 @@ export const UTILIDAD: DefinicionReporte = {
     vistaUtilidad('producto', 'Por producto', 'Producto', 'utilidad', 'Los 10 productos con mayor utilidad'), vistaUtilidad('categoria', 'Por categoría', 'Categoría', 'utilidad', 'Las 10 categorías con mayor utilidad'),
     vistaUtilidad('dia', 'Por día', 'Día', 'nombre', 'Los 10 días con mayor utilidad'), vistaUtilidad('vendedor', 'Por vendedor', 'Vendedor', 'utilidad', 'Los 10 vendedores con mayor utilidad'),
     ...si<VistaReporte>([{ clave: 'detalle', titulo: 'Detalle', orden: 'fecha', desc: true, verVenta: true, indicadores: indUtilidad, grafica: { titulo: 'Los 10 productos con mayor utilidad', formato: 'dinero' }, nota: NOTA_UTILIDAD,
-      columnas: [...colDetalle, dinero('costo_unitario', 'Costo unitario', { sinOrden: true, oculta: true }), dinero('costo', 'Costo', { sinOrden: true }), dinero('utilidad', 'Utilidad', { sinOrden: true, fija: true }), { campo: 'situacion_costo', etiqueta: 'Origen del costo', sinOrden: true }] }]),
+      columnas: [...colDetalle, { campo: 'costo_unitario', etiqueta: 'Costo unitario', formato: 'costo', sinOrden: true, oculta: true }, dinero('costo', 'Costo', { sinOrden: true }), dinero('utilidad', 'Utilidad', { sinOrden: true, fija: true }), { campo: 'situacion_costo', etiqueta: 'Origen del costo', sinOrden: true }] }]),
   ],
   avisos: (r) => {
     const c = r.costos;
     if (c) {
       const $ = (n: number) => n.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' });
+      const i = r.indicadores ?? {};
       return [
+        ...(!F || !r.indicadores ? [] : (i['separa_impuestos'] as unknown) === true
+          ? [`Utilidad sin impuestos: se separaron ${$(i['impuestos'] ?? 0)} de impuesto cobrado.`, ...((i['neto_sin_fiscal'] ?? 0) > 0.005 ? [`${$(i['neto_sin_fiscal'] ?? 0)} de venta no tiene información fiscal (ventas anteriores a activarlo, o productos con impuesto sin definir) y no entra en la utilidad.`] : [])]
+          : ['Utilidad antes de separar impuestos: si tus precios incluyen IVA, la utilidad real es menor. El administrador puede separarlo en Ventas › Impuestos en la utilidad.']),
         ...(c.renglones_faltantes > 0 ? [`Atención: ${c.renglones_faltantes} renglones vendidos (${$(c.faltante)}) debían tener costo y no lo tienen. No entran en la utilidad. Avisa a soporte de Saurix.`] : []),
         ...(c.sin_captura > 0.005 ? [`${$(c.sin_captura)} de venta es de fechas en que Saurix no guardaba el costo. No se rellena con el costo actual.`] : []),
         ...(c.indeterminado > 0.005 ? [`${$(c.indeterminado)} de venta es de productos con costo en $0.00 sin confirmar. Si de verdad no cuestan, confírmalo en Productos; si no, captura su costo.`] : []),

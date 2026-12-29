@@ -353,15 +353,15 @@ export class MovimientosBodegaComponent implements OnInit, OnDestroy {
   async actualizarUbicacion(fila: FilaExistencia, texto: string): Promise<void> {
     const nuevaUbicacion = texto.trim() || null;
     if (nuevaUbicacion === (fila.ubicacion ?? null)) return;
-    await firstValueFrom(
-      this.data.modificacion<ExistenciaBodega>('ExistenciaBodega', {
-        id: fila.existenciaId,
-        productoId: fila.productoId,
-        bodegaId: fila.bodegaId,
-        existencia: fila.existencia,
-        ubicacion: nuevaUbicacion,
-      }),
-    );
+    // Nunca se manda la existencia: la fila pudo cambiar por una venta después de cargarla.
+    try {
+      if (FUNCIONES_SERVIDOR.inventarioProtegido) await this.movimientoService.guardarUbicacion(fila.existenciaId, nuevaUbicacion);
+      else await firstValueFrom(this.data.modificacion<ExistenciaBodega>('ExistenciaBodega', { id: fila.existenciaId, ubicacion: nuevaUbicacion }));
+    } catch (error) {
+      if (FUNCIONES_SERVIDOR.inventarioProtegido) this.toast.error(mensajeMotivo(error, 'No se pudo guardar la ubicación.'));
+      this.existenciaPagina.update((filas) => filas.map((f) => ({ ...f }))); // vuelve a mostrar lo guardado
+      return;
+    }
     this.existenciaPagina.update((filas) =>
       filas.map((f) => (f.existenciaId === fila.existenciaId ? { ...f, ubicacion: nuevaUbicacion } : f)),
     );
@@ -624,9 +624,16 @@ export class MovimientosBodegaComponent implements OnInit, OnDestroy {
    *  que haga click en Buscar — no se dispara una petición a una pestaña
    *  que no se está viendo. */
   async confirmarRecepcion(movimientoId: number): Promise<void> {
+    if (this.confirmandoRecepcionId() !== null) return;
     this.confirmandoRecepcionId.set(movimientoId);
-    await this.movimientoService.confirmarRecepcionTransito(movimientoId);
-    this.confirmandoRecepcionId.set(null);
+    try {
+      await this.movimientoService.confirmarRecepcionTransito(movimientoId);
+    } catch (error) {
+      this.toast.error(mensajeMotivo(error, 'No se pudo confirmar la recepción. Puedes intentarlo de nuevo: no se suma dos veces.'));
+      return;
+    } finally {
+      this.confirmandoRecepcionId.set(null);
+    }
     this.toast.exito('Recepción confirmada — se sumó a la bodega destino.');
     this.cargarTransito();
   }
@@ -639,6 +646,7 @@ export class MovimientosBodegaComponent implements OnInit, OnDestroy {
   protected readonly motivo = signal<MotivoElegido>({ motivoId: null, observacion: '' });
   private readonly motivos = inject(MotivosService);
   private claveSalida: string = crypto.randomUUID();
+  private operacion = { huella: '', clave: '' };
   protected readonly guardando = signal(false);
   /** Etiqueta a mostrar en el campo remoto de Producto cuando se precarga
    *  un valor programáticamente (seleccionarPorCodigo())
@@ -751,6 +759,7 @@ export class MovimientosBodegaComponent implements OnInit, OnDestroy {
   }
 
   async guardar(): Promise<void> {
+    if (this.guardando()) return; // doble clic o Enter repetido
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
@@ -812,6 +821,27 @@ export class MovimientosBodegaComponent implements OnInit, OnDestroy {
       this.guardando.set(false);
       if (error) { this.toast.error(mensajeMotivo(error, 'No se pudo registrar la salida.')); return; }
       this.toast.exito('Salida registrada.');
+      this.modalAbierto.set(false);
+      this.refrescarTrasGuardar();
+      return;
+    }
+    if (FUNCIONES_SERVIDOR.inventarioProtegido) {
+      // La clave se conserva mientras no cambien los datos: reintentar después de un corte nunca registra dos veces.
+      const huella = JSON.stringify([valor.tipo, enTransito, registro]);
+      if (this.operacion.huella !== huella) this.operacion = { huella, clave: crypto.randomUUID() };
+      try {
+        const { repetido } = await this.movimientoService.registrarConClave(valor.tipo, registro, enTransito, this.operacion.clave);
+        this.toast.exito(repetido ? 'Este movimiento ya estaba registrado; no se duplicó.' : enTransito ? 'Traspaso enviado — pendiente de confirmar recepción.' : 'Movimiento registrado.');
+      } catch (error) {
+        const e = error as { code?: string; message?: string };
+        this.toast.error(!e.code || /fetch|network|abort/i.test(e.message ?? '')
+          ? 'No hubo respuesta del servidor. Vuelve a presionar Guardar: si el movimiento ya se registró, no se duplica.'
+          : mensajeMotivo(error, 'No se pudo registrar el movimiento.').replace(/^Renglón 1 \((.*?)\): /, '$1: '));
+        return;
+      } finally {
+        this.guardando.set(false);
+      }
+      this.operacion = { huella: '', clave: '' };
       this.modalAbierto.set(false);
       this.refrescarTrasGuardar();
       return;

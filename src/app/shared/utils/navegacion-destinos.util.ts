@@ -93,6 +93,7 @@ export const DESTINOS: DestinoPaleta[] = [
   { label: 'Cobro', grupo: 'Ventas', ruta: '/ventas/cobro', icono: '🧾' },
   ...(FUNCIONES_SERVIDOR.cierreCaja ? [{ label: 'Caja', grupo: 'Ventas', ruta: '/ventas/caja', icono: '💵' }] : []),
   ...(FUNCIONES_SERVIDOR.motivosOperacion ? [{ label: 'Motivos de cancelación', grupo: 'Ventas', ruta: '/ventas/motivos-cancelacion', icono: '🚫' }] : []),
+  ...(FUNCIONES_SERVIDOR.impuestosUtilidad ? [{ label: 'Impuestos en la utilidad', grupo: 'Ventas', ruta: '/ventas/impuestos', icono: '🧮' }] : []),
   { label: 'Historial de ventas', grupo: 'Ventas', ruta: '/ventas/historial', icono: '🧾' },
   { label: 'Dashboard de ventas', grupo: 'Ventas', ruta: '/ventas/dashboard', icono: '📊' },
   { label: 'Cotizaciones', grupo: 'Ventas', ruta: '/ventas/cotizaciones', icono: '📝' },

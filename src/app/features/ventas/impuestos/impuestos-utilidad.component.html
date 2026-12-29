@@ -1,0 +1,43 @@
+<div class="page-header"><h1>Impuestos en la utilidad</h1></div>
+<p class="hint" style="margin-top:0;">Decide si la utilidad del Dashboard y del reporte se calcula sin IVA. No cambia precios, cobros ni ventas ya registradas.</p>
+@if (error(); as e) {
+  <div class="empty-state-block"><p>{{ e }}</p><button type="button" class="btn-secondary" (click)="cargar()">Reintentar</button></div>
+} @else if (guardada(); as g) {
+  @if (!puede()) {<p class="hint">Solo un administrador puede cambiar esta configuración.</p>}
+  <div class="imp-grid">
+    <section class="settings-card">
+      <h2 class="settings-card-title">🧮 Cómo se calcula</h2>
+      <div class="toggle-row">
+        <div><p class="toggle-row-title">Calcular la utilidad sin impuestos</p><p class="hint" style="margin:2px 0 0;">Cuenta desde que lo activas: las ventas anteriores no guardaron su impuesto y aparecen aparte, sin inventarlo.</p></div>
+        <label class="toggle-switch"><input type="checkbox" aria-label="Calcular la utilidad sin impuestos" [checked]="separa()" [disabled]="!puede()" (change)="separa.set($any($event.target).checked)" /><span class="toggle-switch-track"></span></label>
+      </div>
+      <fieldset [disabled]="!puede()">
+        <legend>Tus precios de venta</legend>
+        <label><input type="radio" name="precios" [checked]="precios() === true" (change)="precios.set(true)" /> Ya incluyen el impuesto</label>
+        <label><input type="radio" name="precios" [checked]="precios() === false" (change)="precios.set(false)" /> No lo incluyen</label>
+      </fieldset>
+      <fieldset [disabled]="!puede()">
+        <legend>Los costos que capturas</legend>
+        <label><input type="radio" name="costos" [checked]="costos() === true" (change)="costos.set(true)" /> Ya incluyen el impuesto</label>
+        <label><input type="radio" name="costos" [checked]="costos() === false" (change)="costos.set(false)" /> No lo incluyen</label>
+      </fieldset>
+      @if (puede()) {<div class="modal-actions" style="margin-top:16px;"><button type="button" class="btn-primary" [disabled]="ocupado() || !cambios()" (click)="guardar()">{{ ocupado() ? 'Guardando…' : 'Guardar' }}</button></div>}
+    </section>
+    <section class="settings-card">
+      <h2 class="settings-card-title">🏷️ Impuesto de cada producto</h2>
+      <p [class.hint]="!g.sin_definir"><strong>{{ g.sin_definir }}</strong> de {{ g.productos }} productos activos no tienen impuesto definido{{ g.sin_definir && g.separa ? '; sus ventas no entran en la utilidad' : '' }}.</p>
+      <p class="hint">También puedes cambiarlo producto por producto, en Productos › Precios. Si dudas del tratamiento, consúltalo con tu contador.</p>
+      @if (puede()) {
+        <div class="edit-form imp-asignar">
+          <label>Impuesto<select class="form-control" [value]="impuesto()" (change)="impuesto.set($any($event.target).value); confirmar.set(false)"><option value="">(elige)</option>@for (o of opciones; track o.valor) {<option [value]="o.valor">{{ o.etiqueta }}</option>}</select></label>
+          <label>Categoría<select class="form-control" (change)="categoria.set(+$any($event.target).value); confirmar.set(false)"><option value="0">Todas</option>@for (c of categorias(); track c.id) {<option [value]="c.id">{{ c.nombre }}</option>}</select></label>
+          <label class="checkbox-inline"><input type="checkbox" [checked]="soloSinDefinir()" (change)="soloSinDefinir.set($any($event.target).checked); confirmar.set(false)" /> Solo a los que están sin definir</label>
+          @if (confirmar()) {
+            <p role="alertdialog">Se asignará <strong>{{ etiquetaImpuesto() }}</strong> a {{ etiquetaCategoria() }}{{ soloSinDefinir() ? ' que estén sin definir' : ', incluso a los que ya tienen uno' }}.</p>
+            <div class="modal-actions" style="justify-content:flex-start;"><button type="button" class="btn-secondary" (click)="confirmar.set(false)">Cancelar</button><button type="button" class="btn-primary" [disabled]="ocupado()" (click)="asignar()">{{ ocupado() ? 'Asignando…' : 'Sí, asignar' }}</button></div>
+          } @else {<div><button type="button" class="btn-secondary" [disabled]="!impuesto()" (click)="confirmar.set(true)">Asignar…</button></div>}
+        </div>
+      }
+    </section>
+  </div>
+} @else {<p class="hint">Cargando…</p>}

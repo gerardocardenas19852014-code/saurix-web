@@ -12,7 +12,7 @@
         @if (resultado.exito) {
           <button type="button" class="btn-primary small" (click)="finalizar()">Finalizar</button>
         } @else {
-          <button type="button" class="btn-secondary small" (click)="volverARevisionDesdeError()">Volver a revisión</button>
+          @if (!resultado.sinRespuesta) {<button type="button" class="btn-secondary small" (click)="volverARevisionDesdeError()">Volver a revisión</button>}
           <button type="button" class="btn-primary small" (click)="reintentar()">Reintentar</button>
         }
       }
@@ -245,7 +245,7 @@
       </div>
     } @else {
       <div class="empty-state-block">
-        <p>❌ No se registró la operación.</p>
+        <p>{{ resultado.sinRespuesta ? '⚠️ No hubo respuesta del servidor. No sabemos si se registró.' : '❌ No se registró la operación.' }}</p>
         <p class="hint" style="color:var(--danger);">{{ resultado.mensaje }}</p>
       </div>
     }

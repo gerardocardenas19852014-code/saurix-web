@@ -133,3 +133,6 @@
     max-width: none;
   }
 }
+
+/* Los seis filtros no caben en una línea a 1366: pasan a la siguiente en vez de salirse. */
+.grid-toolbar > .grid-filter { flex-wrap: wrap; flex: 1 1 100%; }

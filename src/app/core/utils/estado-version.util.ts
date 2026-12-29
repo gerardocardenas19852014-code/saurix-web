@@ -13,7 +13,7 @@ const CLAVE = 'saurix.operaciones-pendientes';
 const CADUCA_MS = 24 * 3600_000;
 
 export interface OperacionPendiente { funcion: string; clave: string; momento: number; usuario: string }
-interface DestinoOperacion { esquema: 'ventas' | 'inventario'; tabla: string; columna: string; nombre: string; detalle: string }
+interface DestinoOperacion { esquema: 'ventas' | 'inventario'; tabla: string; columna: string; nombre: string; detalle: string; parametro?: string }
 
 /** Operaciones con clave propia: dónde comprobar si quedaron registradas. */
 export const OPERACIONES_CON_CLAVE: Record<string, DestinoOperacion> = {
@@ -24,6 +24,8 @@ export const OPERACIONES_CON_CLAVE: Record<string, DestinoOperacion> = {
   fn_caja_movimiento: { esquema: 'ventas', tabla: 'movimiento_caja', columna: 'clave_operacion', nombre: 'El movimiento de caja', detalle: 'concepto,monto' },
   fn_caja_cerrar: { esquema: 'ventas', tabla: 'turno_caja', columna: 'clave_cierre', nombre: 'El cierre de caja', detalle: 'monto_cierre_contado' },
   fn_conteo_fisico_guardar: { esquema: 'inventario', tabla: 'conteo_fisico', columna: 'clave_operacion', nombre: 'El conteo físico', detalle: 'total_productos' },
+  fn_movimiento_masivo_registrar: { esquema: 'inventario', tabla: 'movimiento_inventario', columna: 'operacion_masiva_id', nombre: 'El movimiento de inventario', detalle: 'cantidad', parametro: 'p_operacion_id' },
+  fn_orden_compra_recibir: { esquema: 'inventario', tabla: 'orden_compra_recepcion_operacion', columna: 'operacion_id', nombre: 'La recepción de compra', detalle: 'orden_compra_id', parametro: 'p_operacion_id' },
 };
 
 export interface AlmacenSesion { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
@@ -46,7 +48,8 @@ export function operacionDe(url: string, cuerpo: unknown): { funcion: string; cl
   if (!OPERACIONES_CON_CLAVE[funcion] || typeof cuerpo !== 'string') return null;
   try {
     const c = JSON.parse(cuerpo) as Record<string, unknown>;
-    return typeof c['p_clave_operacion'] === 'string' && c['p_solo_calcular'] !== true ? { funcion, clave: c['p_clave_operacion'] } : null;
+    const clave = c[OPERACIONES_CON_CLAVE[funcion].parametro ?? 'p_clave_operacion'];
+    return typeof clave === 'string' && c['p_solo_calcular'] !== true ? { funcion, clave } : null;
   } catch { return null; }
 }
 

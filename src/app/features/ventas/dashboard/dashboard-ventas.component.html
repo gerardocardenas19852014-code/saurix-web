@@ -59,7 +59,7 @@
           </div>
           <div class="dashboard-stat-card" [class.dashboard-stat-danger]="u.utilidad < 0">
             <div class="num">{{ formatMoneda(u.utilidad) }}</div>
-            <div class="label">{{ u.netoSinCosto !== 0 ? 'Utilidad parcial de hoy' : 'Utilidad bruta de hoy' }}{{ u.margen !== null ? ' (margen ' + (u.margen | number: '1.0-1') + '%)' : '' }}</div>
+            <div class="label">{{ u.netoSinCosto !== 0 || u.netoSinFiscal !== 0 ? 'Utilidad parcial de hoy' : 'Utilidad bruta de hoy' }}{{ u.margen !== null ? ' (margen ' + (u.margen | number: '1.0-1') + '%)' : '' }}</div>
           </div>
         } @else {
           <div class="dashboard-stat-card">
@@ -78,7 +78,8 @@
     } @else if (utilidad(); as u) {
       <p class="hint" style="margin-top:0;">
         @if (u.netoSinCosto !== 0) {La utilidad solo considera {{ formatMoneda(u.netoConCosto) }} de {{ formatMoneda(u.neto) }} de venta neta{{ u.cobertura !== null ? ' (' + (u.cobertura | number: '1.0-1') + '%)' : '' }}; el resto no tiene costo registrado. }
-        Utilidad = venta neta como se cobró (Saurix no separa impuestos) − costo guardado al vender, con las devoluciones de hoy restadas. Es la misma cuenta del reporte Utilidad y margen.
+        @if (u.netoSinFiscal !== 0) {{{ formatMoneda(u.netoSinFiscal) }} no tienen información fiscal y tampoco entran. }
+        Utilidad = {{ u.separaImpuestos ? 'venta neta sin impuestos − costo sin impuestos guardado al vender' : 'venta neta como se cobró (sin separar impuestos) − costo guardado al vender' }}, con las devoluciones de hoy restadas. Es la misma cuenta del reporte Utilidad y margen.
       </p>
     }
   }

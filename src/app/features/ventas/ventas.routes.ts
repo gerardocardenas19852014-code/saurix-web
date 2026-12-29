@@ -76,6 +76,7 @@ export const VENTAS_ROUTES: Routes = [
   ...(FUNCIONES_SERVIDOR.motivosOperacion
     ? [{ path: 'motivos-cancelacion', loadComponent: () => import('../../shared/motivos/motivos.component').then((m) => m.MotivosComponent), data: { entidad: 'MotivoCancelacion' } }]
     : []),
+  ...(FUNCIONES_SERVIDOR.impuestosUtilidad ? [{ path: 'impuestos', loadComponent: () => import('./impuestos/impuestos-utilidad.component').then((m) => m.ImpuestosUtilidadComponent) }] : []),
   ...(FUNCIONES_SERVIDOR.cierreCaja ? [{ path: 'caja', loadComponent: () => import('./caja/caja.component').then((m) => m.CajaComponent) }] : []),
   // SAURIX-REP-001 — reportes (estabilización 01.03). Una sola ventana; cada ruta existe solo si su bandera está activa.
   ...(FUNCIONES_SERVIDOR.reporteVentasProducto

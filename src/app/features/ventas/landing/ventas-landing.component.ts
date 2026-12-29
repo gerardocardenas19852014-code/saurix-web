@@ -115,6 +115,7 @@ const GRUPOS: GrupoModulo[] = [
         descripcion: 'Porcentaje o monto fijo de comisión por vendedor.',
       },
       ...(FUNCIONES_SERVIDOR.motivosOperacion ? [{ ruta: 'motivos-cancelacion', icono: '🚫', color: 'slate' as const, titulo: 'Motivos de cancelación', descripcion: 'Lo que se elige al cancelar una venta.' }] : []),
+      ...(FUNCIONES_SERVIDOR.impuestosUtilidad ? [{ ruta: 'impuestos', icono: '🧮', color: 'slate' as const, titulo: 'Impuestos en la utilidad', descripcion: 'Si la utilidad se calcula sin IVA, y qué impuesto lleva cada producto.' }] : []),
     ],
   },
 ];

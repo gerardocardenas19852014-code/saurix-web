@@ -24,6 +24,9 @@ export interface Producto {
   costo: number;
   /** 030 — el costo en cero está confirmado (no es un dato que falte). */
   costoCeroDocumentado?: boolean;
+  /** 038 — impuesto trasladado: tasa | exento | no_objeto; nulo = sin definir. */
+  impuestoTratamiento?: 'tasa' | 'exento' | 'no_objeto' | null;
+  impuestoTasa?: number | null;
   precioUnitario: number;
   /** NULL = servicio (sin inventario); con número = producto físico con esa existencia. */
   existencia: number | null;

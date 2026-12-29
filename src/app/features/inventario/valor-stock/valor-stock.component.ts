@@ -11,7 +11,7 @@ import { Bodega } from '../bodegas/bodega.model';
 import { exportarCsv } from '../../../shared/utils/csv.util';
 import { exportarTablaPdf } from '../../../shared/utils/pdf-tabla.util';
 import { PermisosGerencialesService } from '../../../core/services/permisos-gerenciales.service';
-import { monedaODato, numeroONulo } from '../../../shared/utils/costo.util';
+import { costoODato, monedaODato, numeroONulo } from '../../../shared/utils/costo.util';
 
 type TabValorStock = 'resumen' | 'productos' | 'rotacion';
 type EstadoFiltro = '' | 'con_existencia' | 'sin_existencia' | 'stock_bajo' | 'sobre_stock';
@@ -104,6 +104,7 @@ export class ValorStockComponent implements OnInit {
   protected readonly preferenciasGrid = inject(PreferenciasGridService);
   protected readonly formatMoneda = formatMoneda;
   protected readonly monedaODato = monedaODato;
+  protected readonly costoODato = costoODato;
   private readonly permisos = inject(PermisosGerencialesService);
   /** 015 — sin permiso, los costos y lo que se calcula con ellos no se muestran (el servidor tampoco los entrega). */
   protected readonly veCostos = this.permisos.veCostos;
@@ -504,7 +505,7 @@ export class ValorStockComponent implements OnInit {
           f.nombre,
           f.categoriaNombre,
           String(f.existencia),
-          ...(this.veCostos() ? [monedaODato(f.costo), monedaODato(f.valor)] : []),
+          ...(this.veCostos() ? [costoODato(f.costo), monedaODato(f.valor)] : []),
           this.etiquetaAlerta(f),
         ]),
       ],

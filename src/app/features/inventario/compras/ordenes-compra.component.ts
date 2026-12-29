@@ -7,6 +7,8 @@ import { SupabaseService } from '../../../core/services/supabase.service';
 import { ColumnaTabla, DataTableComponent } from '../../../shared/components/data-table/data-table.component';
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 import { SelectBuscableComponent, OpcionBuscable } from '../../../shared/components/select-buscable/select-buscable.component';
+import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
+import { mensajeMotivo } from '../../../shared/motivos/motivos.service';
 import { ToastService } from '../../../shared/services/toast.service';
 import { PreferenciasGridService } from '../../../shared/services/preferencias-grid.service';
 import { Bodega } from '../bodegas/bodega.model';
@@ -20,7 +22,7 @@ import { OrdenCompraService, LineaRecepcion } from './orden-compra.service';
 import { OrdenCompraBorradorService } from './orden-compra-borrador.service';
 import { EscaneoCodigoComponent } from '../../../shared/components/escaneo-codigo/escaneo-codigo.component';
 import { fechaLocalISO, formatearFechaDia } from '../../../shared/utils/dia-comercial.util';
-import { monedaODato, numeroONulo } from '../../../shared/utils/costo.util';
+import { costoODato, monedaODato, numeroONulo, redondearCosto } from '../../../shared/utils/costo.util';
 import { PermisosGerencialesService } from '../../../core/services/permisos-gerenciales.service';
 
 interface FilaOrdenCompra {
@@ -170,6 +172,7 @@ export class OrdenesCompraComponent implements OnInit, OnDestroy {
   protected readonly preferenciasGrid = inject(PreferenciasGridService);
   protected readonly formatMoneda = formatMoneda;
   protected readonly monedaODato = monedaODato;
+  protected readonly costoODato = costoODato;
   private readonly permisos = inject(PermisosGerencialesService);
   /** 015 — sin permiso, los costos y lo que se calcula con ellos no se muestran (el servidor tampoco los entrega). */
   protected readonly veCostos = this.permisos.veCostos;
@@ -840,7 +843,7 @@ export class OrdenesCompraComponent implements OnInit, OnDestroy {
     if (!fila) return;
     const unidadId = valorSeleccionado || null;
     const factor = unidadId ? (fila.factorConversionCompra ?? 1) : 1;
-    this.cambiarLinea(index, { unidadId, costoUnitarioTexto: String(fila.costoBase * factor) });
+    this.cambiarLinea(index, { unidadId, costoUnitarioTexto: String(redondearCosto(fila.costoBase * factor)) });
   }
 
   async guardar(): Promise<void> {
@@ -892,7 +895,7 @@ export class OrdenesCompraComponent implements OnInit, OnDestroy {
       p_lineas: payloadLineas,
     });
     if (error) {
-      this.toast.error('No se pudo guardar la orden: ' + error.message);
+      this.toast.error(mensajeMotivo(error, 'No se pudo guardar la orden.'));
       return;
     }
     this.toast.exito(ordenExistente ? 'Orden actualizada.' : 'Orden creada correctamente.');
@@ -922,6 +925,11 @@ export class OrdenesCompraComponent implements OnInit, OnDestroy {
       this.toast.exito('Recepción registrada.');
       await this.cargarListado();
       await this.abrirOrdenPorId(orden.id);
+    } catch (error) {
+      const e = error as { code?: string; message?: string };
+      this.toast.error(!e.code || /fetch|network|abort/i.test(e.message ?? '')
+        ? 'No hubo respuesta del servidor. Vuelve a presionar Confirmar: si la mercancía ya se recibió, no se suma dos veces.'
+        : mensajeMotivo(error, 'No se pudo registrar la recepción.'));
     } finally {
       this.recibiendo.set(false);
     }
@@ -939,13 +947,22 @@ export class OrdenesCompraComponent implements OnInit, OnDestroy {
       this.ordenAEliminar.set(null);
       return;
     }
-    const itemsDeOrden = await firstValueFrom(
-      this.data.list<OrdenCompraItem>('OrdenCompraItem', { ordenCompraId: orden.id }),
-    );
-    for (const item of itemsDeOrden) {
-      await firstValueFrom(this.data.baja('OrdenCompraItem', item.id));
+    if (FUNCIONES_SERVIDOR.inventarioProtegido) {
+      try {
+        await this.ordenCompraService.eliminar(orden.id);
+      } catch (error) {
+        this.toast.error(mensajeMotivo(error, 'No se pudo eliminar la orden.'));
+        return;
+      }
+    } else {
+      const itemsDeOrden = await firstValueFrom(
+        this.data.list<OrdenCompraItem>('OrdenCompraItem', { ordenCompraId: orden.id }),
+      );
+      for (const item of itemsDeOrden) {
+        await firstValueFrom(this.data.baja('OrdenCompraItem', item.id));
+      }
+      await firstValueFrom(this.data.baja('OrdenCompra', orden.id));
     }
-    await firstValueFrom(this.data.baja('OrdenCompra', orden.id));
     this.toast.exito('Orden eliminada.');
     this.ordenAEliminar.set(null);
     this.cargarListado();

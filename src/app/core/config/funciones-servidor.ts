@@ -171,4 +171,11 @@ export const FUNCIONES_SERVIDOR = {
   reportesDetalle: ESTABILIZACION['reportesDetalle'] === true,
   /** 015 y 025 · script 197 — costos solo por función con permiso (necesario ANTES de activar la restricción, 198). */
   costosPorPermiso: ESTABILIZACION['costosPorPermiso'] === true,
+  /** 037 · script 203 — movimientos, ubicación, compras y conteos solo por función, con clave que evita duplicados. Debe estar
+   *  publicado ANTES de cerrar las escrituras directas (210) y de exigir permisos (211). */
+  inventarioProtegido: ESTABILIZACION['inventarioProtegido'] === true,
+  /** 038 · script 205 — tratamiento de impuesto por producto y utilidad separada del impuesto, por empresa (apagada al inicio). */
+  impuestosUtilidad: ESTABILIZACION['impuestosUtilidad'] === true,
+  /** 040 · script 206 — rotación en dinero con el costo que tenía el inventario en cada fecha. */
+  valuacionHistorica: ESTABILIZACION['valuacionHistorica'] === true,
 } as const;

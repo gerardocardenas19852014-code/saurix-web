@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { DataClientService } from '../../../core/services/data-client.service';
 import { ToastService } from '../../../shared/services/toast.service';
 import { Permiso, Rol, RolPermiso } from './rol-permiso.model';
@@ -54,6 +55,10 @@ export class RolesPermisosComponent implements OnInit {
   protected readonly gerenciales = [
     { nombre: 'reportes.costos', titulo: 'Ver costos y utilidad', ayuda: 'Costo de los productos, utilidad y margen, en pantallas, reportes y archivos. En Compras también permite capturar costos.' },
     { nombre: 'reportes.caja', titulo: 'Ver la caja de todos', ayuda: 'Movimientos y cierres de caja de los demás usuarios. Sin este permiso, cada quien ve solo los suyos.' },
+    ...(FUNCIONES_SERVIDOR.inventarioProtegido ? [
+      { nombre: 'inventario.operar', titulo: 'Operar inventario', ayuda: 'Registrar entradas, salidas, traspasos, conteos físicos, compras, recepciones y lotes. Se exige cuando se activen los permisos de Inventario; vender no lo necesita.' },
+      { nombre: 'inventario.catalogos', titulo: 'Administrar productos y catálogos', ayuda: 'Crear y cambiar productos, precios, bodegas, proveedores y demás catálogos de Inventario. Se exige cuando se activen los permisos de Inventario.' },
+    ] : []),
   ];
   private readonly clave = (n: string) => n.trim().toLowerCase();
   protected readonly otrosPermisos = computed(() => this.permisos().filter((p) => !this.gerenciales.some((g) => g.nombre === this.clave(p.nombre))));

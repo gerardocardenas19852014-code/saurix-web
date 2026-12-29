@@ -23,7 +23,8 @@ import { ExistenciaBodega } from '../movimientos-bodega/existencia-bodega.model'
 import { EscaneoCodigoComponent } from '../../../shared/components/escaneo-codigo/escaneo-codigo.component';
 import { ImprimirEtiquetasComponent } from './imprimir-etiquetas/imprimir-etiquetas.component';
 import { PermisosGerencialesService } from '../../../core/services/permisos-gerenciales.service';
-import { monedaODato } from '../../../shared/utils/costo.util';
+import { OPCIONES_IMPUESTO, impuestoATexto, textoAImpuesto } from '../../../shared/utils/impuesto.util';
+import { costoODato, redondearCosto } from '../../../shared/utils/costo.util';
 
 /** Una fila ya parseada del CSV de importación masiva. La validación real
  *  (única implementación -- ya no se duplica en Angular, ver auditoría en
@@ -345,7 +346,7 @@ export class ProductosComponent implements OnInit, OnDestroy {
       formatear: (fila) => (fila.existencia === null ? 'Servicio' : 'Producto'),
       claseValor: (fila) => (fila.existencia === null ? 'grid-badge-muted' : 'grid-badge-warning'),
     },
-    { campo: 'costo', etiqueta: 'Costo', formatear: (fila) => monedaODato(fila.costo) },
+    { campo: 'costo', etiqueta: 'Costo', formatear: (fila) => costoODato(fila.costo) },
     { campo: 'precioUnitario', etiqueta: 'Precio', formatear: (fila) => formatMoneda(fila.precioUnitario) },
     {
       campo: 'existencia',
@@ -372,6 +373,8 @@ export class ProductosComponent implements OnInit, OnDestroy {
     costo: [0, [Validators.required, Validators.min(0)]],
     /** 030 — con costo en cero: true = de verdad no cuesta (regalo, promoción); false = falta capturarlo. */
     costoCeroDocumentado: [false],
+    /** 038 — tratamiento e IVA en un solo valor; vacío = sin definir (nunca se supone una tasa). */
+    impuesto: [''],
     precioUnitario: [0, [Validators.required, Validators.min(0)]],
     /** No se manda tal cual al backend — decide si `existencia` sale como
      *  null (servicio) o como el número del control `existencia` de abajo
@@ -709,6 +712,7 @@ export class ProductosComponent implements OnInit, OnDestroy {
       descripcion: '',
       costo: 0,
       costoCeroDocumentado: false,
+      impuesto: '',
       precioUnitario: 0,
       esServicio: false,
       nivelMinimo: null,
@@ -765,6 +769,7 @@ export class ProductosComponent implements OnInit, OnDestroy {
       descripcion: producto.descripcion ?? '',
       costo: producto.costo ?? 0,
       costoCeroDocumentado: producto.costoCeroDocumentado === true,
+      impuesto: impuestoATexto(producto),
       precioUnitario: producto.precioUnitario,
       esServicio: producto.existencia === null,
       nivelMinimo: producto.nivelMinimo ?? null,
@@ -831,11 +836,11 @@ export class ProductosComponent implements OnInit, OnDestroy {
     }
 
     const valor = this.form.getRawValue();
-    const { esServicio, nivelMinimo, nivelMaximo, manejaLotes, costo, costoCeroDocumentado, ...resto } = valor;
+    const { esServicio, nivelMinimo, nivelMaximo, manejaLotes, costo, costoCeroDocumentado, impuesto, ...resto } = valor;
     // 015: el costo solo viaja si se ve y se cambió; así, editar el nombre nunca pisa el promedio que dejó una compra reciente.
     const anterior = this.productoEnEdicion();
     const cero = costo === 0 && costoCeroDocumentado;
-    const cambiosCosto = !this.veCostos() ? {} : { ...(anterior && anterior.costo === costo ? {} : { costo }), ...(anterior && (anterior.costoCeroDocumentado === true) === cero ? {} : { costoCeroDocumentado: cero }) };
+    const cambiosCosto = !this.veCostos() ? {} : { ...(anterior && anterior.costo === costo ? {} : { costo: redondearCosto(costo) }), ...(anterior && (anterior.costoCeroDocumentado === true) === cero ? {} : { costoCeroDocumentado: cero }) };
     // PENDIENTE 2.1 ("Correcciones y mejoras pendientes", 2026-11): la
     // existencia ya no se captura en este formulario, en NINGÚN caso --
     // un producto nuevo siempre inicia en 0, uno existente conserva
@@ -844,6 +849,7 @@ export class ProductosComponent implements OnInit, OnDestroy {
     const payload = {
       ...resto,
       ...cambiosCosto,
+      ...(this.conImpuestos ? textoAImpuesto(impuesto) : {}),
       codigo: resto.codigo || null,
       descripcion: resto.descripcion || null,
       existencia: esServicio ? null : existenciaActual,
@@ -902,6 +908,8 @@ export class ProductosComponent implements OnInit, OnDestroy {
    *  compacto por defecto (grid-action-icon, ver data-table.component.html),
    *  mismo criterio visual que accionExtraTitulo abajo. El texto completo
    *  sigue disponible como tooltip vía accionExtra2Titulo. */
+  protected readonly conImpuestos = FUNCIONES_SERVIDOR.impuestosUtilidad;
+  protected readonly opcionesImpuesto = OPCIONES_IMPUESTO;
   protected readonly etiquetaOpciones = (): string => '⚙️';
 
   pedirEliminar(producto: Producto): void {

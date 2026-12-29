@@ -42,6 +42,9 @@ export const environment = {
     dashboardUtilidad: true,
     reportesDetalle: true,
     costosPorPermiso: true,
+    inventarioProtegido: false,
+    impuestosUtilidad: false,
+    valuacionHistorica: false,
   },
   // Proyectos de Supabase disponibles (ver core/services/conexion.ts).
   // Hoy uno solo: todos los clientes ahí, separados por empresa. Para darle

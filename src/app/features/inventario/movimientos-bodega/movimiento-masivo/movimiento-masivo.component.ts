@@ -39,6 +39,8 @@ interface InfoProductoBusqueda {
 interface ResultadoConfirmacion {
   exito: boolean;
   mensaje: string;
+  /** Se cortó la conexión: no se sabe si se registró. Solo se ofrece reintentar, con la misma clave. */
+  sinRespuesta?: boolean;
 }
 
 /** Mismo tope que valida inventario.fn_movimiento_masivo_registrar — se
@@ -392,7 +394,9 @@ export class MovimientoMasivoComponent implements OnInit, OnDestroy {
       // Nunca se muestra éxito si Postgres no confirmó -- el operacionId NO
       // se regenera aquí a propósito: un "Reintentar" manda la MISMA
       // operación (ver plantilla), nunca una nueva.
-      this.resultadoConfirmacion.set({ exito: false, mensaje: mensajeMotivo(error, 'No se pudo registrar la operación.') });
+      const e = error as { code?: string; message?: string };
+      const sinRespuesta = !e.code || /fetch|network|abort/i.test(e.message ?? '');
+      this.resultadoConfirmacion.set({ exito: false, sinRespuesta, mensaje: sinRespuesta ? 'Presiona Reintentar: si la operación ya se registró, no se duplica.' : mensajeMotivo(error, 'No se pudo registrar la operación.') });
     } finally {
       this.confirmando.set(false);
     }
