@@ -1578,7 +1578,7 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
     // se alcanza el mínimo (ver cumpleMinimo()).
     if (!this.cumpleMinimo()) return;
     const empresa = this.config()?.empresa;
-    const telefono = (empresa?.telefono ?? '').replace(/\D/g, '');
+    const telefono = telefonoWhatsapp(empresa?.telefono);
     if (!telefono) return;
     const v = this.formCliente.getRawValue();
     const mensaje = this.construirMensaje(v.nombre.trim(), v.telefono.trim(), v.notas);
@@ -1782,4 +1782,10 @@ export function validarTelefonoMexico(control: AbstractControl): ValidationError
   const digitos = valor.replace(/\D/g, '');
   const valido = digitos.length === 10 || (digitos.length === 12 && digitos.startsWith('52')) || (digitos.length === 13 && digitos.startsWith('521'));
   return valido ? null : { telefono: true };
+}
+
+/** 051: enlace de WhatsApp del negocio. wa.me exige el país; si el negocio capturó solo sus 10 dígitos de México, se antepone 52. */
+export function telefonoWhatsapp(telefono: string | null | undefined): string {
+  const digitos = (telefono ?? '').replace(/\D/g, '');
+  return digitos.length === 10 ? '52' + digitos : digitos;
 }

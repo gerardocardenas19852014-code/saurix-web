@@ -1,5 +1,5 @@
 import { FormControl } from '@angular/forms';
-import { validarTelefonoMexico } from './catalogo-tienda.component';
+import { telefonoWhatsapp, validarTelefonoMexico } from './catalogo-tienda.component';
 
 /** 91.4.3.12 · H-10: teléfono del pedido en línea. */
 describe('validarTelefonoMexico', () => {
@@ -20,4 +20,12 @@ describe('validarTelefonoMexico', () => {
     expect(v('8441234567890')).toEqual({ telefono: true });
   });
   it('vacío lo resuelve «required»', () => expect(v('')).toBeNull());
+});
+
+describe('051 · teléfono del negocio para WhatsApp', () => {
+  it('10 dígitos llevan 52; con país se respeta; vacío no abre nada', () => {
+    expect(telefonoWhatsapp('844 123 4567')).toBe('528441234567');
+    expect(telefonoWhatsapp('+52 1 844 123 4567')).toBe('5218441234567');
+    expect(telefonoWhatsapp(null)).toBe('');
+  });
 });
