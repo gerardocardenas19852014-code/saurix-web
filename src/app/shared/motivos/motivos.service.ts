@@ -36,6 +36,7 @@ const MENSAJES: [RegExp, string][] = [
   [/MOTIVO_INVALIDO/, 'Elige un motivo vigente.'],
   [/OBSERVACION_REQUERIDA/, 'Este motivo necesita una observación.'],
   [/VERSION_DESACTUALIZADA/, 'Saurix se actualizó. Recarga la página para continuar; no se registró nada.'],
+  [/permission denied for/, 'No tienes permiso para esta operación, o esta pestaña tiene una versión anterior. Recarga la página y vuelve a intentarlo.'],
 ];
 export function mensajeMotivo(e: unknown, omision: string): string {
   const t = (e as { message?: string } | null)?.message ?? '';

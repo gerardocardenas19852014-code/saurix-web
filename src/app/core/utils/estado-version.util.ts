@@ -25,6 +25,8 @@ export const OPERACIONES_CON_CLAVE: Record<string, DestinoOperacion> = {
   fn_caja_cerrar: { esquema: 'ventas', tabla: 'turno_caja', columna: 'clave_cierre', nombre: 'El cierre de caja', detalle: 'monto_cierre_contado' },
   fn_conteo_fisico_guardar: { esquema: 'inventario', tabla: 'conteo_fisico', columna: 'clave_operacion', nombre: 'El conteo físico', detalle: 'total_productos' },
   fn_movimiento_masivo_registrar: { esquema: 'inventario', tabla: 'movimiento_inventario', columna: 'operacion_masiva_id', nombre: 'El movimiento de inventario', detalle: 'cantidad', parametro: 'p_operacion_id' },
+  fn_orden_compra_guardar: { esquema: 'inventario', tabla: 'orden_compra', columna: 'clave_operacion', nombre: 'La orden de compra', detalle: 'folio' },
+  fn_cotizacion_generar: { esquema: 'ventas', tabla: 'cotizacion', columna: 'clave_operacion', nombre: 'La cotización', detalle: 'folio,total' },
   fn_orden_compra_recibir: { esquema: 'inventario', tabla: 'orden_compra_recepcion_operacion', columna: 'operacion_id', nombre: 'La recepción de compra', detalle: 'orden_compra_id', parametro: 'p_operacion_id' },
 };
 
@@ -53,16 +55,47 @@ export function operacionDe(url: string, cuerpo: unknown): { funcion: string; cl
   } catch { return null; }
 }
 
+/** 054 — texto para el usuario cuando no hubo respuesta. Nunca afirma que «no se registró»: eso no se sabe. */
+export function errorSinRespuesta(url: string, metodo: string, conClave: boolean): Error {
+  const lectura = /^(GET|HEAD)$/i.test(metodo) || url.includes('/rpc/');
+  const e = new Error(conClave ? 'el servidor no respondió y no sabemos si se registró. Vuelve a intentarlo desde aquí mismo: si ya estaba registrado, no se duplica.'
+    : lectura ? 'el servidor no respondió. Revisa tu internet y vuelve a intentarlo.'
+    : 'el servidor no respondió. Revisa si el cambio quedó guardado antes de repetirlo.');
+  e.name = 'Sin conexión'; // supabase-js muestra «nombre: mensaje»
+  return e;
+}
+
+/** 054 — respuestas que puede dar un servidor más nuevo a una pestaña anterior: función, columna, esquema o permiso directo que ya no existe. */
+const RESPUESTA_SOSPECHOSA = /permission denied for (table|function|schema|view|sequence)|"PGRST(202|204|205|106)"/;
+const principal = (html: string): string | null => /main-[A-Za-z0-9_-]+\.js/.exec(html)?.[0] ?? null;
+let ultimaComprobacion = 0;
+/** Compara la compilación abierta con la publicada. Solo tras una respuesta sospechosa y como máximo una vez por minuto: no es una consulta periódica. */
+export async function comprobarVersionPublicada(base: typeof fetch = (...a) => fetch(...a), abierta = principal(globalThis.document?.documentElement?.outerHTML ?? ''), ahora = Date.now()): Promise<boolean> {
+  if (!abierta || versionDesactualizada() || ahora - ultimaComprobacion < 60_000) return versionDesactualizada();
+  ultimaComprobacion = ahora;
+  try {
+    const u = new URL('index.html', globalThis.document?.baseURI ?? 'http://localhost/'); u.searchParams.set('ngsw-bypass', '1'); u.searchParams.set('t', String(ahora));
+    const r = await base(u.href, { cache: 'no-store' });
+    const publicada = r.ok ? principal(await r.text()) : null;
+    if (publicada && publicada !== abierta) versionDesactualizada.set(true);
+  } catch { /* sin conexión: no se afirma nada */ }
+  return versionDesactualizada();
+}
+
 /** fetch del cliente de Supabase: anota la operación antes de enviarla y la olvida solo cuando el servidor contestó. */
-export function crearFetchVigilado(base: typeof fetch, usuario: () => string, a = almacen()): typeof fetch {
+export function crearFetchVigilado(base: typeof fetch, usuario: () => string, a = almacen(), comprobar: () => unknown = () => comprobarVersionPublicada()): typeof fetch {
   return async (entrada, opciones) => {
     const url = typeof entrada === 'string' ? entrada : entrada instanceof URL ? entrada.href : entrada.url;
     const op = operacionDe(url, opciones?.body);
     if (op) guardar([...leerPendientes(a).filter((o) => o.clave !== op.clave), { ...op, momento: Date.now(), usuario: usuario() }], a);
-    const r = await base(entrada, opciones); // si falla la red, la operación queda anotada como incierta
+    let r: Response;
+    try { r = await base(entrada, opciones); } catch (e) { // la operación queda anotada como incierta
+      if (!url.includes('/rest/v1/') || (e as Error)?.name === 'AbortError') throw e;
+      throw errorSinRespuesta(url, opciones?.method ?? (entrada instanceof Request ? entrada.method : 'GET'), !!op);
+    }
     if (op && r.status < 500) olvidarPendiente(op.clave, a);
-    if (r.status >= 400 && r.status < 500 && url.includes('/rpc/')) {
-      void r.clone().text().then((t) => { if (t.includes('VERSION_DESACTUALIZADA')) versionDesactualizada.set(true); }).catch(() => undefined);
+    if (r.status >= 400 && r.status < 500 && url.includes('/rest/v1/')) {
+      void r.clone().text().then((t) => { if (t.includes('VERSION_DESACTUALIZADA')) versionDesactualizada.set(true); else if (RESPUESTA_SOSPECHOSA.test(t)) return comprobar(); return undefined; }).catch(() => undefined);
     }
     return r;
   };

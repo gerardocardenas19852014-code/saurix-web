@@ -119,7 +119,7 @@ export function mensajeErrorClientes(error: unknown): string {
   if (e?.code === 'PGRST202' || e?.code === 'PGRST106' || e?.code === '42883') {
     return 'El servidor todavía no tiene habilitadas las funciones del módulo Clientes.';
   }
-  if (/Failed to fetch|NetworkError|fetch failed/i.test(mensaje)) {
+  if (/Failed to fetch|NetworkError|fetch failed|^Sin conexión/i.test(mensaje)) {
     return 'Sin conexión con el servidor. Revisa tu conexión e inténtalo de nuevo.';
   }
   const codigo = codigoError(error);
@@ -137,5 +137,5 @@ export function mensajeErrorClientes(error: unknown): string {
  *  clave de operación (nunca con una nueva). */
 export function esResultadoIncierto(error: unknown): boolean {
   const mensaje = (error as ErrorServidor | null)?.message ?? String(error ?? '');
-  return /Failed to fetch|NetworkError|fetch failed|network|timeout|aborted/i.test(mensaje);
+  return /Failed to fetch|NetworkError|fetch failed|network|timeout|aborted|^Sin conexión/i.test(mensaje);
 }

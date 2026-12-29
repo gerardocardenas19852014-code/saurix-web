@@ -65,7 +65,7 @@ export const MENSAJES_GEO: Record<string, string> = {
 export function mensajeErrorGeo(error: unknown): string {
   const e = error as { code?: string; message?: string } | null;
   const mensaje = e?.message ?? '';
-  if (/Failed to fetch|NetworkError|fetch failed/i.test(mensaje)) return 'Sin conexión con el servidor. Revisa tu conexión e inténtalo de nuevo.';
+  if (/Failed to fetch|NetworkError|fetch failed|^Sin conexión/i.test(mensaje)) return 'Sin conexión con el servidor. Revisa tu conexión e inténtalo de nuevo.';
   if (e?.code === 'PGRST106' || e?.code === 'PGRST202' || e?.code === '42883') {
     return 'El servidor todavía no tiene habilitado el catálogo geográfico.';
   }

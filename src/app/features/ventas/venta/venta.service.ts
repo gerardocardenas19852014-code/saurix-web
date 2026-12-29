@@ -51,7 +51,7 @@ export class ResultadoInciertoError extends Error {
  *  de PostgreSQL/PostgREST significa que no hubo respuesta → resultado incierto. */
 export function errorRegistroVenta(error: { message?: string; code?: string } | null): Error {
   const mensaje = error?.message ?? '';
-  if (!error?.code && /fetch|network|timeout|tiempo|abort/i.test(mensaje)) return new ResultadoInciertoError();
+  if (!error?.code && /fetch|network|timeout|tiempo|abort|sin conexión/i.test(mensaje)) return new ResultadoInciertoError();
   if (mensaje.includes('CLAVE_REUTILIZADA')) {
     return new Error('Esta operación ya se registró con otros datos. Revisa el Historial de ventas antes de volver a cobrar.');
   }
