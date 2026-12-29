@@ -35,7 +35,7 @@ export const environment = {
   /** Estabilización 01.04 — SOLO activar cada una después de aplicar y verificar su script (190 a 197). */
   estabilizacion: {
     rolesPermisos: false,
-    motivosOperacion: false,
+    motivosOperacion: true,
     cierreCaja: true,
     diasCredito: true,
     conteoAtomico: true,
