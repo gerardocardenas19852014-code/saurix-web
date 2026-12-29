@@ -18,6 +18,7 @@ import { DataClientService, FiltroBusqueda, FILTRO_BUSQUEDA } from '../../../cor
 import { ColumnaTabla, DataTableComponent } from '../../../shared/components/data-table/data-table.component';
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 import { PreferenciasGridService } from '../../../shared/services/preferencias-grid.service';
+import { PermisosGerencialesService } from '../../../core/services/permisos-gerenciales.service';
 import { ToastService } from '../../../shared/services/toast.service';
 import { Usuario, nombreCompletoUsuario } from '../../seguridad/usuarios/usuario.model';
 import { ComisionVendedor, TipoComisionVendedor } from './comision-vendedor.model';
@@ -64,6 +65,7 @@ interface FilaVendedor {
 export class ComisionesVendedoresComponent implements OnInit, OnDestroy {
   private readonly data = inject(DataClientService);
   private readonly comisionService = inject(ComisionVendedorService);
+  protected readonly esAdmin = inject(PermisosGerencialesService).esAdmin; // 043
   protected readonly toast = inject(ToastService);
   protected readonly preferenciasGrid = inject(PreferenciasGridService);
   private readonly fb = inject(FormBuilder);
@@ -266,6 +268,7 @@ export class ComisionesVendedoresComponent implements OnInit, OnDestroy {
   // ── Edición (única acción -- no hay alta ni eliminación en esta pantalla) ──
 
   abrirEditar(fila: FilaVendedor): void {
+    if (!this.esAdmin()) return;
     this.elementoDisparador = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.filaEditando.set(fila);
     this.form.reset({ tipo: fila.comision?.tipo ?? 'Porcentaje', valor: fila.comision?.valor ?? 0 });

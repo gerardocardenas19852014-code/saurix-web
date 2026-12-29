@@ -50,6 +50,9 @@ interface DocumentoBuscable {
   activo?: boolean;
 }
 
+const VENTANAS_OPERACION = new Set(['movimientos-bodega', 'ordenes-compra', 'conteo-fisico', 'lotes-caducidad']);
+const VENTANAS_CATALOGO = new Set(['productos', 'bodegas', 'proveedores', 'categorias-producto', 'unidades-medida', 'tipos-lista-precio', 'listas-precio', 'motivos-salida']);
+
 @Component({
   selector: 'app-shell',
   standalone: true,
@@ -324,6 +327,15 @@ export class ShellComponent implements OnDestroy {
     if (!destino || destino.label === 'Inicio') return null;
     const inicioModulo = DESTINOS.find((d) => d.grupo === destino.grupo && d.label === 'Inicio');
     return { ...destino, rutaInicioModulo: inicioModulo?.ruta ?? null };
+  });
+
+  /** 050 — el perfil solo puede consultar la ventana abierta: se avisa antes de capturar. El servidor es quien lo impide. */
+  protected readonly avisoPermisoInventario = computed(() => {
+    const ventana = /^\/inventario\/([a-z-]+)/.exec(this.urlActual())?.[1];
+    if (!ventana || !FUNCIONES_SERVIDOR.inventarioProtegido) return null;
+    const falta = VENTANAS_OPERACION.has(ventana) && !this.permisosGerenciales.inventarioOperar() ? 'registrar operaciones de inventario'
+      : VENTANAS_CATALOGO.has(ventana) && !this.permisosGerenciales.inventarioCatalogos() ? 'cambiar productos y catálogos' : null;
+    return falta && `Solo consulta: tu perfil no tiene permiso para ${falta}. Pídelo al administrador de tu empresa.`;
   });
 
   /** Menús laterales con muchos enlaces (Gestión de Proyectos, Catálogos,

@@ -300,6 +300,9 @@
           <span>{{ migaja.label }}</span>
         </div>
       }
+      @if (avisoPermisoInventario(); as aviso) {
+        <p class="hint" role="status" style="margin:0 0 12px;">👁️ {{ aviso }}</p>
+      }
       <router-outlet />
     </main>
 

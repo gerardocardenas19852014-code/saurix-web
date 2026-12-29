@@ -2,7 +2,7 @@
 
 <p class="hint" style="margin-top:-6px;">
   Configura el porcentaje o monto fijo de comisión de cada vendedor — el cálculo por periodo está en
-  Reporte de comisiones.
+  Reporte de comisiones.@if (!esAdmin()) { Solo un administrador puede cambiarlas.}
 </p>
 
 <div class="grid-toolbar">
@@ -65,7 +65,7 @@
   [paginaExterna]="paginaActual()"
   [totalExterno]="totalFiltrado()"
   [ocultarEditarEliminar]="true"
-  accionExtraEtiqueta="✏️ Editar"
+  [accionExtraEtiqueta]="esAdmin() ? '✏️ Editar' : undefined"
   accionExtraTitulo="Configurar porcentaje o monto fijo de comisión"
   (accionExtra)="abrirEditar($event)"
   (paginaCambio)="onPaginaCambio($event)"
