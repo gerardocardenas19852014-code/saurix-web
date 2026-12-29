@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, HostListener, Injectable, Injector, OnDestroy, OnInit, afterNextRender, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, Injector, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -10,6 +10,8 @@ import { ColumnaElegible, PreferenciasColumnasComponent } from '../components/pr
 import { VentaConsultaComponent } from '../../features/ventas/venta/venta-consulta.component';
 import { ToastService } from '../services/toast.service';
 import { fechaLocalISO, formatearFechaHoraComercial, zonaComercial } from '../utils/dia-comercial.util';
+import { ultimoCambio } from '../../core/utils/cambios-servidor.util';
+import { MemoriaReportesService, restaurarDesplazamiento } from './memoria-reportes.service';
 import { ClavePeriodo, PERIODOS, rangoPeriodo } from './periodos.util';
 import { ColumnaReporte, DefinicionReporte, FilaReporte, FiltroReporte, RespuestaReporte, VistaReporte, formatearValor, mensajeReporte, numeroODato } from './reporte.models';
 
@@ -17,15 +19,7 @@ type Valores = Record<string, string | number | boolean>;
 interface Busqueda { vista: string; filtros: Valores }
 /** 026: filtros que vienen del renglón que se desglosó; el usuario los ve como una etiqueta, no como campos. */
 interface Contexto { etiqueta: string; filtros: Record<string, string> }
-interface EstadoReporte { contexto: Contexto | null; origen: EstadoReporte | null; desplazamiento: number; vista: string; edicion: Valores; periodo: ClavePeriodo; aplicada: Busqueda | null; respuesta: RespuestaReporte | null; filas: FilaReporte[]; pagina: number; orden: string; desc: boolean; masFiltros: boolean; graficas: boolean }
-
-/** Conserva cada reporte mientras dura la sesión: al volver de otra pantalla está como se dejó, sin consultar de nuevo. */
-@Injectable({ providedIn: 'root' })
-export class MemoriaReportesService {
-  private readonly estados = new Map<string, EstadoReporte>();
-  leer(clave: string): EstadoReporte | undefined { return this.estados.get(clave); }
-  guardar(clave: string, e: EstadoReporte): void { this.estados.set(clave, e); }
-}
+interface EstadoReporte { contexto: Contexto | null; origen: EstadoReporte | null; desplazamiento: number; vista: string; edicion: Valores; periodo: ClavePeriodo; aplicada: Busqueda | null; respuesta: RespuestaReporte | null; filas: FilaReporte[]; pagina: number; orden: string; desc: boolean; masFiltros: boolean; graficas: boolean; momento: number }
 
 const LOTE = 1000;
 const TOPE_EXCEL = 100_000;
@@ -77,6 +71,9 @@ export class ReporteComponent implements OnInit, OnDestroy {
   protected readonly catalogos = signal<Record<string, { valor: string; etiqueta: string }[]>>({});
   protected readonly salida = signal<{ texto: string; hechas: number; total: number } | null>(null);
   protected readonly impresionLista = signal<(() => void) | null>(null);
+  /** 058: cuándo se hizo la consulta que se ve, y si después se guardó algo que pudo cambiarla. */
+  protected readonly momento = signal(0);
+  protected readonly desactualizada = computed(() => !!this.respuesta() && !this.cargando() && ultimoCambio()[this.def.esquema] > this.momento());
   private cancelar = false;
   private secuencia = 0;
 
@@ -114,27 +111,20 @@ export class ReporteComponent implements OnInit, OnDestroy {
     const o: Record<string, string[]> = {};
     for (const v of this.def.vistas) { const x = this.leerLocal(`${this.idBase}.ocultas.${v.clave}`); if (Array.isArray(x)) o[v.clave] = x.filter((y): y is string => typeof y === 'string'); }
     this.ocultas.set(o);
-    const e = this.memoria.leer(this.idBase);
+    const e = this.memoria.leer<EstadoReporte>(this.idBase);
     if (e) this.restaurar(e);
   }
   /** Al salir de la ventana la página ya se encogió: vale la última posición que tuvo el usuario. */
   private ultimaPosicion = 0;
   @HostListener('window:scroll') protected alDesplazar(): void { this.ultimaPosicion = window.scrollY; }
   private estado(desplazamiento = window.scrollY): EstadoReporte {
-    return { vista: this.claveVista(), edicion: this.edicion(), periodo: this.periodo(), aplicada: this.respuesta() ? this.aplicada() : null, respuesta: this.respuesta(), filas: this.filas(), pagina: this.pagina(), orden: this.orden(), desc: this.desc(), masFiltros: this.masFiltros(), graficas: this.graficas(), contexto: this.contexto(), origen: this.origen(), desplazamiento };
+    return { vista: this.claveVista(), edicion: this.edicion(), periodo: this.periodo(), ...(this.respuesta() && !this.cargando() ? { aplicada: this.aplicada(), respuesta: this.respuesta(), filas: this.filas() } : { aplicada: null, respuesta: null, filas: [] }), momento: this.momento(), pagina: this.pagina(), orden: this.orden(), desc: this.desc(), masFiltros: this.masFiltros(), graficas: this.graficas(), contexto: this.contexto(), origen: this.origen(), desplazamiento };
   }
   private restaurar(e: EstadoReporte): void {
     this.claveVista.set(e.vista); this.edicion.set(e.edicion); this.periodo.set(e.periodo); this.aplicada.set(e.aplicada); this.respuesta.set(e.respuesta); this.filas.set(e.filas);
-    this.pagina.set(e.pagina); this.orden.set(e.orden); this.desc.set(e.desc); this.graficas.set(e.graficas); this.contexto.set(e.contexto); this.origen.set(e.origen);
+    this.pagina.set(e.pagina); this.orden.set(e.orden); this.desc.set(e.desc); this.graficas.set(e.graficas); this.contexto.set(e.contexto); this.origen.set(e.origen); this.momento.set(e.momento);
     if (e.masFiltros !== this.masFiltros()) this.alternarFiltros();
-    // La tabla se dibuja en los cuadros siguientes: se espera a que la página vuelva a medir lo suficiente.
-    let intentos = 0;
-    const ubicar = (): void => {
-      const cabe = document.documentElement.scrollHeight - window.innerHeight >= e.desplazamiento;
-      if (++intentos < 20 && (intentos < 3 || !cabe)) { requestAnimationFrame(ubicar); return; }
-      window.scrollTo({ top: e.desplazamiento, behavior: 'instant' });
-    };
-    afterNextRender(() => requestAnimationFrame(ubicar), { injector: this.injector });
+    restaurarDesplazamiento(e.desplazamiento, this.injector);
   }
   ngOnInit(): void { document.documentElement.setAttribute('data-wide', 'grid'); }
   ngOnDestroy(): void {
@@ -224,15 +214,16 @@ export class ReporteComponent implements OnInit, OnDestroy {
   private async consultarPagina(resumen: boolean): Promise<void> {
     const b = this.aplicada(); if (!b) return;
     const s = ++this.secuencia; const desde = (this.pagina() - 1) * this.tamano();
-    this.cargando.set(true); this.error.set(null);
+    const inicio = Date.now(); this.cargando.set(true); this.error.set(null);
     try {
       const r = await this.pedir(b, desde, this.tamano(), resumen);
       if (s !== this.secuencia) return;
       this.respuesta.update((a) => (resumen || !a ? r : { ...r, indicadores: a.indicadores, grafica: a.grafica, costos: a.costos, unidades_distintas: a.unidades_distintas, totales: { ...a.totales, ...r.totales } }));
       this.filas.set(this.aFilas(r, desde));
+      if (resumen) this.momento.set(inicio); // los indicadores son de la búsqueda, no de la página
     } catch (e) {
       if (s !== this.secuencia) return;
-      if (resumen) { this.respuesta.set(null); this.filas.set([]); }
+      if (resumen || /SIN_PERMISO|SIN_LICENCIA|SESION_INVALIDA/.test((e as { message?: string })?.message ?? '')) { this.respuesta.set(null); this.filas.set([]); }
       this.error.set(mensajeReporte(e));
     } finally { if (s === this.secuencia) this.cargando.set(false); }
   }

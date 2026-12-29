@@ -22,6 +22,8 @@ import {
   FiltrosCxcAplicados,
   ResumenCxc,
 } from './cuentas-por-cobrar-consulta.service';
+import { AvisoConsultaComponent } from '../../../shared/reportes/aviso-consulta.component';
+import { conservarVentana, propio } from '../../../shared/reportes/memoria-reportes.service';
 
 const ORDENABLES: ColumnaOrdenCxc[] = ['fecha', 'montoOriginal', 'saldoPendiente', 'estado'];
 
@@ -50,7 +52,7 @@ const ORDENABLES: ColumnaOrdenCxc[] = ['fecha', 'montoOriginal', 'saldoPendiente
 @Component({
   selector: 'app-cuentas-por-cobrar',
   standalone: true,
-  imports: [ReactiveFormsModule, DataTableComponent, ProgresoExportacionComponent],
+  imports: [ReactiveFormsModule, DataTableComponent, ProgresoExportacionComponent, AvisoConsultaComponent],
   templateUrl: './cuentas-por-cobrar.component.html',
   styleUrl: './cuentas-por-cobrar.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -83,6 +85,12 @@ export class CuentasPorCobrarComponent implements OnInit, OnDestroy {
   protected readonly estadoEnEdicion = signal<FiltroEstadoCxc>('Pendiente');
   /** Filtros APLICADOS — congelados en buscar(). */
   private aplicados: FiltrosCxcAplicados = { texto: '', estado: 'Pendiente', candidatos: null };
+  /** 058 — al volver de otra ventana, la última consulta sigue aquí. */
+  protected readonly conservada = conservarVentana('ventas.cxc', {
+    area: 'ventas', consulta: this.filas, ocupado: () => this.cargando(),
+    filtros: { texto: this.busquedaEnEdicion, estado: this.estadoEnEdicion, orden: this.columnaOrden, direccion: this.direccionOrden },
+    resultados: { aplicados: propio(() => this.aplicados, (v) => (this.aplicados = v)), buscado: this.haBuscado, amplia: this.busquedaAmplia, resumen: this.resumen, pagina: this.paginaActual, filas: this.filas, total: this.totalFiltrado },
+  });
 
   private readonly control = new ControlConsulta();
   protected readonly exportacion = new ExportacionLotes();

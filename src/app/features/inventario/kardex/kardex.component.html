@@ -12,6 +12,7 @@
       [busquedaRemota]="buscarProductosRemoto"
       [debounceMs]="300"
       [value]="productoId()"
+      [etiquetaValorExterno]="etiquetaProducto()"
       placeholder="Buscar por código o nombre…"
       (valueChange)="elegirProducto(+($event ?? 0))"
     />
@@ -35,6 +36,7 @@
       <p>Ajusta los filtros si quieres y presiona <strong>🔍 Buscar</strong> para consultar el kardex de este producto.</p>
     </div>
   } @else {
+    <app-aviso-consulta [ver]="conservada.desactualizada()" />
     <div class="dashboard-stats" style="margin-bottom:18px;">
       <div class="dashboard-stat-card">
         <div class="num">{{ cargandoResumen() ? '…' : existenciaActual() }}</div>

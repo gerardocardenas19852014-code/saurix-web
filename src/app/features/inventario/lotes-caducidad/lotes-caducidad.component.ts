@@ -9,6 +9,8 @@ import { ToastService } from '../../../shared/services/toast.service';
 import { PreferenciasGridService } from '../../../shared/services/preferencias-grid.service';
 import { LoteProducto } from './lote-producto.model';
 import { Bodega } from '../bodegas/bodega.model';
+import { AvisoConsultaComponent } from '../../../shared/reportes/aviso-consulta.component';
+import { conservarVentana, propio } from '../../../shared/reportes/memoria-reportes.service';
 
 interface FilaLote {
   id: number;
@@ -65,7 +67,7 @@ type CampoOrden = 'fecha_caducidad' | 'producto' | 'lote' | 'bodega' | 'cantidad
 @Component({
   selector: 'app-lotes-caducidad',
   standalone: true,
-  imports: [ReactiveFormsModule, ConfirmDialogComponent, SelectBuscableComponent],
+  imports: [ReactiveFormsModule, ConfirmDialogComponent, SelectBuscableComponent, AvisoConsultaComponent],
   templateUrl: './lotes-caducidad.component.html',
   styleUrl: './lotes-caducidad.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -124,6 +126,20 @@ export class LotesCaducidadComponent implements OnInit, OnDestroy {
   // OrdenesCompraComponent): si el usuario cambia de filtro/página varias
   // veces rápido, una respuesta vieja nunca debe pisar la más reciente.
   private secuenciaListado = 0;
+
+  /** 058 — filtros de la última búsqueda: paginar y ordenar usan estos, no los que se estén editando. */
+  private aplicados = { productoId: 0, bodegaId: 0, lote: '', estado: '' as FiltroEstado, inactivos: false };
+  protected readonly filtroProductoEtiqueta = signal<string | null>(null);
+  protected elegirProductoFiltro(id: number): void {
+    const p = this.catalogoAutocomplete.get(id);
+    this.filtroProductoId.set(id); this.filtroProductoEtiqueta.set(p ? [p.codigo, p.nombre].filter(Boolean).join(' — ') : null);
+  }
+  /** 058 — al volver de otra ventana, la última consulta sigue aquí. */
+  protected readonly conservada = conservarVentana('inventario.lotes', {
+    area: 'inventario', consulta: this.filasListado, ocupado: () => this.cargando(),
+    filtros: { producto: this.filtroProductoId, etiqueta: this.filtroProductoEtiqueta, bodega: this.filtroBodegaId, lote: this.filtroLote, estado: this.filtroEstado, inactivos: this.mostrarInactivos, orden: this.ordenCampo, direccion: this.ordenDireccion },
+    resultados: { aplicados: propio(() => this.aplicados, (v) => (this.aplicados = v)), buscado: this.busquedaRealizada, pagina: this.paginaActual, filas: this.filasListado, total: this.totalFilasFiltradas },
+  });
 
   protected readonly modalAbierto = signal(false);
   protected readonly loteEnEdicion = signal<FilaLote | null>(null);
@@ -204,6 +220,7 @@ export class LotesCaducidadComponent implements OnInit, OnDestroy {
   /** Cualquier cambio de filtro vuelve a la página 1. Solo se llama desde el
    *  botón "🔍 Buscar" — ningún filtro dispara una consulta por sí solo. */
   protected cambiarFiltro(): void {
+    this.aplicados = { productoId: this.filtroProductoId(), bodegaId: this.filtroBodegaId(), lote: this.filtroLote().trim(), estado: this.filtroEstado(), inactivos: this.mostrarInactivos() };
     this.paginaActual.set(1);
     this.busquedaRealizada.set(true);
     this.cargarListado();
@@ -275,11 +292,11 @@ export class LotesCaducidadComponent implements OnInit, OnDestroy {
     const tamanio = this.tamanioPagina();
     const desde = (this.paginaActual() - 1) * tamanio;
     const { data, error } = await this.sb.schema('inventario').rpc('fn_lotes_listar', {
-      p_producto_id: this.filtroProductoId() || null,
-      p_bodega_id: this.filtroBodegaId() || null,
-      p_busqueda_lote: this.filtroLote().trim() || null,
-      p_estado: this.filtroEstado() || null,
-      p_incluir_inactivos: this.mostrarInactivos(),
+      p_producto_id: this.aplicados.productoId || null,
+      p_bodega_id: this.aplicados.bodegaId || null,
+      p_busqueda_lote: this.aplicados.lote || null,
+      p_estado: this.aplicados.estado || null,
+      p_incluir_inactivos: this.aplicados.inactivos,
       p_orden: this.ordenCampo(),
       p_direccion: this.ordenDireccion(),
       p_desde: desde,

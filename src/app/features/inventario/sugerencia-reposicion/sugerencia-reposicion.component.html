@@ -49,6 +49,7 @@
 </div>
 
 @if (busquedaRealizada()) {
+  <app-aviso-consulta [ver]="conservada.desactualizada()" />
   @if (totalFilas() === 0 && !cargando()) {
     <div class="empty-state-block">
       <p>✅ Ningún producto está por debajo de su nivel mínimo con los filtros actuales.</p>

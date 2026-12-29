@@ -12,6 +12,8 @@ import { exportarCsv } from '../../../shared/utils/csv.util';
 import { exportarTablaPdf } from '../../../shared/utils/pdf-tabla.util';
 import { PermisosGerencialesService } from '../../../core/services/permisos-gerenciales.service';
 import { costoODato, monedaODato, numeroONulo } from '../../../shared/utils/costo.util';
+import { AvisoConsultaComponent } from '../../../shared/reportes/aviso-consulta.component';
+import { conservarVentana, propio } from '../../../shared/reportes/memoria-reportes.service';
 
 type TabValorStock = 'resumen' | 'productos' | 'rotacion';
 type EstadoFiltro = '' | 'con_existencia' | 'sin_existencia' | 'stock_bajo' | 'sobre_stock';
@@ -94,7 +96,7 @@ const TOPE_FILAS_PDF = 200;
 @Component({
   selector: 'app-valor-stock',
   standalone: true,
-  imports: [DecimalPipe, DatePipe, SelectBuscableComponent],
+  imports: [DecimalPipe, DatePipe, SelectBuscableComponent, AvisoConsultaComponent],
   templateUrl: './valor-stock.component.html',
   styleUrl: './valor-stock.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -185,9 +187,25 @@ export class ValorStockComponent implements OnInit {
   );
   private secuenciaRotacion = 0;
 
+  /** 058 — filtros de la última búsqueda de Productos: página, orden y exportaciones usan estos, no los que se estén editando. */
+  private aplProductos = { busqueda: '', categoriaId: 0, bodegaId: 0, estado: '' as EstadoFiltro };
+  /** 058 — al volver de otra ventana, las pestañas Productos y Rotación siguen como estaban. El Resumen es un tablero: se consulta al abrir. */
+  protected readonly conservada = conservarVentana('inventario.valor-stock', {
+    area: 'inventario', consulta: this.productosPagina, ocupado: () => this.cargandoProductos(),
+    filtros: { pestana: this.tabActiva, busqueda: this.busquedaProductos, categoria: this.categoriaIdFiltro, bodega: this.bodegaIdFiltro, estado: this.estadoFiltro, orden: this.ordenProductos, direccion: this.direccionProductos },
+    resultados: { aplicados: propio(() => this.aplProductos, (v) => (this.aplProductos = v)), buscado: this.busquedaProductosRealizada, pagina: this.paginaActualProductos, filas: this.productosPagina, total: this.totalProductosFiltrados },
+  });
+  private readonly rotacionConservada = conservarVentana('inventario.valor-stock.rotacion', {
+    area: 'inventario', consulta: this.rotacionPagina, ocupado: () => this.cargandoRotacion(), filtros: { umbral: this.umbralDias },
+    resultados: { cargada: this.rotacionTabCargada, pagina: this.paginaActualRotacion, filas: this.rotacionPagina, total: this.totalRotacionFiltrada },
+  });
+
   ngOnInit(): void {
     this.cargarCategoriasYBodegas();
     this.cargarResumen();
+    // Rotación se consulta sola al abrirla: si quedó a medias o hubo operaciones después, se vuelve a pedir.
+    if (this.rotacionConservada.desactualizada()) this.rotacionTabCargada.set(false);
+    if (this.tabActiva() === 'rotacion') this.seleccionarTab('rotacion');
   }
 
   seleccionarTab(tab: TabValorStock): void {
@@ -276,6 +294,7 @@ export class ValorStockComponent implements OnInit {
   }
 
   protected cambiarFiltroProductos(): void {
+    this.aplProductos = { busqueda: this.busquedaProductos().trim(), categoriaId: this.categoriaIdFiltro(), bodegaId: this.bodegaIdFiltro(), estado: this.estadoFiltro() };
     this.busquedaProductosRealizada.set(true);
     this.paginaActualProductos.set(1);
     this.cargarProductos();
@@ -288,7 +307,8 @@ export class ValorStockComponent implements OnInit {
       this.ordenProductos.set(orden);
       this.direccionProductos.set('asc');
     }
-    this.cambiarFiltroProductos();
+    this.paginaActualProductos.set(1);
+    this.cargarProductos();
   }
 
   protected irAPaginaAnteriorProductos(): void {
@@ -317,10 +337,10 @@ export class ValorStockComponent implements OnInit {
     const tamanio = Math.max(1, this.preferenciasGrid.tamanoPagina());
     const desde = (this.paginaActualProductos() - 1) * tamanio;
     const { data, error } = await this.sb.schema('inventario').rpc('fn_valor_stock_productos', {
-      p_busqueda: this.busquedaProductos().trim() || null,
-      p_categoria_id: this.categoriaIdFiltro() || null,
-      p_bodega_id: this.bodegaIdFiltro() || null,
-      p_estado: this.estadoFiltro() || null,
+      p_busqueda: this.aplProductos.busqueda || null,
+      p_categoria_id: this.aplProductos.categoriaId || null,
+      p_bodega_id: this.aplProductos.bodegaId || null,
+      p_estado: this.aplProductos.estado || null,
       p_orden: this.ordenProductos(),
       p_direccion: this.direccionProductos(),
       p_desde: desde,
@@ -431,10 +451,10 @@ export class ValorStockComponent implements OnInit {
     let total = Infinity;
     while (desde < total) {
       const { data, error } = await this.sb.schema('inventario').rpc('fn_valor_stock_productos', {
-        p_busqueda: this.busquedaProductos().trim() || null,
-        p_categoria_id: this.categoriaIdFiltro() || null,
-        p_bodega_id: this.bodegaIdFiltro() || null,
-        p_estado: this.estadoFiltro() || null,
+        p_busqueda: this.aplProductos.busqueda || null,
+        p_categoria_id: this.aplProductos.categoriaId || null,
+        p_bodega_id: this.aplProductos.bodegaId || null,
+        p_estado: this.aplProductos.estado || null,
         p_orden: this.ordenProductos(),
         p_direccion: this.direccionProductos(),
         p_desde: desde,
@@ -459,19 +479,19 @@ export class ValorStockComponent implements OnInit {
    *  es el CSV). */
   async exportarPdfProductos(): Promise<void> {
     const filtrosTexto: string[] = [];
-    if (this.busquedaProductos().trim()) filtrosTexto.push(`búsqueda "${this.busquedaProductos().trim()}"`);
-    if (this.categoriaIdFiltro()) filtrosTexto.push(`categoría "${this.categorias().find((c) => c.id === this.categoriaIdFiltro())?.nombre ?? ''}"`);
-    if (this.bodegaIdFiltro()) filtrosTexto.push(`bodega "${this.bodegas().find((b) => b.id === this.bodegaIdFiltro())?.nombre ?? ''}"`);
-    if (this.estadoFiltro()) filtrosTexto.push(`estado "${this.estadoFiltro()}"`);
+    if (this.aplProductos.busqueda) filtrosTexto.push(`búsqueda "${this.aplProductos.busqueda}"`);
+    if (this.aplProductos.categoriaId) filtrosTexto.push(`categoría "${this.categorias().find((c) => c.id === this.aplProductos.categoriaId)?.nombre ?? ''}"`);
+    if (this.aplProductos.bodegaId) filtrosTexto.push(`bodega "${this.bodegas().find((b) => b.id === this.aplProductos.bodegaId)?.nombre ?? ''}"`);
+    if (this.aplProductos.estado) filtrosTexto.push(`estado "${this.aplProductos.estado}"`);
     const subtitulo =
       `${this.veCostos() ? `Valor total: ${monedaODato(this.valorInventario())} · ` : ''}${this.totalProductosValorizables()} producto(s)` +
       (filtrosTexto.length ? ` · Filtros: ${filtrosTexto.join(', ')}` : '');
 
     const { data, error } = await this.sb.schema('inventario').rpc('fn_valor_stock_productos', {
-      p_busqueda: this.busquedaProductos().trim() || null,
-      p_categoria_id: this.categoriaIdFiltro() || null,
-      p_bodega_id: this.bodegaIdFiltro() || null,
-      p_estado: this.estadoFiltro() || null,
+      p_busqueda: this.aplProductos.busqueda || null,
+      p_categoria_id: this.aplProductos.categoriaId || null,
+      p_bodega_id: this.aplProductos.bodegaId || null,
+      p_estado: this.aplProductos.estado || null,
       p_orden: this.ordenProductos(),
       p_direccion: this.direccionProductos(),
       p_desde: 0,

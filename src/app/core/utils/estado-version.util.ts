@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import { anotarCambio, areasDe } from './cambios-servidor.util';
 
 /**
  * 034 (N-08) — estado compartido de «esta pestaña tiene una versión anterior» y de las operaciones de dinero o inventario
@@ -88,11 +89,15 @@ export function crearFetchVigilado(base: typeof fetch, usuario: () => string, a 
     const url = typeof entrada === 'string' ? entrada : entrada instanceof URL ? entrada.href : entrada.url;
     const op = operacionDe(url, opciones?.body);
     if (op) guardar([...leerPendientes(a).filter((o) => o.clave !== op.clave), { ...op, momento: Date.now(), usuario: usuario() }], a);
+    const metodo = opciones?.method ?? (entrada instanceof Request ? entrada.method : 'GET');
+    const areas = areasDe(url, metodo, new Headers(opciones?.headers ?? (entrada instanceof Request ? entrada.headers : undefined)).get('content-profile'), opciones?.body);
     let r: Response;
     try { r = await base(entrada, opciones); } catch (e) { // la operación queda anotada como incierta
+      anotarCambio(areas); // 058: no se sabe si se guardó; los reportes piden actualizarse
       if (!url.includes('/rest/v1/') || (e as Error)?.name === 'AbortError') throw e;
-      throw errorSinRespuesta(url, opciones?.method ?? (entrada instanceof Request ? entrada.method : 'GET'), !!op);
+      throw errorSinRespuesta(url, metodo, !!op);
     }
+    if (r.ok) anotarCambio(areas);
     if (op && r.status < 500) olvidarPendiente(op.clave, a);
     if (r.status >= 400 && r.status < 500 && url.includes('/rest/v1/')) {
       void r.clone().text().then((t) => { if (t.includes('VERSION_DESACTUALIZADA')) versionDesactualizada.set(true); else if (RESPUESTA_SOSPECHOSA.test(t)) return comprobar(); return undefined; }).catch(() => undefined);
