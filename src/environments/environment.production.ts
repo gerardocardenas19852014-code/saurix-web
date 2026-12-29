@@ -34,14 +34,14 @@ export const environment = {
   },
   /** Estabilización 01.04 — SOLO activar cada una después de aplicar y verificar su script (190 a 197). */
   estabilizacion: {
-    rolesPermisos: false,
+    rolesPermisos: true,
     motivosOperacion: true,
     cierreCaja: true,
     diasCredito: true,
     conteoAtomico: true,
     dashboardUtilidad: true,
     reportesDetalle: true,
-    costosPorPermiso: false,
+    costosPorPermiso: true,
   },
   // Proyectos de Supabase disponibles (ver core/services/conexion.ts).
   // Hoy uno solo: todos los clientes ahí, separados por empresa. Para darle
