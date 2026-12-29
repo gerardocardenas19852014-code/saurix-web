@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { SupabaseClient, createClient } from '@supabase/supabase-js';
 import { conexionActual } from './conexion';
+import { crearFetchVigilado } from '../utils/estado-version.util';
 
 /**
  * Cliente único de Supabase para toda la app (base de datos, Auth y
@@ -20,7 +21,11 @@ export class SupabaseService {
       detectSessionInUrl: true, // enlace de "¿Olvidaste tu contraseña?"
       storageKey: `saurix.supabase.auth.${this.conexion.clave}`,
     },
+    // 034: detecta VERSION_DESACTUALIZADA y recuerda las operaciones cuya respuesta se perdió (ver estado-version.util).
+    global: { fetch: crearFetchVigilado((...a) => fetch(...a), () => this.usuarioSesion) },
   });
+  private usuarioSesion = '';
+  constructor() { this.cliente.auth.onAuthStateChange((_e, s) => { this.usuarioSesion = s?.user.id ?? ''; }); }
 
   private empresaEnCache: { usuario: string; prefijo: Promise<string> } | null = null;
 

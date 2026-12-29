@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
 import { ActualizacionService } from '../../../core/services/actualizacion.service';
+import { versionDesactualizada } from '../../../core/utils/estado-version.util';
 
 /**
  * Aviso discreto de "hay una versión nueva" (auditoría nov-2026, ver
@@ -15,7 +16,25 @@ import { ActualizacionService } from '../../../core/services/actualizacion.servi
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (servicio.actualizacionDisponible()) {
+    @if (servicio.avisosPendientes().length) {
+      <div class="actualizacion-pendientes" role="status">
+        @for (a of servicio.avisosPendientes(); track a.clave) {
+          <div class="actualizacion-pendiente">
+            <span>{{ a.registrada ? '✅' : '⚠️' }} {{ a.texto }}</span>
+            <button type="button" class="actualizacion-aviso-cerrar" aria-label="Cerrar aviso" (click)="servicio.cerrarAvisoPendiente(a.clave)">✕</button>
+          </div>
+        }
+      </div>
+    }
+    @if (desactualizada()) {
+      <div class="actualizacion-aviso" role="alert">
+        <span class="actualizacion-aviso-texto">
+          @if (servicio.recargaReciente()) {Esta pestaña sigue con una versión anterior de Saurix. Cierra todas las pestañas de Saurix y vuelve a abrirla.}
+          @else {Saurix se actualizó y esta pestaña tiene la versión anterior. Recarga para continuar.}
+        </span>
+        <div class="actualizacion-aviso-acciones"><button type="button" class="actualizacion-aviso-boton" (click)="servicio.recargarVersion()">Recargar</button></div>
+      </div>
+    } @else if (servicio.actualizacionDisponible()) {
       <div class="actualizacion-aviso" role="status">
         <span class="actualizacion-aviso-texto">🔄 Hay una nueva versión de Saurix disponible.</span>
         <div class="actualizacion-aviso-acciones">
@@ -55,6 +74,8 @@ import { ActualizacionService } from '../../../core/services/actualizacion.servi
       font-family: 'Montserrat', sans-serif;
       box-shadow: 0 12px 28px -10px rgba(0, 0, 0, .5);
     }
+    .actualizacion-pendientes { position: fixed; z-index: 951; top: 12px; left: 50%; transform: translateX(-50%); display: grid; gap: 8px; width: min(560px, calc(100vw - 24px)); }
+    .actualizacion-pendiente { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-radius: 14px; background: var(--heading-navy, #0b1b2b); color: #fff; font: 600 13px 'Montserrat', sans-serif; box-shadow: 0 12px 28px -10px rgba(0, 0, 0, .5); }
     .actualizacion-aviso-texto { font-size: 13px; font-weight: 600; flex: 1 1 auto; min-width: 180px; }
     .actualizacion-aviso-acciones { display: flex; align-items: center; gap: 6px; flex-shrink: 0; margin-left: auto; }
     .actualizacion-aviso-boton {
@@ -85,6 +106,7 @@ import { ActualizacionService } from '../../../core/services/actualizacion.servi
 })
 export class ActualizacionDisponibleComponent implements OnInit {
   protected readonly servicio = inject(ActualizacionService);
+  protected readonly desactualizada = versionDesactualizada;
 
   ngOnInit(): void {
     this.servicio.iniciar();

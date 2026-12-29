@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, computed, inject, signal, effect } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
+import { capturaEnCurso } from '../../../core/utils/estado-version.util';
 import { DataClientService, FILTRO_BUSQUEDA } from '../../../core/services/data-client.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
@@ -129,7 +130,11 @@ const TOPE_FILAS_POR_PRODUCTO = 20;
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CobroComponent implements OnInit, OnDestroy {
+  /** 034: con productos en el ticket no se recarga la página sin avisar. */
+  private readonly vigilarCaptura = effect(() => capturaEnCurso.set(this.carrito().length > 0 || this.pagos().length > 0));
+
   ngOnDestroy(): void {
+    capturaEnCurso.set(false);
     document.documentElement.removeAttribute('data-wide');
     if (this.debounceBusquedaProductos) clearTimeout(this.debounceBusquedaProductos);
     const pedidoOrigenId = this.pedidoTiendaOrigenId();
@@ -374,6 +379,9 @@ export class CobroComponent implements OnInit, OnDestroy {
    *  pagosTicket() -- para cuando se muestra el panel "Venta registrada"
    *  (Cambio 7, prompt maestro Ventas→Cobro 2026-11) this.pagos() ya está
    *  vacío (se limpia justo después de cobrar, ver confirmarCobro). */
+  /** 035: hay cambio que mostrar (aunque sea $0.00) solo si se capturó el efectivo recibido en algún pago. */
+  protected readonly hayCambio = computed(() => this.pagos().some((p) => p.cambio !== null));
+  protected readonly hayCambioTicket = computed(() => this.pagosTicket().some((p) => p.cambio !== null));
   protected readonly cambioTicket = computed(() => redondear(this.pagosTicket().reduce((acc, p) => acc + (p.cambio ?? 0), 0)));
   /** "Agregar pago" para el primero, "+ Agregar otra forma de pago" a
    *  partir del segundo (Cambio 6) -- misma lógica de siempre, solo
@@ -1162,7 +1170,7 @@ export class CobroComponent implements OnInit, OnDestroy {
       return;
     }
     const montoRecibido = recibidoC !== null ? recibidoC / 100 : null;
-    const cambio = recibidoC !== null && recibidoC > montoC ? (recibidoC - montoC) / 100 : null;
+    const cambio = recibidoC !== null ? (recibidoC - montoC) / 100 : null; // 035: con efectivo capturado, el pago exacto es cambio $0.00; sin capturarlo no hay cambio que mostrar
 
     this.pagos.update((lista) => [
       ...lista,
@@ -1192,7 +1200,7 @@ export class CobroComponent implements OnInit, OnDestroy {
     const valor = this.pagoForm.getRawValue();
     if (valor.metodoPago !== 'Efectivo' || valor.montoRecibido === null || (valor.montoRecibido as unknown) === '') return null;
     const cambioC = aCentavos(valor.montoRecibido) - aCentavos(valor.monto);
-    return cambioC > 0 ? cambioC / 100 : null;
+    return cambioC >= 0 ? cambioC / 100 : null; // N-09: el pago exacto muestra «Cambio a entregar: $0.00»
   }
 
   /** 91.4.3.12 (H-01): cuánto falta por recibir cuando lo capturado en «Efectivo recibido» es menor
@@ -1267,7 +1275,7 @@ export class CobroComponent implements OnInit, OnDestroy {
         descuentoPct: i.descuentoPct,
         bodegaId: i.bodegaId,
       }));
-      const pagosVenta = this.pagos().map((p) => ({ metodoPago: p.metodoPago, monto: p.monto, montoRecibido: p.montoRecibido, cambio: p.cambio }));
+      const pagosVenta = this.pagos().map((p) => ({ metodoPago: p.metodoPago, monto: p.monto, montoRecibido: p.montoRecibido, cambio: p.cambio || null })); // al servidor viaja igual que siempre: sin cambio = nulo
 
       let venta: Venta;
       let creadaEnEstaSolicitud = true;

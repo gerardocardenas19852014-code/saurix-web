@@ -322,7 +322,7 @@
 
       <div class="venta-confirmada-total">{{ formatMoneda(venta.total) }}</div>
 
-      @if (cambioTicket() > 0) {
+      @if (hayCambioTicket()) {
         <p class="venta-confirmada-cambio">Cambio a entregar: <strong>{{ formatMoneda(cambioTicket()) }}</strong></p>
       }
 
@@ -389,7 +389,7 @@
             <div class="pos-ticket-item">
               <div class="pos-ticket-item-info">
                 <span class="pos-ticket-item-desc">{{ pago.metodoPago }}</span>
-                @if (pago.cambio) {
+                @if (pago.cambio !== null) {
                   <span class="pos-ticket-item-precio">Cambio: {{ formatMoneda(pago.cambio) }}</span>
                 }
               </div>
@@ -411,7 +411,7 @@
               Efectivo recibido (opcional, para calcular cambio)
               <input type="number" step="0.01" min="0" formControlName="montoRecibido" />
             </label>
-            @if (cambioEstimado()) {
+            @if (cambioEstimado() !== null) {
               <p class="hint">Cambio a entregar: {{ formatMoneda(cambioEstimado() ?? 0) }}</p>
             }
             @if (faltanteRecibido(); as falta) {
@@ -431,7 +431,7 @@
             <span>Restante</span><span>{{ formatMoneda(faltantePorPagar()) }}</span>
           } @else if (faltantePorPagar() < 0) {
             <span>Excedente</span><span>{{ formatMoneda(-faltantePorPagar()) }}</span>
-          } @else if (cambioTotalPagos() > 0) {
+          } @else if (hayCambio()) {
             <span>Cambio</span><span>{{ formatMoneda(cambioTotalPagos()) }}</span>
           } @else {
             <span>Pagado ✓</span><span>{{ formatMoneda(0) }}</span>

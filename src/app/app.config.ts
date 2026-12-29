@@ -1,5 +1,7 @@
 import { ApplicationConfig, LOCALE_ID, inject, isDevMode, provideAppInitializer, provideZonelessChangeDetection } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { provideRouter, withNavigationErrorHandler } from '@angular/router';
+import { capturaEnCurso, versionDesactualizada } from './core/utils/estado-version.util';
+import { entornoNavegador, esErrorDeVersion, recargarSiVersionAnterior } from './core/utils/recarga-version.util';
 import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
 import { provideServiceWorker } from '@angular/service-worker';
 import { errorInterceptor } from './core/interceptors/error.interceptor';
@@ -16,7 +18,15 @@ export const appConfig: ApplicationConfig = {
     // app (nombres de mes en español, etc.), y coincide con la localización
     // registrada en main.ts para los DatePipe instanciados a mano.
     { provide: LOCALE_ID, useValue: 'es-MX' },
-    provideRouter(routes),
+    // N-08 (91.4.3.13): una pestaña con la versión anterior recarga la ruta pedida si su fragmento ya no existe.
+    provideRouter(
+      routes,
+      withNavigationErrorHandler((e) => {
+        if (!esErrorDeVersion(e.error)) return;
+        // 034: con una captura en curso no se recarga solo; la pantalla sigue ahí y se muestra el aviso.
+        if (capturaEnCurso() || !recargarSiVersionAnterior(e.error, e.url, entornoNavegador())) versionDesactualizada.set(true);
+      }),
+    ),
     provideHttpClient(withFetch(), withInterceptors([errorInterceptor])),
 
     // ── Fuente de datos activa ──────────────────────────────────────────

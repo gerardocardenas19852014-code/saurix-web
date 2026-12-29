@@ -1,5 +1,8 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { SwUpdate } from '@angular/service-worker';
+import { OPERACIONES_CON_CLAVE, OperacionPendiente, capturaEnCurso, leerPendientes, olvidarPendiente, versionDesactualizada } from '../utils/estado-version.util';
+import { esErrorDeVersion } from '../utils/recarga-version.util';
+import { SupabaseService } from './supabase.service';
 
 /**
  * Detección de nuevas versiones publicadas de Saurix (auditoría nov-2026,
@@ -59,6 +62,11 @@ export class ActualizacionService {
    *  solo necesita leer esta señal. */
   readonly actualizacionDisponible = signal(false);
 
+  private readonly sb = inject(SupabaseService).cliente;
+  /** 034: resultado de comprobar las operaciones que se quedaron sin respuesta antes de recargar. */
+  readonly avisosPendientes = signal<{ clave: string; texto: string; registrada: boolean }[]>([]);
+  private revisando = false;
+
   private iniciado = false;
   private actualizando = false;
 
@@ -71,6 +79,9 @@ export class ActualizacionService {
   iniciar(): void {
     if (this.iniciado) return;
     this.iniciado = true;
+    // 034: un fragmento que falta fuera de la navegación (por ejemplo al exportar) también es una versión anterior.
+    window.addEventListener('unhandledrejection', (e) => { if (esErrorDeVersion(e.reason)) versionDesactualizada.set(true); });
+    this.sb.auth.onAuthStateChange((_evento, sesion) => { if (sesion) setTimeout(() => void this.revisarPendientes(sesion.user.id)); });
 
     // Deshabilitado en `ng serve` y en navegadores sin soporte de Service
     // Worker (SwUpdate.isEnabled ya contempla ambos casos) — no hay nada
@@ -139,6 +150,45 @@ export class ActualizacionService {
     }
     document.location.reload();
   }
+
+  /** 034: recarga pedida por el usuario cuando el servidor ya no acepta esta versión. Avisa si hay una captura abierta. */
+  async recargarVersion(): Promise<void> {
+    if (capturaEnCurso() && !window.confirm('Tienes una captura abierta y se perderá al recargar. Anótala antes si la necesitas.\n\n¿Recargar ahora?')) return;
+    try { sessionStorage.setItem('saurix.recarga-pedida', String(Date.now())); } catch { /* solo sirve para el consejo siguiente */ }
+    try { if (this.swUpdate.isEnabled) { await this.swUpdate.checkForUpdate(); await this.swUpdate.activateUpdate(); } } catch { /* se recarga igual */ }
+    document.location.reload();
+  }
+  /** Ya recargó hace un momento y sigue pasando: repetirlo no ayuda. */
+  recargaReciente(): boolean {
+    try { return Date.now() - Number(sessionStorage.getItem('saurix.recarga-pedida') ?? 0) < 120_000; } catch { return false; }
+  }
+
+  /** Comprueba con la clave original si la operación sin respuesta quedó registrada. Solo lee: nunca la reenvía. */
+  private async revisarPendientes(usuario: string): Promise<void> {
+    if (this.revisando) return;
+    this.revisando = true;
+    const recientes = leerPendientes().filter((x) => x.usuario === usuario && Date.now() - x.momento <= 15_000);
+    // Puede seguir en camino al servidor: se comprueba una sola vez, unos segundos después.
+    if (recientes.length) setTimeout(() => void this.revisarPendientes(usuario), 15_500);
+    try {
+      for (const o of leerPendientes().filter((x) => x.usuario === usuario && Date.now() - x.momento > 15_000)) {
+        const d = OPERACIONES_CON_CLAVE[o.funcion];
+        const { data, error } = await this.sb.schema(d.esquema).from(d.tabla).select(d.detalle).eq(d.columna, o.clave).limit(1);
+        if (error) continue; // sin conexión o sin permiso: se conserva para la próxima vez
+        olvidarPendiente(o.clave);
+        this.avisosPendientes.update((l) => [...l, { clave: o.clave, registrada: !!data?.length, texto: this.textoPendiente(o, (data as unknown as Record<string, unknown>[] | null)?.[0]) }]);
+      }
+    } finally { this.revisando = false; }
+  }
+  private textoPendiente(o: OperacionPendiente, fila?: Record<string, unknown>): string {
+    const hora = new Date(o.momento).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
+    const n = OPERACIONES_CON_CLAVE[o.funcion].nombre;
+    if (!fila) return `${n} de las ${hora} no quedó registrada. Puedes capturarla de nuevo.`.replace(/^(El .*) no quedó registrada\. Puedes capturarla/, '$1 no quedó registrado. Puedes capturarlo');
+    const importe = fila['total'] ?? fila['monto'] ?? fila['total_reembolsado'] ?? fila['monto_cierre_contado'];
+    const datos = [fila['folio'], importe !== undefined ? Number(importe).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' }) : null].filter(Boolean).join(', ');
+    return `${n} de las ${hora}${datos ? ` (${datos})` : ''} sí quedó ${n.startsWith('El ') ? 'registrado' : 'registrada'}. No ${n.startsWith('El ') ? 'lo' : 'la'} repitas.`;
+  }
+  cerrarAvisoPendiente(clave: string): void { this.avisosPendientes.update((l) => l.filter((x) => x.clave !== clave)); }
 
   /** Oculta el aviso sin actualizar (botón "✕") — la versión nueva sigue
    *  descargada y lista; el usuario puede actualizar más tarde desde
