@@ -39,8 +39,8 @@ export const environment = {
     cierreCaja: true,
     diasCredito: true,
     conteoAtomico: true,
-    dashboardUtilidad: false,
-    reportesDetalle: false,
+    dashboardUtilidad: true,
+    reportesDetalle: true,
     costosPorPermiso: false,
   },
   // Proyectos de Supabase disponibles (ver core/services/conexion.ts).
