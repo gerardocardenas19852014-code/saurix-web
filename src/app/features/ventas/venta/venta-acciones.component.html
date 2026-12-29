@@ -1,90 +1,13 @@
-<div class="page-header">
-  <h1>Historial de ventas</h1>
-</div>
-
-<div class="grid-toolbar">
-  <div class="grid-filter">
-    <select
-      class="toolbar-select"
-      aria-label="Filtrar por estado"
-      [value]="filtroEstado()"
-      (change)="filtroEstado.set($any($event.target).value)"
-    >
-      <option value="Todas">Todas</option>
-      <option value="Completada">Completada</option>
-      <option value="Cancelada">Cancelada</option>
-    </select>
-    <label class="grid-filter-fecha-label">
-      Desde
-      <input type="date" [value]="fechaDesde()" (change)="fechaDesde.set($any($event.target).value)" />
-    </label>
-    <label class="grid-filter-fecha-label">
-      Hasta
-      <input type="date" [value]="fechaHasta()" (change)="fechaHasta.set($any($event.target).value)" />
-    </label>
-    <input
-      type="search"
-      placeholder="Buscar por folio o cliente…"
-      [value]="busqueda()"
-      (input)="busqueda.set($any($event.target).value)"
-      (keyup.enter)="cambiarFiltro()"
-    />
-    <button type="button" class="btn-primary small" [disabled]="cargando()" (click)="cambiarFiltro()">🔍 Buscar</button>
+@if (!ventaDetalle()) {
+  <div class="modal-overlay show" (click)="cerrar.emit()">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-label="Venta" style="max-width: 640px; width: 94%;" (click)="$event.stopPropagation()">
+      <p class="empty" role="status">{{ sinAcceso() ? 'No se pudo abrir la venta, o no tienes acceso a ella.' : 'Cargando…' }}</p>
+      <div class="modal-actions"><button type="button" class="btn-secondary" (click)="cerrar.emit()">Cerrar</button></div>
+    </div>
   </div>
-
-  <div class="grid-filter">
-    <button type="button" class="btn-secondary small" [disabled]="!haBuscado()" (click)="exportarCsv()">⬇ Exportar CSV</button>
-    <button type="button" class="btn-secondary small" [disabled]="!haBuscado()" (click)="exportarPdf()">⬇ Exportar PDF</button>
-  </div>
-</div>
-
-<!-- Búsqueda manual: al abrir la pantalla no se consulta nada (ver
-     ngOnInit() en historial-ventas.component.ts) -- solo se muestran los
-     filtros, con una invitación a presionar "Buscar", hasta que el usuario
-     ejecute la primera búsqueda. -->
-@if (!haBuscado()) {
-  <p class="empty" style="margin-top:20px;">Ajusta los filtros y presiona "🔍 Buscar" para ver resultados.</p>
-} @else {
-  <!-- Paginación REAL contra el servidor (ver cargarListado()/irAPaginaSiguiente()/
-       irAPaginaAnterior() en historial-ventas.component.ts) — mismo criterio que
-       Clientes/Productos/Órdenes de compra. La paginación usa SIEMPRE los
-       filtros de la última búsqueda ejecutada (filtrosAplicados), nunca lo
-       que se esté editando en ese momento. -->
-  @if (!v2) {
-  <div class="grid-paginador" style="display:flex; align-items:center; justify-content:flex-end; gap:12px; margin-bottom:10px;">
-    <span class="hint" style="margin:0;">
-      Página {{ paginaActual() }} de {{ totalPaginas() }} — {{ totalVentasFiltradas() }} venta(s)
-    </span>
-    <button type="button" class="btn-secondary small" [disabled]="paginaActual() <= 1 || cargando()" (click)="irAPaginaAnterior()">
-      ← Anterior
-    </button>
-    <button type="button" class="btn-secondary small" [disabled]="paginaActual() >= totalPaginas() || cargando()" (click)="irAPaginaSiguiente()">
-      Siguiente →
-    </button>
-  </div>
-  }
-
-  <app-data-table
-    [tamanoPagina]="preferenciasGrid.tamanoPagina()"
-    [columnas]="columnas"
-    [filas]="ventasPagina()"
-    [cargando]="cargando()"
-    [ocultarEditarEliminar]="true"
-    accionExtraEtiqueta="Ver detalle"
-    accionExtraTitulo="Ver renglones, pagos y acciones de esta venta"
-    (accionExtra)="verDetalle($event)"
-    [modoServidor]="v2"
-    [paginaExterna]="paginaActual()"
-    [totalExterno]="totalVentasFiltradas()"
-    [campoOrdenExterno]="campoOrden()"
-    [direccionOrdenExterno]="direccionOrden()"
-    (ordenCambio)="onOrdenCambio($event)"
-    (paginaCambio)="onPaginaCambio($event)"
-  />
 }
-
 @if (ventaDetalle(); as venta) {
-  <div class="modal-overlay show" (click)="cerrarDetalle()">
+  <div class="modal-overlay show" (click)="cerrar.emit()">
     <div class="modal-box" style="max-width: 640px; width: 94%;" (click)="$event.stopPropagation()">
       <div class="page-header" style="margin-bottom: 12px;">
         <h3>Venta {{ venta.folio }}</h3>
@@ -94,7 +17,7 @@
       </div>
 
       <p class="hint" style="margin-top:-6px;">
-        {{ clienteNombreDetalle() }} · Atendió {{ vendedorNombreDetalle() }}
+        {{ clienteNombre() }} · Atendió {{ vendedorNombre() }}
       </p>
 
       @if (cargandoDetalle()) {
@@ -104,7 +27,7 @@
       }
 
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" (click)="cerrarDetalle()">Cerrar</button>
+        <button type="button" class="btn-secondary" (click)="cerrar.emit()">Cerrar</button>
         <button type="button" class="btn-secondary" (click)="imprimirTicket(venta, itemsDetalle(), pagosDetalle())">🖨️ Imprimir ticket</button>
         @if (puedeDevolverDetalle()) {
           <button type="button" class="btn-secondary" (click)="abrirDevolucion()">↩️ Devolver</button>

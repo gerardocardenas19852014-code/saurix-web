@@ -1,6 +1,7 @@
 import { jsPDF } from 'jspdf';
 import { formatearFechaHoraComercial } from '../utils/dia-comercial.util';
 import { escaparHtml, imprimirHtml } from '../utils/imprimir.util';
+import { exportarCsv } from '../utils/csv.util';
 import { ColumnaReporte, FilaReporte, FormatoReporte, formatearValor, numeroODato } from './reporte.models';
 import { CeldaXlsx, EstiloXlsx, crearXlsx, serieExcel } from './xlsx.util';
 
@@ -42,6 +43,12 @@ export function descargarExcel(d: DocumentoReporte): void {
   const url = URL.createObjectURL(libroExcel(d)); const a = document.createElement('a');
   a.href = url; a.download = `${d.archivo}.xlsx`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/** 059: tabla simple, con los importes como número y sin textos que una hoja de cálculo pueda evaluar. */
+export function filasCsv(d: DocumentoReporte): Record<string, unknown>[] {
+  return d.filas.map((f) => Object.fromEntries(d.columnas.map((c) => { const v = f[c.campo]; const n = esNumero(c) ? numeroODato(v) : null; const t = v === null || v === undefined ? '' : texto(v, c); return [c.campo, n ?? (/^[=+@\t\r]|^-(?!\d)/.test(t) ? `'${t}` : t)]; })));
+}
+export function descargarCsv(d: DocumentoReporte): void { exportarCsv(`${d.archivo}.csv`, d.columnas.map((c) => ({ clave: c.campo, etiqueta: c.etiqueta })), filasCsv(d)); }
 
 /** La letra del PDF no trae el signo menos tipográfico; se escribe con guion. */
 const paraPdf = (t: string) => t.replace(/\u2212/g, '-');

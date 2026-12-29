@@ -3,6 +3,8 @@
  * no consulta al abrir, busca solo con Buscar o Enter, filtros en edición vs. aplicados, y página, orden, gráfica, Excel,
  * PDF e impresión usan siempre la última búsqueda. Permisos, licencia y aislamiento se validan en el servidor (186/187).
  */
+import type { SupabaseClient } from '@supabase/supabase-js';
+
 export type FormatoReporte = 'texto' | 'dinero' | 'costo' | 'numero' | 'entero' | 'porcentaje' | 'fecha' | 'dia' | 'si_no';
 
 export interface ColumnaReporte {
@@ -18,6 +20,8 @@ export interface ColumnaReporte {
   /** El servidor no ordena por ella. */
   sinOrden?: boolean;
   ancho?: number;
+  /** Se dibuja como etiqueta con esta clase (por ejemplo, el estado de la venta). */
+  clase?: (f: FilaReporte) => string;
 }
 
 export interface FiltroReporte {
@@ -50,8 +54,8 @@ export interface VistaReporte {
   nota?: string;
   /** 026: abre el desglose del renglón en otra vista del mismo reporte; al volver, todo queda como estaba. */
   desglose?: { vista: string; titulo: string; /** Filtro del servidor → valor del renglón. */ filtros: (f: FilaReporte) => Record<string, string>; etiqueta: (f: FilaReporte) => string };
-  /** 026: el renglón corresponde a una venta (venta_id) y puede abrir su ficha de solo consulta. */
-  verVenta?: boolean;
+  /** 026: el renglón corresponde a una venta (venta_id) y puede abrir su ficha: de solo consulta o, con 'acciones', con cancelar, devolver e imprimir. */
+  verVenta?: boolean | 'acciones';
 }
 
 export interface DefinicionReporte {
@@ -64,7 +68,12 @@ export interface DefinicionReporte {
   filtros: FiltroReporte[];
   /** Avisos que dependen de lo que respondió el servidor. */
   avisos?: (r: RespuestaReporte, vista: string) => string[];
+  /** 059: ofrece también CSV. */
+  csv?: boolean;
+  /** 059: consulta anterior, solo mientras el servidor no tenga la función nueva. */
+  respaldo?: (sb: SupabaseClient, c: ConsultaReporte) => Promise<RespuestaReporte>;
 }
+export interface ConsultaReporte { vista: string; filtros: Record<string, string | number | boolean>; orden: string; desc: boolean; desde: number; cantidad: number }
 
 export type FilaReporte = Record<string, unknown> & { id: number };
 
@@ -81,6 +90,8 @@ export interface RespuestaReporte {
   costos?: { indeterminado: number; faltante: number; sin_captura: number; no_aplica: number; renglones_faltantes: number };
   /** Unidades de medida distintas en la búsqueda (script 196). */
   unidades_distintas?: number;
+  /** Respondió la consulta anterior: faltan indicadores y filtros. */
+  respaldo?: boolean;
 }
 
 const DINERO = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
@@ -112,6 +123,7 @@ export const MENSAJES_REPORTE: [RegExp, string][] = [
   [/SIN_PERMISO/, 'No tienes permiso para ver costos y utilidad. Pídelo al administrador de tu empresa.'],
   [/SIN_LICENCIA_VENTAS/, 'La rotación necesita el módulo Ventas, que tu empresa no tiene habilitado.'],
   [/SIN_LICENCIA/, 'Este módulo no está habilitado para tu empresa.'],
+  [/FILTRO_NO_DISPONIBLE/, 'Ese filtro todavía no está disponible en el servidor. Quítalo y vuelve a buscar.'],
   [/SESION_INVALIDA|JWT/, 'Tu sesión terminó. Vuelve a iniciar sesión.'],
   [/PERIODO_EXCEDIDO/, 'Consulta como máximo un año a la vez.'],
   [/PERIODO_INVALIDO/, 'Revisa las fechas del periodo.'],

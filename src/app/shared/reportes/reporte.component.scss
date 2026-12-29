@@ -16,6 +16,7 @@
 .rep-indicadores { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 14px 0; }
 .rep-indicador { background: var(--paper-raised); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; min-width: 0; }
 .rep-indicador-valor { font-size: 20px; font-weight: 700; color: var(--text-strong); line-height: 1.2; overflow-wrap: anywhere; }
+@media (min-width: 1200px) { .rep-indicadores-muchos { grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); .rep-indicador { padding: 12px 10px; } .rep-indicador-valor { font-size: 17px; } } }
 .rep-indicador-etiqueta { font-size: 12.5px; color: var(--ink-soft); margin-top: 4px; }
 .rep-grafica { background: var(--paper-raised); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
 .rep-grafica h2 { font-size: 14px; margin: 0 0 10px; color: var(--text-strong); }
@@ -40,6 +41,8 @@
 }
 // 026: la acción del renglón queda a la vista aunque la tabla se desplace hacia los lados.
 @media (min-width: 801px) {
+  // La tabla recortaba su contenido y anulaba la columna fija: el botón de cada renglón quedaba fuera de la vista.
+  :host ::ng-deep .grid-table { overflow: visible; }
   :host ::ng-deep .grid-table .grid-actions-col { position: sticky; right: 0; background: var(--paper-raised); box-shadow: -1px 0 0 var(--line); }
 }
 .rep-contexto { padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper-raised); }

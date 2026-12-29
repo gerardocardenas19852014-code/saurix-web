@@ -7,6 +7,7 @@ import { SupabaseService } from '../../core/services/supabase.service';
 import { nombreCompletoUsuario } from '../../features/seguridad/usuarios/usuario.model';
 import { ColumnaTabla, DataTableComponent } from '../components/data-table/data-table.component';
 import { ColumnaElegible, PreferenciasColumnasComponent } from '../components/preferencias-columnas/preferencias-columnas.component';
+import { VentaAccionesComponent } from '../../features/ventas/venta/venta-acciones.component';
 import { VentaConsultaComponent } from '../../features/ventas/venta/venta-consulta.component';
 import { ToastService } from '../services/toast.service';
 import { fechaLocalISO, formatearFechaHoraComercial, zonaComercial } from '../utils/dia-comercial.util';
@@ -28,7 +29,7 @@ const TOPE_PAPEL = 5_000;
 @Component({
   selector: 'app-reporte',
   standalone: true,
-  imports: [FormsModule, NgTemplateOutlet, DataTableComponent, PreferenciasColumnasComponent, VentaConsultaComponent],
+  imports: [FormsModule, NgTemplateOutlet, DataTableComponent, PreferenciasColumnasComponent, VentaConsultaComponent, VentaAccionesComponent],
   templateUrl: './reporte.component.html',
   styleUrl: './reporte.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -65,7 +66,7 @@ export class ReporteComponent implements OnInit, OnDestroy {
   /** 026: la vista desde la que se abrió el desglose, tal como estaba. */
   protected readonly origen = signal<EstadoReporte | null>(null);
   protected readonly tituloOrigen = computed(() => { const o = this.origen(); return o ? this.def.vistas.find((v) => v.clave === o.vista)?.titulo ?? '' : ''; });
-  protected readonly ventaAbierta = signal<number | null>(null);
+  protected readonly ventaAbierta = signal<{ id: number; cliente: string; vendedor: string } | null>(null);
   /** Una acción por renglón: ver la venta, o ver el desglose que la contiene. */
   protected readonly accionRenglon = computed(() => { const v = this.vista(); return v.verVenta ? (f: FilaReporte) => (f['venta_id'] ? '🧾' : '') : v.desglose ? () => '🔎' : undefined; });
   protected readonly catalogos = signal<Record<string, { valor: string; etiqueta: string }[]>>({});
@@ -96,7 +97,7 @@ export class ReporteComponent implements OnInit, OnDestroy {
     return this.disponibles().filter((c) => c.fija || !o.includes(c.campo)).map((c) => c.campo);
   });
   protected readonly columnasActivas = computed(() => this.disponibles().filter((c) => this.visibles().includes(c.campo)));
-  protected readonly columnas = computed<ColumnaTabla<FilaReporte>[]>(() => this.columnasActivas().map((c) => ({ campo: c.campo, etiqueta: c.etiqueta, ordenable: !c.sinOrden, anchoColumna: c.ancho, formatear: (f) => this.formato(f[c.campo], c.formato) })));
+  protected readonly columnas = computed<ColumnaTabla<FilaReporte>[]>(() => this.columnasActivas().map((c) => ({ campo: c.campo, etiqueta: c.etiqueta, ordenable: !c.sinOrden, anchoColumna: c.ancho, claseValor: c.clase, formatear: (f) => this.formato(f[c.campo], c.formato) })));
   protected readonly indicadores = computed(() => { const r = this.respuesta(); return r?.indicadores ? this.vista().indicadores.filter((i) => !i.costo || r.permisos?.costos === true).map((i) => ({ ...i, valor: this.formato(r.indicadores![i.clave], i.formato) })) : []; });
   protected readonly totales = computed(() => { const t = this.respuesta()?.totales ?? {}; return this.columnasActivas().filter((c) => t[c.campo] !== undefined && t[c.campo] !== null).map((c) => ({ etiqueta: c.etiqueta, valor: this.formato(t[c.campo], c.formato) })); });
   protected readonly defGrafica = computed(() => { const g = this.vista().grafica; return typeof g === 'function' ? g(this.respuesta()?.permisos?.costos === true) : g; });
@@ -126,7 +127,10 @@ export class ReporteComponent implements OnInit, OnDestroy {
     if (e.masFiltros !== this.masFiltros()) this.alternarFiltros();
     restaurarDesplazamiento(e.desplazamiento, this.injector);
   }
-  ngOnInit(): void { document.documentElement.setAttribute('data-wide', 'grid'); }
+  ngOnInit(): void {
+    document.documentElement.setAttribute('data-wide', 'grid');
+    if (this.principales().some((f) => f.catalogo)) void this.cargarCatalogos(); // solo llena el selector; no consulta el reporte
+  }
   ngOnDestroy(): void {
     document.documentElement.removeAttribute('data-wide');
     this.cancelar = true; this.secuencia++;
@@ -158,7 +162,7 @@ export class ReporteComponent implements OnInit, OnDestroy {
   /** 026: en un agregado primero se ve el desglose filtrado; en un renglón de venta, su ficha de solo consulta. */
   protected accion(f: FilaReporte): void {
     const v = this.vista(); const a = this.aplicada();
-    if (v.verVenta) { this.ventaAbierta.set(Number(f['venta_id'])); return; }
+    if (v.verVenta) { this.ventaAbierta.set({ id: Number(f['venta_id']), cliente: String(f['cliente'] ?? '—'), vendedor: String(f['vendedor'] ?? '—') }); return; }
     if (!v.desglose || !a) return;
     const previo = this.estado(); const propios = v.desglose.filtros(f);
     // El desglose parte de lo APLICADO, no de los filtros a medio editar.
@@ -207,6 +211,7 @@ export class ReporteComponent implements OnInit, OnDestroy {
 
   private async pedir(b: Busqueda, desde: number, cantidad: number, resumen: boolean, orden = this.orden(), desc = this.desc()): Promise<RespuestaReporte> {
     const { data, error } = await this.sb.schema(this.def.esquema).rpc(this.def.rpc, { p_vista: b.vista, p_filtros: b.filtros, p_orden: orden, p_desc: desc, p_desde: desde, p_cantidad: cantidad, p_resumen: resumen });
+    if (error?.code === 'PGRST202' && this.def.respaldo) return this.def.respaldo(this.sb, { vista: b.vista, filtros: b.filtros, orden, desc, desde, cantidad });
     if (error) throw error;
     return data as RespuestaReporte;
   }
@@ -218,6 +223,7 @@ export class ReporteComponent implements OnInit, OnDestroy {
     try {
       const r = await this.pedir(b, desde, this.tamano(), resumen);
       if (s !== this.secuencia) return;
+      if (!r.filas.length && r.total > 0 && this.pagina() > 1) { this.pagina.set(Math.ceil(r.total / this.tamano())); void this.consultarPagina(resumen); return; } // la página quedó vacía
       this.respuesta.update((a) => (resumen || !a ? r : { ...r, indicadores: a.indicadores, grafica: a.grafica, costos: a.costos, unidades_distintas: a.unidades_distintas, totales: { ...a.totales, ...r.totales } }));
       this.filas.set(this.aFilas(r, desde));
       if (resumen) this.momento.set(inicio); // los indicadores son de la búsqueda, no de la página
@@ -244,14 +250,17 @@ export class ReporteComponent implements OnInit, OnDestroy {
   // ---- Excel, PDF e impresión: toda la última búsqueda, por lotes
   protected cancelarSalida(): void { this.cancelar = true; }
 
-  protected async exportar(tipo: 'excel' | 'pdf' | 'imprimir'): Promise<void> {
+  /** 059: se canceló o devolvió desde la ficha: misma búsqueda, página y orden, con los importes al día. */
+  protected actualizar(): void { void this.consultarPagina(true); }
+
+  protected async exportar(tipo: 'excel' | 'csv' | 'pdf' | 'imprimir'): Promise<void> {
     const b = this.aplicada(); const r0 = this.respuesta();
     if (!b || !r0 || this.salida()) return;
-    const tope = tipo === 'excel' ? TOPE_EXCEL : TOPE_PAPEL;
-    if (r0.total > tope) { this.toast.advertencia(tipo === 'excel' ? `Son ${this.formato(r0.total, 'entero')} registros y el máximo es ${this.formato(tope, 'entero')}. Usa filtros o un periodo menor.` : `Son ${this.formato(r0.total, 'entero')} registros: demasiados para papel. Usa Excel o agrega filtros.`); return; }
+    const hoja = tipo === 'excel' || tipo === 'csv'; const tope = hoja ? TOPE_EXCEL : TOPE_PAPEL;
+    if (r0.total > tope) { this.toast.advertencia(hoja ? `Son ${this.formato(r0.total, 'entero')} registros y el máximo es ${this.formato(tope, 'entero')}. Usa filtros o un periodo menor.` : `Son ${this.formato(r0.total, 'entero')} registros: demasiados para papel. Usa Excel o agrega filtros.`); return; }
     const inicio = Date.now(); const cols = this.columnasActivas(); const [orden, desc] = [this.orden(), this.desc()];
     this.cancelar = false; this.impresionLista.set(null);
-    this.salida.set({ texto: tipo === 'excel' ? 'Preparando Excel' : tipo === 'pdf' ? 'Preparando PDF' : 'Preparando impresión', hechas: 0, total: r0.total });
+    this.salida.set({ texto: tipo === 'excel' ? 'Preparando Excel' : tipo === 'csv' ? 'Preparando CSV' : tipo === 'pdf' ? 'Preparando PDF' : 'Preparando impresión', hechas: 0, total: r0.total });
     try {
       const filas: FilaReporte[] = [];
       for (let d = 0; d < r0.total; d += LOTE) {
@@ -264,6 +273,7 @@ export class ReporteComponent implements OnInit, OnDestroy {
       const doc = { titulo: this.def.titulo, vista: this.def.vistas.length > 1 ? this.vista().titulo : '', empresa: await this.nombreEmpresa(), usuario: this.usuario ? nombreCompletoUsuario(this.usuario) : '', generado: formatearFechaHoraComercial(new Date().toISOString()), filtros: this.textoFiltros(b), columnas: cols, filas, totales: r0.totales, notas: [...this.avisos(), ...(this.vista().nota ? [this.vista().nota!] : [])], zona: zonaComercial(), archivo: `${this.def.id}_${b.vista}_${b.filtros['corte'] ?? (b.filtros['desde'] ? `${b.filtros['desde']}_${b.filtros['hasta']}` : fechaLocalISO())}` };
       const m = await import('./salidas-reporte');
       if (tipo === 'excel') m.descargarExcel(doc);
+      else if (tipo === 'csv') m.descargarCsv(doc);
       else if (tipo === 'pdf') m.descargarPdf(doc);
       else {
         const imprimir = () => { this.impresionLista.set(null); m.imprimirReporte(doc); };

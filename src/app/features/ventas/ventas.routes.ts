@@ -13,8 +13,9 @@ export const VENTAS_ROUTES: Routes = [
     loadComponent: () => import('./cobro/cobro.component').then((m) => m.CobroComponent),
   },
   {
-    path: 'historial',
-    loadComponent: () => import('./historial/historial-ventas.component').then((m) => m.HistorialVentasComponent),
+    path: 'historial', // 059: ventana estándar de reportes
+    loadComponent: () => import('../../shared/reportes/reporte.component').then((m) => m.ReporteComponent),
+    resolve: { reporte: () => import('./reportes/definiciones-operacion').then((m) => m.HISTORIAL) },
   },
   {
     // Mandato 91.4 (N.3): con el esquema clientes expuesto, Ventas usa la MISMA lista y ficha
@@ -64,8 +65,8 @@ export const VENTAS_ROUTES: Routes = [
   },
   {
     path: 'reporte-comisiones',
-    loadComponent: () =>
-      import('./comision-vendedor/reporte-comisiones.component').then((m) => m.ReporteComisionesComponent),
+    loadComponent: () => import('../../shared/reportes/reporte.component').then((m) => m.ReporteComponent),
+    resolve: { reporte: () => import('./reportes/definiciones-operacion').then((m) => m.COMISIONES) },
   },
   {
     path: 'configuracion-lealtad',

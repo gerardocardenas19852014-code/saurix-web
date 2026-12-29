@@ -39,6 +39,7 @@
     <app-preferencias-columnas [columnas]="elegibles()" [visibles]="visibles()" (cambio)="cambiarColumnas($event)" (restablecer)="restablecerColumnas()" />
     <span class="rep-separador" aria-hidden="true"></span>
     <button type="button" class="btn-secondary small" [disabled]="!respuesta()?.total || !!salida()" (click)="exportar('excel')">Excel</button>
+    @if (def.csv) {<button type="button" class="btn-secondary small" [disabled]="!respuesta()?.total || !!salida()" (click)="exportar('csv')">CSV</button>}
     <button type="button" class="btn-secondary small" [disabled]="!respuesta()?.total || !!salida()" (click)="exportar('pdf')">PDF</button>
     <button type="button" class="btn-secondary small" [disabled]="!respuesta()?.total || !!salida()" (click)="exportar('imprimir')">Imprimir</button>
     <button type="button" class="btn-secondary small" [attr.aria-pressed]="graficas()" (click)="graficas.set(!graficas())">{{ graficas() ? 'Ocultar gráficas' : 'Ver gráficas' }}</button>
@@ -77,7 +78,7 @@
 @if (respuesta(); as r) {
   @for (a of avisos(); track a) {<p class="rep-aviso">{{ a }}</p>}
   @if (indicadores().length) {
-    <div class="rep-indicadores">
+    <div class="rep-indicadores" [class.rep-indicadores-muchos]="indicadores().length > 6">
       @for (i of indicadores(); track i.clave) {<div class="rep-indicador" [title]="i.ayuda ?? ''"><div class="rep-indicador-valor">{{ i.valor }}</div><div class="rep-indicador-etiqueta">{{ i.etiqueta }}</div></div>}
     </div>
   }
@@ -116,6 +117,10 @@
   <p class="empty rep-vacio">Presiona Buscar para consultar información.</p>
 }
 
-@if (ventaAbierta(); as id) {
-  @defer (on immediate) {<app-venta-consulta [ventaId]="id" (cerrar)="ventaAbierta.set(null)" />}
+@if (ventaAbierta(); as v) {
+  @if (vista().verVenta === 'acciones') {
+    @defer (on immediate) {<app-venta-acciones [ventaId]="v.id" [clienteNombre]="v.cliente" [vendedorNombre]="v.vendedor" (cambio)="actualizar()" (cerrar)="ventaAbierta.set(null)" />}
+  } @else {
+    @defer (on immediate) {<app-venta-consulta [ventaId]="v.id" (cerrar)="ventaAbierta.set(null)" />}
+  }
 }

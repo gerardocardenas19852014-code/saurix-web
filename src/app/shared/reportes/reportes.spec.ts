@@ -6,15 +6,16 @@ import { anotarCambio } from '../../core/utils/cambios-servidor.util';
 import { SupabaseService } from '../../core/services/supabase.service';
 import { ToastService } from '../services/toast.service';
 import * as V from '../../features/ventas/reportes/definiciones';
+import * as O from '../../features/ventas/reportes/definiciones-operacion';
 import * as I from '../../features/inventario/reportes/definiciones';
 import { rangoPeriodo } from './periodos.util';
 import { DefinicionReporte, formatearValor, mensajeReporte } from './reporte.models';
 import { ReporteComponent } from './reporte.component';
 import { REPORTES } from './reportes-disponibles.service';
-import { DocumentoReporte, celdaExcel, documentoPdf, htmlImpresion, libroExcel } from './salidas-reporte';
+import { DocumentoReporte, celdaExcel, documentoPdf, filasCsv, htmlImpresion, libroExcel } from './salidas-reporte';
 import { columnaExcel, serieExcel } from './xlsx.util';
 
-const DEFS: DefinicionReporte[] = [...Object.values(V), ...Object.values(I)];
+const DEFS: DefinicionReporte[] = [...Object.values(V), ...Object.values(I), ...Object.values(O)];
 const id = (x: unknown) => String(x);
 
 describe('SAURIX-REP-001 · utilidades', () => {
@@ -45,10 +46,10 @@ describe('SAURIX-REP-001 · utilidades', () => {
   });
 });
 
-describe('SAURIX-REP-001 · definiciones 006 a 013', () => {
-  it('ocho reportes; cada orden inicial y total existe como columna', () => {
-    expect(DEFS.length).toBe(8);
-    expect(new Set(DEFS.map((d) => d.id)).size).toBe(8);
+describe('SAURIX-REP-001 · definiciones 006 a 013 y 059', () => {
+  it('diez reportes; cada orden inicial y total existe como columna', () => {
+    expect(DEFS.length).toBe(10);
+    expect(new Set(DEFS.map((d) => d.id)).size).toBe(10);
     for (const d of DEFS) for (const v of d.vistas) {
       const c = v.columnas.map((x) => x.campo);
       expect(c, `${d.id}/${v.clave}`).toContain(v.orden);
@@ -80,6 +81,10 @@ describe('SAURIX-REP-001 · Excel, PDF e impresión', () => {
     expect(t).not.toContain('<f>');
     expect(t).toContain('&lt;b&gt;Coco&lt;/b&gt; &amp; más');
     expect(t).toContain('Totales');
+  });
+  it('059 · CSV: importes como número y textos que una hoja no evalúa', () => {
+    const f = filasCsv(doc);
+    expect(f[0]['neto']).toBe(76.005); expect(f[0]['nombre']).toBe('\'=HYPERLINK("http://x","ver")'); expect(f[1]).toMatchObject({ neto: '', fecha: '' });
   });
   it('impresión escapa HTML y lleva filtros, usuario y totales; el PDF pagina', () => {
     const h = htmlImpresion(doc);
@@ -163,5 +168,20 @@ describe('SAURIX-REP-001 · ventana', () => {
     expect(rpcs.length).toBe(0); expect(el.textContent).toContain('anterior a la inicial');
     escribir(el, 'desde', '2026-12-01'); fallo = { code: '42501', message: 'SIN_PERMISO: x' }; boton('Buscar').click(); await estable();
     expect(el.textContent).toContain('No tienes permiso'); expect(el.querySelector('table')).toBeNull();
+  });
+
+  it('059 · Historial: si el servidor aún no tiene la función nueva usa la anterior, y rechaza los filtros que no puede aplicar', async () => {
+    const pedidas: string[] = [];
+    const viejo = { schema: () => ({ rpc: (fn: string) => { pedidas.push(fn); return Promise.resolve({ error: null, data: [{ id: 7, folio: 'VTA-7', fecha: '2026-12-01T12:00:00Z', cliente_nombre: 'Ana', vendedor_nombre: 'Luis', total: 50, estado: 'Completada', canal: null, total_filas: 1 }] }); } }) } as never;
+    const base = { vista: 'ventas', orden: 'fecha', desc: true, desde: 0, cantidad: 25 };
+    const x = await O.HISTORIAL.respaldo!(viejo, { ...base, filtros: { desde: '2026-12-01', hasta: '2026-12-31', texto: 'VTA' } });
+    expect(x).toMatchObject({ total: 1, respaldo: true }); expect(x.filas[0]).toMatchObject({ venta_id: 7, cliente: 'Ana', canal: 'Mostrador' }); expect(O.HISTORIAL.avisos!(x, 'ventas')[0]).toContain('Vista reducida');
+    await expect(O.HISTORIAL.respaldo!(viejo, { ...base, filtros: { metodo: 'Tarjeta' } })).rejects.toMatchObject({ message: 'FILTRO_NO_DISPONIBLE' }); expect(pedidas.length).toBe(1);
+  });
+  it('059 · Limpiar no consulta y conserva lo que se ve', async () => {
+    const { el, estable, boton } = await crear(O.HISTORIAL); expect(rpcs.length).toBe(0);
+    expect([...el.querySelectorAll('.rep-acciones button')].map((b) => b.textContent!.trim())).toEqual(expect.arrayContaining(['🔍 Buscar', 'Limpiar', 'Más filtros', 'Excel', 'CSV', 'PDF', 'Imprimir', 'Ocultar gráficas']));
+    escribir(el, 'texto', 'ana'); boton('Buscar').click(); await estable(); expect(rpcs.length).toBe(1); expect(rpcs[0]).toMatchObject({ fn: 'fn_rep_historial_ventas', args: { p_filtros: { texto: 'ana' }, p_resumen: true } });
+    boton('Limpiar').click(); await estable(); expect(rpcs.length).toBe(1); expect(el.querySelector('table')).not.toBeNull();
   });
 });
