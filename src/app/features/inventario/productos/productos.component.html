@@ -123,7 +123,7 @@
         @if (pestanaActiva() === 'general') {
           <div class="edit-form form-grid-2col" style="margin-bottom: 4px;">
             <div class="full-span foto-producto-campo">
-              <span class="foto-producto-etiqueta">Foto del producto</span>
+              <span class="foto-producto-etiqueta">Foto del producto <button type="button" class="info-tip" aria-label="Más información"><span class="info-tip-texto">Es la misma que verán tus clientes en la tienda; no hay que subirla otra vez.</span></button></span>
               <div class="foto-producto-fila">
                 @if (fotoActual()) {
                   <button type="button" class="foto-producto-preview-boton" title="Ver en tamaño completo" (click)="fotoAmpliada.set(true)">

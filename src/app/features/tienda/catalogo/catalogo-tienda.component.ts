@@ -278,6 +278,17 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
 
   // ── Ver imagen grande (botón "+" sobre la foto del producto). ────────
   protected readonly imagenAmpliada = signal<string | null>(null);
+  private respaldoAmpliada: string | null = null;
+
+  // ── 057: una foto que no carga (dañada o reemplazada mientras la tienda estaba abierta) deja el icono 📦 en todos los
+  //    lugares donde se usa y no se vuelve a pedir, para no llenar la consola de errores. ──
+  private readonly fotosFallidas = signal<ReadonlySet<string>>(new Set());
+  protected fotoVisible(url: string | null | undefined): string | null { return url && !this.fotosFallidas().has(url) ? url : null; }
+  protected fotoFallida(url: string): void { if (!this.fotosFallidas().has(url)) this.fotosFallidas.update((s) => new Set(s).add(url)); }
+  protected fotoAmpliadaFallida(url: string): void {
+    this.fotoFallida(url);
+    this.imagenAmpliada.set(this.fotoVisible(this.respaldoAmpliada)); // la miniatura, si esa sí carga
+  }
 
   // ── Pulso del botón del carrito al agregar algo (micro-interacción) —
   //    se enciende en dispararPulsoCarrito() y se apaga solo medio segundo
@@ -1244,7 +1255,8 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
   /** Botón "+" sobre la foto del producto (catálogo) — abre la imagen en
    *  grande encima de todo (ver imagenAmpliada()/.tienda-imagen-ampliada en
    *  el HTML/SCSS). Solo la vista, no cambia nada del carrito. */
-  ampliarImagen(url: string): void {
+  ampliarImagen(url: string, respaldo: string | null = null): void {
+    this.respaldoAmpliada = respaldo;
     this.imagenAmpliada.set(url);
   }
 
@@ -1648,7 +1660,9 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
     try {
       const guardado = localStorage.getItem(this.claveUltimoPedido());
       if (!guardado) return;
-      this.carrito.set(JSON.parse(guardado) as LineaCarritoTienda[]);
+      // La foto pudo cambiar desde entonces: se usa la del catálogo ya cargado, sin consultar de nuevo (057).
+      const vigentes = new Map([...this.productosDestacados(), ...this.productos()].map((p) => [p.id, p.fotoThumbUrl]));
+      this.carrito.set((JSON.parse(guardado) as LineaCarritoTienda[]).map((l) => (vigentes.has(l.productoId) ? { ...l, fotoProducto: vigentes.get(l.productoId)! } : l)));
     } catch {
       // dato corrupto o de una versión vieja del carrito — se ignora.
     }

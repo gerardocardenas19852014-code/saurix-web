@@ -191,7 +191,7 @@
     <ng-template #tarjetaProducto let-producto>
       <div class="tienda-tarjeta" [class.tienda-tarjeta-agotada]="!producto.disponible">
         <div class="tienda-tarjeta-foto-contenedor">
-          @if (producto.fotoThumbUrl; as foto) {
+          @if (fotoVisible(producto.fotoThumbUrl); as foto) {
             <!-- Toda la foto es el botón de ampliar (antes solo la "+"
                  chica de la esquina) — la lupa nomás avisa que se
                  puede, ver imagenAmpliada()/ampliarImagen() en el .ts.
@@ -204,9 +204,9 @@
               class="tienda-tarjeta-foto-boton"
               title="Ver imagen grande"
               aria-label="Ver imagen grande de {{ producto.nombre }}"
-              (click)="ampliarImagen(producto.fotoDetalleUrl || foto)"
+              (click)="ampliarImagen(fotoVisible(producto.fotoDetalleUrl) || foto, foto)"
             >
-              <img class="tienda-tarjeta-foto" [src]="foto" [alt]="producto.nombre" loading="lazy" />
+              <img class="tienda-tarjeta-foto" [src]="foto" [alt]="producto.nombre" loading="lazy" decoding="async" (error)="fotoFallida(foto)" />
               <span class="tienda-tarjeta-foto-ampliar" aria-hidden="true">🔍</span>
             </button>
             @if (producto.destacado) {
@@ -509,8 +509,8 @@
       <div class="tienda-carrito-lineas">
         @for (linea of carrito(); track linea.claveLinea) {
           <div class="tienda-carrito-linea">
-            @if (linea.fotoProducto; as foto) {
-              <img class="tienda-carrito-linea-foto" [src]="foto" [alt]="linea.nombreProducto" loading="lazy" />
+            @if (fotoVisible(linea.fotoProducto); as foto) {
+              <img class="tienda-carrito-linea-foto" [src]="foto" [alt]="linea.nombreProducto" loading="lazy" decoding="async" (error)="fotoFallida(foto)" />
             } @else {
               <div class="tienda-carrito-linea-foto tienda-carrito-linea-foto-vacia" aria-hidden="true">📦</div>
             }
@@ -590,8 +590,8 @@
              foto arriba / información abajo (mandato sección 22). -->
         <div class="tienda-modal-resumen">
           <div class="tienda-modal-foto-contenedor">
-            @if (producto.fotoThumbUrl; as foto) {
-              <img class="tienda-modal-foto" [src]="foto" [alt]="producto.nombre" />
+            @if (fotoVisible(producto.fotoDetalleUrl) || fotoVisible(producto.fotoThumbUrl); as foto) {
+              <img class="tienda-modal-foto" [src]="foto" [alt]="producto.nombre" (error)="fotoFallida(foto)" />
             } @else {
               <div class="tienda-modal-foto tienda-modal-foto-vacia">📦</div>
             }
@@ -945,7 +945,12 @@
             <span>Productos</span>
             <div class="tienda-resumen-lineas">
               @for (linea of carrito(); track linea.claveLinea) {
-                <div class="tienda-resumen-linea">
+                <div class="tienda-resumen-linea tienda-resumen-producto">
+                  @if (fotoVisible(linea.fotoProducto); as foto) {
+                    <img [src]="foto" alt="" loading="lazy" decoding="async" (error)="fotoFallida(foto)" />
+                  } @else {
+                    <span class="tienda-resumen-sin-foto" aria-hidden="true">📦</span>
+                  }
                   <span>{{ linea.cantidad }}&times; {{ linea.nombreProducto }}</span>
                   <span>${{ subtotalLinea(linea).toFixed(2) }}</span>
                 </div>
@@ -1218,7 +1223,7 @@
     <div class="tienda-overlay" (click)="cerrarImagenAmpliada()">
       <div class="tienda-imagen-ampliada" (click)="$event.stopPropagation()">
         <button type="button" class="tienda-imagen-ampliada-cerrar" aria-label="Cerrar" (click)="cerrarImagenAmpliada()">✕</button>
-        <img [src]="url" alt="Imagen ampliada del producto" />
+        <img [src]="url" alt="Imagen ampliada del producto" (error)="fotoAmpliadaFallida(url)" />
       </div>
     </div>
   }

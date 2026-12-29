@@ -328,10 +328,17 @@
   font-size: 0.85rem;
 }
 
+.tienda-resumen-producto {
+  align-items: center;
+
+  img, .tienda-resumen-sin-foto { flex: 0 0 40px; width: 40px; height: 40px; border-radius: 6px; object-fit: contain; background: var(--f); text-align: center; line-height: 40px; }
+  > span:last-child { margin-left: auto; }
+}
+
 .tienda-resumen-opcion {
   font-size: 0.78rem;
   color: var(--t);
-  padding-left: 12px;
+  padding-left: 48px;
 }
 
 .tienda-resumen-total {

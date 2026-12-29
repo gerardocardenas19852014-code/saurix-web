@@ -94,3 +94,44 @@ describe('Tienda pública (005)', () => {
     expect(el.querySelector('.tienda-carrito-boton, .tienda-tarjeta-agregar, .tienda-nav-carrito-bar, .tienda-carrito-panel')).toBeNull();
   });
 });
+
+describe('Fotos de Inventarios en la tienda (057)', () => {
+  beforeEach(() => { sessionStorage.clear(); localStorage.clear(); Element.prototype.scrollIntoView = () => undefined; });
+  const T = 'https://x/1_v1_thumb.jpg', D = 'https://x/1_v1_detalle.jpg';
+  const conFoto = async (extra: object = {}) => {
+    const c = await crear();
+    c.servicio.catalogoPagina.mockResolvedValue({ productos: [{ ...producto(1, 'Mango Chamoy', 25), fotoThumbUrl: T, fotoDetalleUrl: D, ...extra }, producto(2, 'Mazapán', 30)], hayMas: false, cursor: null, total: 2 });
+    escribir(c.el, 'm'); c.el.querySelector('form.tienda-buscador')!.dispatchEvent(new Event('submit')); await c.estable();
+    return c;
+  };
+
+  it('la tarjeta, la ampliada y el pedido usan la foto del producto; sin foto queda el icono', async () => {
+    const { el, estable } = await conFoto();
+    const tarjetas = el.querySelectorAll('.tienda-categoria .tienda-tarjeta');
+    const img = tarjetas[0].querySelector<HTMLImageElement>('img.tienda-tarjeta-foto')!;
+    expect(img.src).toBe(T); expect(img.getAttribute('loading')).toBe('lazy');
+    expect(tarjetas[1].querySelector('img')).toBeNull();
+    tarjetas[0].querySelector<HTMLButtonElement>('.tienda-tarjeta-foto-boton')!.click(); await estable();
+    expect(el.querySelector<HTMLImageElement>('img[alt="Imagen ampliada del producto"]')!.src).toBe(D);
+    tarjetas[0].querySelector<HTMLButtonElement>('.tienda-tarjeta-agregar')!.click(); await estable();
+    el.querySelector<HTMLButtonElement>('.tienda-carrito-boton')!.click(); await estable();
+    expect(el.querySelector<HTMLImageElement>('img.tienda-carrito-linea-foto')!.src).toBe(T);
+  });
+
+  it('una foto que no carga deja el icono en la tarjeta y en el pedido, sin volver a pedirla', async () => {
+    const { el, estable } = await conFoto();
+    el.querySelector<HTMLButtonElement>('.tienda-categoria .tienda-tarjeta-agregar')!.click(); await estable();
+    el.querySelector<HTMLButtonElement>('.tienda-carrito-boton')!.click(); await estable();
+    expect(el.querySelector('img.tienda-carrito-linea-foto')).not.toBeNull();
+    el.querySelector('img.tienda-tarjeta-foto')!.dispatchEvent(new Event('error')); await estable();
+    expect(el.querySelector('img.tienda-tarjeta-foto')).toBeNull(); expect(el.querySelector('img.tienda-carrito-linea-foto')).toBeNull();
+    expect(el.querySelector('.tienda-categoria .tienda-tarjeta')!.textContent).toContain('📦');
+  });
+
+  it('si falla la foto grande se muestra la miniatura', async () => {
+    const { el, estable } = await conFoto();
+    el.querySelector<HTMLButtonElement>('.tienda-tarjeta-foto-boton')!.click(); await estable();
+    el.querySelector('img[alt="Imagen ampliada del producto"]')!.dispatchEvent(new Event('error')); await estable();
+    expect(el.querySelector<HTMLImageElement>('img[alt="Imagen ampliada del producto"]')!.src).toBe(T);
+  });
+});
