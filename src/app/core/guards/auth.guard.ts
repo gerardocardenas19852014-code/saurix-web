@@ -12,5 +12,5 @@ export const authGuard: CanActivateFn = (_ruta, estado) => {
 
 /** Dirección a la que se puede volver después de iniciar sesión: solo rutas internas de Saurix; nunca otro sitio. */
 export function rutaSolicitada(valor: string | null | undefined): string | null {
-  return valor && /^\/(?![/\\])/.test(valor) && !/^\/(login|restablecer|modulos)?(?:[/?#]|$)/.test(valor) ? valor : null;
+  return valor && /^\/(?![/\\])/.test(valor) && !/^\/(login|restablecer|modulos|sin-permiso)?(?:[/?#]|$)/.test(valor) ? valor : null;
 }

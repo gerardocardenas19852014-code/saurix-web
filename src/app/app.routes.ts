@@ -29,6 +29,11 @@ export const routes: Routes = [
     loadComponent: () => import('./features/auth/modulos/modulos.component').then((m) => m.ModulosComponent),
   },
   {
+    path: 'sin-permiso',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/auth/sin-permiso/sin-permiso.component').then((m) => m.SinPermisoComponent),
+  },
+  {
     path: '',
     component: ShellComponent,
     canActivate: [authGuard],

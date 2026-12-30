@@ -18,6 +18,7 @@ import { DataClientService, FiltroBusqueda, FILTRO_BUSQUEDA } from '../../../cor
 import { ColumnaTabla, DataTableComponent } from '../../../shared/components/data-table/data-table.component';
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 import { PreferenciasGridService } from '../../../shared/services/preferencias-grid.service';
+import { DirectorioUsuariosService } from '../../../core/services/directorio-usuarios.service';
 import { PermisosGerencialesService } from '../../../core/services/permisos-gerenciales.service';
 import { ToastService } from '../../../shared/services/toast.service';
 import { Usuario, nombreCompletoUsuario } from '../../seguridad/usuarios/usuario.model';
@@ -35,7 +36,7 @@ const COLUMNAS_BUSQUEDA: (keyof Usuario & string)[] = [
 interface FilaVendedor {
   /** Mismo id del Usuario — DataTableComponent exige id:number por fila. */
   id: number;
-  usuario: Usuario;
+  usuario: Pick<Usuario, 'id' | 'nombre' | 'apellidoPaterno' | 'apellidoMaterno'>;
   comision: ComisionVendedor | null;
 }
 
@@ -64,6 +65,7 @@ interface FilaVendedor {
 })
 export class ComisionesVendedoresComponent implements OnInit, OnDestroy {
   private readonly data = inject(DataClientService);
+  private readonly directorio = inject(DirectorioUsuariosService);
   private readonly comisionService = inject(ComisionVendedorService);
   protected readonly esAdmin = inject(PermisosGerencialesService).esAdmin; // 043
   protected readonly toast = inject(ToastService);
@@ -171,6 +173,15 @@ export class ComisionesVendedoresComponent implements OnInit, OnDestroy {
     this.reiniciarYCargar();
   }
 
+  /** 005: quien no administra usuarios trabaja con el directorio (solo nombres; decenas de personas por empresa). */
+  private async paginaDirectorio(filtro: Record<string, unknown>, desde: number, cantidad: number, direccion?: 'asc' | 'desc'): Promise<{ filas: FilaVendedor['usuario'][]; total: number }> {
+    const plano = (t: string): string => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const texto = plano((filtro[FILTRO_BUSQUEDA] as FiltroBusqueda | undefined)?.texto ?? '');
+    const personas = (await this.directorio.listar()).filter((p) => (p.activo || filtro['activo'] !== true) && plano(p.nombre).includes(texto));
+    if (direccion === 'desc') personas.reverse(); // el servidor las entrega por nombre
+    return { total: personas.length, filas: personas.slice(desde, desde + cantidad) };
+  }
+
   /** Página de vendedores + sus comisiones (1 consulta IN). */
   private async paginaConComisiones(
     filtro: Record<string, unknown>,
@@ -178,7 +189,7 @@ export class ComisionesVendedoresComponent implements OnInit, OnDestroy {
     cantidad: number,
     orden: { columna: string; direccion: 'asc' | 'desc' } | undefined,
   ): Promise<{ filas: FilaVendedor[]; total: number; comisiones: ComisionVendedor[] }> {
-    const pagina = await firstValueFrom(this.data.listarPagina<Usuario>('Usuario', filtro, desde, cantidad, orden));
+    const pagina = this.esAdmin() ? await firstValueFrom(this.data.listarPagina<Usuario>('Usuario', filtro, desde, cantidad, orden)) : await this.paginaDirectorio(filtro, desde, cantidad, orden?.direccion);
     const ids = pagina.filas.map((u) => u.id);
     const comisiones = ids.length
       ? (

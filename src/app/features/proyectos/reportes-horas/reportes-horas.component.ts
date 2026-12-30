@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, s
 import { firstValueFrom } from 'rxjs';
 import { DataClientService, FiltroRango } from '../../../core/services/data-client.service';
 import { exportarCsv } from '../../../shared/utils/csv.util';
-import { Usuario, nombreCompletoUsuario } from '../../seguridad/usuarios/usuario.model';
+import { DirectorioUsuariosService, PersonaDirectorio } from '../../../core/services/directorio-usuarios.service';
+import { nombreCompletoUsuario } from '../../seguridad/usuarios/usuario.model';
 import { colorAvatar } from '../kanban/avatar.util';
 import { Ticket, TicketActividad, COLUMNAS_TICKET_VISTAS } from '../kanban/ticket.model';
 import { ProyectoOpcion } from '../tableros/tablero-columna.model';
@@ -53,6 +54,7 @@ export class ReportesHorasComponent implements OnInit {
   }
 
   private readonly data = inject(DataClientService);
+  private readonly directorio = inject(DirectorioUsuariosService); // 005: solo nombres
 
   protected readonly colorAvatar = colorAvatar;
 
@@ -127,7 +129,7 @@ export class ReportesHorasComponent implements OnInit {
   protected readonly proyectos = signal<ProyectoOpcion[]>([]);
   protected readonly tickets = signal<Ticket[]>([]);
   protected readonly actividades = signal<TicketActividad[]>([]);
-  protected readonly usuarios = signal<Usuario[]>([]);
+  protected readonly usuarios = signal<PersonaDirectorio[]>([]);
   protected readonly modulos = signal<TicketModulo[]>([]);
 
   protected readonly filtroProyectoId = signal<number>(0);
@@ -143,7 +145,7 @@ export class ReportesHorasComponent implements OnInit {
   ngOnInit(): void {
     document.documentElement.setAttribute('data-wide', 'grid'); // ancho completo
     this.data.list<TicketModulo>('TicketModulo').subscribe((m) => this.modulos.set(m));
-    this.data.list<Usuario>('Usuario').subscribe((u) => this.usuarios.set(u));
+    void this.directorio.listar().then((u) => this.usuarios.set(u)).catch(() => undefined);
     // Se pide primero Proyecto para poder filtrar Ticket a solo los proyectos
     // "reales" (no esPrueba) — un proyecto de prueba de rendimiento puede
     // tener decenas de miles de tickets sintéticos, y sin este filtro este

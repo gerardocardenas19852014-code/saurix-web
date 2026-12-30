@@ -12,14 +12,16 @@ import { OpcionesModulosService } from './modulos/opciones-modulos.service';
 
 const usuario = signal<Record<string, unknown> | null>(null);
 const empresa = signal<EmpresaSesion | null>(null);
-let licencias: string[] | null; let tienda: Record<string, unknown> | null; let consultas: number;
+let licencias: string[] | null; let tienda: Record<string, unknown> | null; let consultas: number; let panel: Record<string, unknown> | null;
 
 function crear(): OpcionesModulosService {
   TestBed.resetTestingModule();
+  // Servidor sin el script 230: la tienda se lee de la empresa. Con él, fn_panel responde todo.
   const fila = { select: () => fila, eq: () => fila, maybeSingle: async () => { consultas++; return { data: tienda }; } };
+  const rpc = async () => (panel ? (consultas++, { data: panel }) : { error: { code: 'PGRST202' } });
   TestBed.configureTestingModule({ providers: [
     { provide: AuthService, useValue: { usuarioActual: usuario } },
-    { provide: SupabaseService, useValue: { cliente: { schema: () => ({ from: () => fila }), auth: { onAuthStateChange: () => undefined } } } },
+    { provide: SupabaseService, useValue: { cliente: { schema: () => ({ from: () => fila, rpc }), auth: { onAuthStateChange: () => undefined } } } },
     { provide: EmpresaSesionService, useValue: { empresa, obtener: async () => empresa() } },
     { provide: LicenciaModulosService, useValue: { habilitado: (c: string) => c === 'panel-control' || licencias === null || licencias.includes(c), confirmada: () => licencias !== null } },
   ] });
@@ -29,7 +31,7 @@ const ids = (s: OpcionesModulosService): string[] => s.opciones().map((o) => o.i
 
 describe('Panel de módulos (002)', () => {
   beforeEach(() => {
-    localStorage.clear(); consultas = 0;
+    localStorage.clear(); consultas = 0; panel = null;
     usuario.set({ id: 7, nombreUsuario: 'x', role: 'viewer' });
     empresa.set({ id: 3, nombre: 'E', es_superadmin: false, es_soporte: false });
     licencias = ['ventas', 'inventario']; tienda = { catalogo_publico_activo: true, modo_tienda: 'pedidos_online' };
@@ -41,14 +43,20 @@ describe('Panel de módulos (002)', () => {
       [{ catalogo_publico_activo: true, modo_tienda: 'menu_visual' }, false], [{ catalogo_publico_activo: false, modo_tienda: 'pedidos_online' }, false], [null, false],
     ];
     for (const [t, esperado] of casos) { tienda = t; const s = crear(); await s.preparar(); expect(ids(s).includes('tienda')).toBe(esperado); }
-    licencias = ['inventario']; consultas = 0; const s = crear(); await s.preparar();
-    expect(ids(s)).not.toContain('tienda'); expect(consultas).toBe(0);
+    licencias = ['inventario']; const s = crear(); await s.preparar();
+    expect(ids(s)).not.toContain('tienda');
   });
 
   it('Seguridad solo para administradores y Catálogos generales solo para el superadministrador', async () => {
     const s = crear(); await s.preparar();
     expect(ids(s)).toEqual(['ventas', 'inventario', 'tienda', 'panel-control']);
     usuario.set({ id: 7, role: 'admin' }); expect(ids(s)).toContain('seguridad'); expect(ids(s)).not.toContain('catalogos-generales');
+  });
+
+  it('con el script 230: una consulta decide tienda y Seguridad según el permiso', async () => {
+    panel = { recibe_pedidos: true, usuarios: false, almacenamiento: false }; let s = crear(); await s.preparar();
+    expect(ids(s)).toContain('tienda'); expect(ids(s)).not.toContain('seguridad'); expect(consultas).toBe(1);
+    panel = { recibe_pedidos: false, usuarios: false, almacenamiento: true }; s = crear(); await s.preparar(); expect(ids(s)).toContain('seguridad'); expect(ids(s)).not.toContain('tienda');
   });
 
   it('acceso directo solo con un módulo de trabajo y licencias confirmadas', async () => {

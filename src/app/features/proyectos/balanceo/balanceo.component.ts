@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, s
 import { RouterLink } from '@angular/router';
 import { DataClientService } from '../../../core/services/data-client.service';
 import { colorAvatar, colorBadgeFondo, colorBadgeTexto, iniciales } from '../kanban/avatar.util';
-import { Usuario, nombreCompletoUsuario } from '../../seguridad/usuarios/usuario.model';
+import { DirectorioUsuariosService, PersonaDirectorio } from '../../../core/services/directorio-usuarios.service';
+import { nombreCompletoUsuario } from '../../seguridad/usuarios/usuario.model';
 import { Ticket, COLUMNAS_TICKET_VISTAS } from '../kanban/ticket.model';
 import { TicketPrioridad } from '../ticket-prioridades/ticket-prioridad.model';
 import { TicketTipo } from '../ticket-tipos/ticket-tipo.model';
@@ -55,6 +56,7 @@ export class BalanceoComponent implements OnInit {
   }
 
   private readonly data = inject(DataClientService);
+  private readonly directorio = inject(DirectorioUsuariosService); // 005: solo nombres
 
   protected readonly iniciales = iniciales;
 
@@ -137,7 +139,7 @@ export class BalanceoComponent implements OnInit {
   protected readonly tickets = signal<Ticket[]>([]);
   protected readonly prioridades = signal<TicketPrioridad[]>([]);
   protected readonly tipos = signal<TicketTipo[]>([]);
-  protected readonly usuarios = signal<Usuario[]>([]);
+  protected readonly usuarios = signal<PersonaDirectorio[]>([]);
 
   protected readonly filtroProyectoId = signal<number>(0);
   protected readonly filtroTipoId = signal<number>(0);
@@ -164,7 +166,7 @@ export class BalanceoComponent implements OnInit {
     this.data.list<TableroColumna>('TableroColumna').subscribe((c) => this.columnas.set(c));
     this.data.list<TicketPrioridad>('TicketPrioridad').subscribe((p) => this.prioridades.set(p));
     this.data.list<TicketTipo>('TicketTipo').subscribe((t) => this.tipos.set(t));
-    this.data.list<Usuario>('Usuario').subscribe((u) => this.usuarios.set(u));
+    void this.directorio.listar().then((u) => this.usuarios.set(u)).catch(() => undefined);
     // Se pide primero Proyecto para poder filtrar Ticket a solo los proyectos
     // "reales" (no esPrueba) — un proyecto de prueba de rendimiento puede
     // tener decenas de miles de tickets sintéticos, y sin este filtro este

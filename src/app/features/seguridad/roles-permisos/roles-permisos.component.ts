@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
+import { PermisosSeguridadService } from '../../../core/services/permisos-seguridad.service';
 import { DataClientService } from '../../../core/services/data-client.service';
 import { ToastService } from '../../../shared/services/toast.service';
 import { Permiso, Rol, RolPermiso } from './rol-permiso.model';
@@ -59,7 +60,10 @@ export class RolesPermisosComponent implements OnInit {
       { nombre: 'inventario.operar', titulo: 'Operar inventario', ayuda: 'Registrar entradas, salidas, traspasos, conteos físicos, compras, recepciones y lotes. Se exige cuando se activen los permisos de Inventario; vender no lo necesita.' },
       { nombre: 'inventario.catalogos', titulo: 'Administrar productos y catálogos', ayuda: 'Crear y cambiar productos, precios, bodegas, proveedores y demás catálogos de Inventario. Se exige cuando se activen los permisos de Inventario.' },
     ] : []),
+    { nombre: 'seguridad.usuarios', titulo: 'Consultar usuarios', ayuda: 'Ver la lista de usuarios de la empresa con su correo, rol y vigencia. Sin este permiso, cada quien ve solo su perfil. Altas, cambios y bajas siguen siendo del administrador.' },
+    { nombre: 'seguridad.almacenamiento', titulo: 'Consultar almacenamiento y uso', ayuda: 'Ver cuánto espacio ocupa la empresa, en qué módulos y cuántos usuarios tiene. No permite cambiar la capacidad.' },
   ];
+  private readonly permisosSeguridad = inject(PermisosSeguridadService);
   private readonly clave = (n: string) => n.trim().toLowerCase();
   protected readonly otrosPermisos = computed(() => this.permisos().filter((p) => !this.gerenciales.some((g) => g.nombre === this.clave(p.nombre))));
   protected readonly esRolAdmin = computed(() => this.roles().find((r) => r.id === this.rolSeleccionadoId())?.nombre === 'admin');

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, HostListener, ViewChild
 import { Router } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
 import { LicenciaModulosService } from '../../../core/services/licencia-modulos.service';
+import { PermisosSeguridadService } from '../../../core/services/permisos-seguridad.service';
 import { DESTINOS, DestinoPaleta } from '../../utils/navegacion-destinos.util';
 import { ReportesDisponiblesService } from '../../reportes/reportes-disponibles.service';
 import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
@@ -40,6 +41,8 @@ export class ComandoPaletaComponent {
 
   @ViewChild('inputBuscador') private inputBuscadorRef?: ElementRef<HTMLInputElement>;
 
+  private readonly permisos = inject(PermisosSeguridadService);
+
   protected readonly abierta = signal(false);
   protected readonly consulta = signal('');
   protected readonly indiceActivo = signal(0);
@@ -57,6 +60,9 @@ export class ComandoPaletaComponent {
   });
 
   private autorizado(d: DestinoPaleta): boolean {
+    if (d.ruta === '/seguridad' && !this.permisos.seguridad()) return false;
+    if (d.ruta === '/seguridad/usuarios' && !this.permisos.usuarios()) return false;
+    if (d.ruta === '/seguridad/almacenamiento') return this.permisos.almacenamiento();
     if (d.ruta.startsWith('/seguridad/empresas') && !this.auth.usuarioActual()?.esSuperadmin) return false;
     if (d.ruta === '/seguridad/roles') { const u = this.auth.usuarioActual(); return FUNCIONES_SERVIDOR.rolesPermisos && (u?.role === 'admin' || u?.esSuperadmin === true); }
     if (d.ruta.startsWith('/clientes') && !FUNCIONES_SERVIDOR.moduloClientes) return false;

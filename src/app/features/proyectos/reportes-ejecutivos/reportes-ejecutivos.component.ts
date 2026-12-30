@@ -9,7 +9,7 @@ import { ProyectoOpcion, TableroColumna } from '../tableros/tablero-columna.mode
 import { ProyectosServidorService, ReportesEjecutivosServidor } from '../shared/proyectos-servidor.service';
 import { TicketPrioridad } from '../ticket-prioridades/ticket-prioridad.model';
 import { TicketModulo } from '../ticket-modulos/ticket-modulo.model';
-import { Usuario, nombreCompletoUsuario } from '../../seguridad/usuarios/usuario.model';
+import { DirectorioUsuariosService } from '../../../core/services/directorio-usuarios.service';
 
 type Pestana = 'hecho' | 'pendiente' | 'sprint' | 'velocidad' | 'cfd' | 'control';
 type Metrica = 'tickets' | 'horas';
@@ -81,6 +81,7 @@ export class ReportesEjecutivosComponent implements OnInit {
   }
 
   private readonly data = inject(DataClientService);
+  private readonly directorio = inject(DirectorioUsuariosService); // 005: solo nombres
   protected readonly preferenciasGrid = inject(PreferenciasGridService);
   private readonly MS_POR_DIA = 86400000;
 
@@ -175,11 +176,7 @@ export class ReportesEjecutivosComponent implements OnInit {
     this.data.list<Sprint>('Sprint').subscribe((s) => this.sprints.set(s));
     this.data.list<TicketPrioridad>('TicketPrioridad').subscribe((p) => this.prioridades.set(p));
     this.data.list<TicketModulo>('TicketModulo').subscribe((m) => this.modulos.set(m));
-    // 'Usuario' no trae un campo nombreCompleto propio — hay que armarlo con
-    // nombreCompletoUsuario(), igual que en Mi Dashboard/Resumen ejecutivo/Kanban.
-    this.data
-      .list<Usuario>('Usuario')
-      .subscribe((u) => this.usuarios.set(u.map((x) => ({ id: x.id, nombreCompleto: nombreCompletoUsuario(x) }))));
+    void this.directorio.listar().then((l) => this.usuarios.set(l.map((u) => ({ id: u.id, nombreCompleto: u.nombre })))).catch(() => undefined);
     // Se pide primero Proyecto para poder filtrar Ticket a solo los proyectos
     // "reales" (no esPrueba) — un proyecto de prueba de rendimiento puede
     // tener decenas de miles de tickets sintéticos, y sin este filtro este

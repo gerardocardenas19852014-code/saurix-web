@@ -4,7 +4,7 @@ import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
-import { Usuario, nombreCompletoUsuario } from '../../seguridad/usuarios/usuario.model';
+import { DirectorioUsuariosService } from '../../../core/services/directorio-usuarios.service';
 import { DataClientService } from '../../../core/services/data-client.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { filaACamel } from '../../../core/services/supabase-data-client.service';
@@ -76,6 +76,7 @@ type ClaseSla = 'sla-ok' | 'sla-warning' | 'sla-expired';
 })
 export class KanbanComponent implements OnInit, OnDestroy {
   private readonly data = inject(DataClientService);
+  private readonly directorio = inject(DirectorioUsuariosService); // 005: solo nombres
   /** Acceso directo al cliente de Supabase -- unicamente para la consulta
    *  paginada de la vista Lista via proyectos.fn_tickets_lista_pagina() (ver
    *  buscarLista()/cargarListaDesdeServidor()). El resto de esta pantalla
@@ -775,12 +776,7 @@ export class KanbanComponent implements OnInit, OnDestroy {
     // que ya se corrigió en Notificaciones/Tickets — con los años y varios
     // proyectos acumulando sprints cerrados, esto se vuelve una carga grande
     // e innecesaria cada vez que se abre cualquier tablero).
-    // 'Usuario' no trae un campo nombreCompleto propio (ver Usuario.model.ts) — hay que
-    // armarlo con nombreCompletoUsuario(), si no los combos de Asignado a / Reportado por
-    // quedan con opciones en blanco.
-    this.data.list<Usuario>('Usuario').subscribe((usuarios) =>
-      this.usuarios.set(usuarios.map((u) => ({ id: u.id, nombreCompleto: nombreCompletoUsuario(u) }))),
-    );
+    void this.directorio.listar().then((l) => this.usuarios.set(l.map((u) => ({ id: u.id, nombreCompleto: u.nombre })))).catch(() => undefined);
 
     // Refresca los badges de vigencia (SLA) cada minuto, igual que el prototipo.
     this.intervaloReloj = setInterval(() => this.ahora.set(Date.now()), 60000);

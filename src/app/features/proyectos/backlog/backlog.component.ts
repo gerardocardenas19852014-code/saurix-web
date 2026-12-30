@@ -10,7 +10,8 @@ import { ProyectoOpcion, TableroColumna } from '../tableros/tablero-columna.mode
 import { TicketPrioridad } from '../ticket-prioridades/ticket-prioridad.model';
 import { TicketTipo } from '../ticket-tipos/ticket-tipo.model';
 import { TicketModulo } from '../ticket-modulos/ticket-modulo.model';
-import { Usuario, nombreCompletoUsuario } from '../../seguridad/usuarios/usuario.model';
+import { DirectorioUsuariosService, PersonaDirectorio } from '../../../core/services/directorio-usuarios.service';
+import { nombreCompletoUsuario } from '../../seguridad/usuarios/usuario.model';
 import { Sprint } from '../sprints/sprint.model';
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 
@@ -42,6 +43,7 @@ export class BacklogComponent implements OnInit {
   }
 
   private readonly data = inject(DataClientService);
+  private readonly directorio = inject(DirectorioUsuariosService); // 005: solo nombres
   private readonly fb = inject(FormBuilder);
   private readonly route = inject(ActivatedRoute);
   protected readonly toast = inject(ToastService);
@@ -57,7 +59,7 @@ export class BacklogComponent implements OnInit {
   protected readonly tickets = signal<Ticket[]>([]);
   protected readonly sprints = signal<Sprint[]>([]);
   protected readonly prioridades = signal<TicketPrioridad[]>([]);
-  protected readonly usuarios = signal<Usuario[]>([]);
+  protected readonly usuarios = signal<PersonaDirectorio[]>([]);
   protected readonly tipos = signal<TicketTipo[]>([]);
   protected readonly modulos = signal<TicketModulo[]>([]);
 
@@ -151,7 +153,7 @@ export class BacklogComponent implements OnInit {
       },
     });
     this.data.list<TicketPrioridad>('TicketPrioridad').subscribe((p) => this.prioridades.set(p));
-    this.data.list<Usuario>('Usuario').subscribe((u) => this.usuarios.set(u));
+    void this.directorio.listar().then((u) => this.usuarios.set(u)).catch(() => undefined);
     this.data.list<TicketTipo>('TicketTipo').subscribe((t) => this.tipos.set(t));
     this.data.list<TicketModulo>('TicketModulo').subscribe((m) => this.modulos.set(m));
   }

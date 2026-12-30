@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DataClientService } from '../../../core/services/data-client.service';
-import { Usuario, nombreCompletoUsuario } from '../../seguridad/usuarios/usuario.model';
+import { DirectorioUsuariosService } from '../../../core/services/directorio-usuarios.service';
 import { ProyectoOpcion, TableroColumna } from '../tableros/tablero-columna.model';
 import { Ticket, UsuarioOpcion, COLUMNAS_TICKET_VISTAS } from '../kanban/ticket.model';
 import { TicketTipo } from '../ticket-tipos/ticket-tipo.model';
@@ -61,6 +61,7 @@ export class GanttComponent implements OnInit {
   }
 
   private readonly data = inject(DataClientService);
+  private readonly directorio = inject(DirectorioUsuariosService); // 005: solo nombres
 
   /** Ancho, en píxeles, de un día en la línea de tiempo. */
   protected readonly ANCHO_DIA = 36;
@@ -216,11 +217,7 @@ export class GanttComponent implements OnInit {
     });
     this.data.list<TicketTipo>('TicketTipo').subscribe((tipos) => this.tipos.set(tipos));
     this.data.list<TicketPrioridad>('TicketPrioridad').subscribe((prioridades) => this.prioridades.set(prioridades));
-    // 'Usuario' no trae un campo nombreCompleto propio (ver Usuario.model.ts) — hay que
-    // armarlo con nombreCompletoUsuario(), igual que en Kanban.
-    this.data.list<Usuario>('Usuario').subscribe((usuarios) =>
-      this.usuarios.set(usuarios.map((u) => ({ id: u.id, nombreCompleto: nombreCompletoUsuario(u) }))),
-    );
+    void this.directorio.listar().then((l) => this.usuarios.set(l.map((u) => ({ id: u.id, nombreCompleto: u.nombre })))).catch(() => undefined);
   }
 
   cambiarProyecto(id: number): void {

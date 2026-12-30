@@ -1,5 +1,6 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
+import { avisoSinPermiso } from '../../core/guards/permiso.guard';
 import { AuthService } from '../../core/services/auth.service';
 import { FUNCIONES_SERVIDOR } from '../../core/config/funciones-servidor';
 
@@ -16,5 +17,5 @@ export function puedeVerCatalogosGenerales(auth: AuthService): boolean {
 export const catalogosGeneralesGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
   if (puedeVerCatalogosGenerales(auth)) return true;
-  return inject(Router).createUrlTree(['/modulos']);
+  return avisoSinPermiso(inject(Router));
 };

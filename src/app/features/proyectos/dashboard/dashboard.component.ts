@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
-import { Usuario, nombreCompletoUsuario } from '../../seguridad/usuarios/usuario.model';
+import { DirectorioUsuariosService } from '../../../core/services/directorio-usuarios.service';
 import { DataClientService } from '../../../core/services/data-client.service';
 import { exportarCsv } from '../../../shared/utils/csv.util';
 import { Ticket, TicketEtiqueta, TicketSeguidor, UsuarioOpcion, COLUMNAS_TICKET_VISTAS } from '../kanban/ticket.model';
@@ -82,6 +82,7 @@ export class ProyectosDashboardComponent implements OnInit {
   }
 
   private readonly data = inject(DataClientService);
+  private readonly directorio = inject(DirectorioUsuariosService); // 005: solo nombres
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   /** Mandato 90.6 (SQL B7, bandera proyectosAgregados): conteos y listas
@@ -184,11 +185,7 @@ export class ProyectosDashboardComponent implements OnInit {
     this.data.list<TicketPrioridad>('TicketPrioridad').subscribe((p) => this.prioridades.set(p));
     this.data.list<TicketModulo>('TicketModulo').subscribe((m) => this.modulos.set(m));
     this.data.list<Sprint>('Sprint').subscribe((s) => this.sprints.set(s));
-    // 'Usuario' no trae un campo nombreCompleto propio — hay que armarlo con
-    // nombreCompletoUsuario(), si no el selector "Viendo tareas de" queda en blanco.
-    this.data
-      .list<Usuario>('Usuario')
-      .subscribe((u) => this.usuarios.set(u.map((x) => ({ id: x.id, nombreCompleto: nombreCompletoUsuario(x) }))));
+    void this.directorio.listar().then((l) => this.usuarios.set(l.map((u) => ({ id: u.id, nombreCompleto: u.nombre })))).catch(() => undefined);
     // Se pide primero Proyecto para poder filtrar Ticket a solo los proyectos
     // "reales" (no esPrueba) — un proyecto de prueba de rendimiento puede
     // tener decenas de miles de tickets sintéticos, y sin este filtro este

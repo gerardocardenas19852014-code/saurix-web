@@ -3,8 +3,7 @@ import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { AuthService } from '../../../core/services/auth.service';
 import { EmpresaSesionService } from '../../../core/services/empresa-sesion.service';
 import { LicenciaModulosService } from '../../../core/services/licencia-modulos.service';
-import { PermisosGerencialesService } from '../../../core/services/permisos-gerenciales.service';
-import { SupabaseService } from '../../../core/services/supabase.service';
+import { PermisosSeguridadService } from '../../../core/services/permisos-seguridad.service';
 import { NombreIcono } from '../../../shared/components/icono/iconos';
 
 export type SeccionModulos = 'principal' | 'administracion' | 'otros';
@@ -34,14 +33,13 @@ const IDS = new Set(OPCIONES.map((o) => o.id));
 
 /**
  * 002 — opciones del panel de módulos según licencia, rol y configuración de la empresa, y favoritos del usuario.
- * No cambia permisos ni licencias. Consulta propia: una fila de la empresa (si su tienda recibe pedidos), solo con Ventas.
+ * No cambia permisos ni licencias. Consulta propia: una (permisos de Seguridad y si la tienda recibe pedidos).
  */
 @Injectable({ providedIn: 'root' })
 export class OpcionesModulosService {
   private readonly auth = inject(AuthService);
-  private readonly sb = inject(SupabaseService).cliente;
   private readonly licencia = inject(LicenciaModulosService);
-  private readonly permisos = inject(PermisosGerencialesService);
+  private readonly permisos = inject(PermisosSeguridadService);
   private readonly sesion = inject(EmpresaSesionService);
 
   private readonly tienda = signal<{ clave: string; recibePedidos: boolean } | null>(null);
@@ -63,7 +61,7 @@ export class OpcionesModulosService {
     switch (id) {
       case 'tienda': return this.licencia.habilitado('ventas') && this.tienda()?.clave === this.clave() && this.tienda()?.recibePedidos === true;
       case 'clientes': return FUNCIONES_SERVIDOR.moduloClientes && this.licencia.habilitado(id);
-      case 'seguridad': return this.permisos.esAdmin();
+      case 'seguridad': return this.permisos.seguridad();
       case 'catalogos-generales': return FUNCIONES_SERVIDOR.catalogoGeografico && this.auth.usuarioActual()?.esSuperadmin === true;
       default: return this.licencia.habilitado(id);
     }
@@ -84,11 +82,7 @@ export class OpcionesModulosService {
     const empresa = await this.sesion.obtener();
     const clave = this.clave();
     if (!empresa || !clave) return;
-    let recibePedidos = false; // si no se puede confirmar no se ofrece: Pedidos web sigue en el menú de Ventas
-    if (this.licencia.habilitado('ventas')) {
-      const { data } = await this.sb.schema('seguridad').from('empresa').select('catalogo_publico_activo,modo_tienda').eq('id', empresa.id).maybeSingle();
-      recibePedidos = data?.['catalogo_publico_activo'] === true && data['modo_tienda'] !== 'menu_visual';
-    }
+    const { recibePedidos } = await this.permisos.leer(); // si no se puede confirmar no se ofrece: Pedidos web sigue en el menú de Ventas
     if (clave === this.clave()) this.tienda.set({ clave, recibePedidos });
   }
 

@@ -19,6 +19,7 @@ import { Ticket } from '../../features/proyectos/kanban/ticket.model';
 import { ProyectoOpcion } from '../../features/proyectos/tableros/tablero-columna.model';
 import { Usuario, nombreCompletoUsuario } from '../../features/seguridad/usuarios/usuario.model';
 import { PermisosGerencialesService } from '../../core/services/permisos-gerenciales.service';
+import { PermisosSeguridadService } from '../../core/services/permisos-seguridad.service';
 import { VERSION_TEXTO } from '../../core/version';
 
 /** Un resultado de búsqueda del asistente, clicable: navega directo a esa
@@ -72,6 +73,7 @@ const VENTANAS_CATALOGO = new Set(['productos', 'bodegas', 'proveedores', 'categ
 })
 export class ShellComponent implements OnDestroy {
   protected readonly versionTexto = VERSION_TEXTO;
+  protected readonly permisosSeguridad = inject(PermisosSeguridadService);
 
   /** Cierra el modal/diálogo abierto con Escape, igual que ya hace el clic
    *  afuera de la caja (.modal-overlay) en cada pantalla — a pedido del
@@ -242,6 +244,7 @@ export class ShellComponent implements OnDestroy {
       this.menuMovilAbierto.set(false);
     });
     effect(() => { if (this.moduloActivo() === 'ventas') void this.reportes.confirmarPermisos(); });
+    effect(() => { if (this.moduloActivo() === 'seguridad') void this.permisosSeguridad.cargar(); }); // 005
     effect(() => { if (FUNCIONES_SERVIDOR.costosPorPermiso && this.moduloActivo() === 'inventario') void this.permisosGerenciales.cargar(); }); // 015
     effect(() => {
       if (!this.asistenteIaActivo() && this.aiAbierto()) {
@@ -694,6 +697,7 @@ export class ShellComponent implements OnDestroy {
       return [...porId.values()];
     };
     const servidor = FUNCIONES_SERVIDOR.asistenteBusquedaServidor;
+    await this.permisosSeguridad.cargar(); // usuarios: solo con permiso (005)
     const conWiki = this.licenciasAsistente.habilitado('wikidocs');
     const conProyectos = this.licenciasAsistente.habilitado('proyectos');
     const [documentosCandidatos, ticketsCandidatos, usuariosCandidatos, proyectosPrueba] = await Promise.all([
@@ -710,7 +714,7 @@ export class ShellComponent implements OnDestroy {
               proyectoId: Number(r['proyecto_id']), activo: true,
             }) as unknown as Ticket)
           : candidatos<Ticket>('Ticket', ['titulo', 'numeroTicket'], ['id', 'titulo', 'numeroTicket', 'proyectoId', 'activo'], { activo: true }),
-      candidatos<Usuario>('Usuario', ['nombre', 'apellidoPaterno', 'apellidoMaterno', 'nombreUsuario'],
+      !this.permisosSeguridad.usuarios() ? Promise.resolve([] as Usuario[]) : candidatos<Usuario>('Usuario', ['nombre', 'apellidoPaterno', 'apellidoMaterno', 'nombreUsuario'],
         ['id', 'nombre', 'apellidoPaterno', 'apellidoMaterno', 'nombreUsuario', 'activo'], { activo: true }),
       conProyectos
         ? firstValueFrom(this.data.listarPagina<ProyectoOpcion>('Proyecto', { esPrueba: true }, 0, 500, { columna: 'id' }, { columnas: ['id'], conteo: 'ninguno' }))

@@ -3,7 +3,7 @@ import { Router } from '@angular/router';
 import { DataClientService } from '../../../core/services/data-client.service';
 import { exportarCsv } from '../../../shared/utils/csv.util';
 import { colorAvatar } from '../kanban/avatar.util';
-import { Usuario, nombreCompletoUsuario } from '../../seguridad/usuarios/usuario.model';
+import { DirectorioUsuariosService } from '../../../core/services/directorio-usuarios.service';
 import { Ticket, TicketActividad, TicketHistorialEstado, UsuarioOpcion, COLUMNAS_TICKET_VISTAS } from '../kanban/ticket.model';
 import { TicketPrioridad } from '../ticket-prioridades/ticket-prioridad.model';
 import { ProyectoOpcion, TableroColumna } from '../tableros/tablero-columna.model';
@@ -78,6 +78,7 @@ export class ResumenEjecutivoComponent implements OnInit {
   }
 
   private readonly data = inject(DataClientService);
+  private readonly directorio = inject(DirectorioUsuariosService); // 005: solo nombres
   private readonly router = inject(Router);
   private readonly MS_POR_DIA = 86400000;
 
@@ -111,11 +112,7 @@ export class ResumenEjecutivoComponent implements OnInit {
     this.cargando.set(true);
     this.data.list<TableroColumna>('TableroColumna').subscribe((c) => this.columnas.set(c));
     this.data.list<TicketPrioridad>('TicketPrioridad').subscribe((p) => this.prioridades.set(p));
-    // 'Usuario' no trae un campo nombreCompleto propio — hay que armarlo con
-    // nombreCompletoUsuario(), igual que en Mi Dashboard/Kanban/Gantt.
-    this.data
-      .list<Usuario>('Usuario')
-      .subscribe((u) => this.usuarios.set(u.map((x) => ({ id: x.id, nombreCompleto: nombreCompletoUsuario(x) }))));
+    void this.directorio.listar().then((l) => this.usuarios.set(l.map((u) => ({ id: u.id, nombreCompleto: u.nombre })))).catch(() => undefined);
 
     // Se pide primero Proyecto para poder filtrar Ticket a solo los proyectos
     // "reales" (no esPrueba) — un proyecto de prueba de rendimiento puede

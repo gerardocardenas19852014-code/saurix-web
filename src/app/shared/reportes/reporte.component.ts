@@ -3,6 +3,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
+import { DirectorioUsuariosService } from '../../core/services/directorio-usuarios.service';
 import { SupabaseService } from '../../core/services/supabase.service';
 import { nombreCompletoUsuario } from '../../features/seguridad/usuarios/usuario.model';
 import { ColumnaTabla, DataTableComponent } from '../components/data-table/data-table.component';
@@ -34,6 +35,7 @@ const TOPE_PAPEL = 5_000;
 })
 export class ReporteComponent implements OnInit, OnDestroy {
   private readonly sb = inject(SupabaseService).cliente;
+  private readonly directorio = inject(DirectorioUsuariosService);
   private readonly toast = inject(ToastService);
   private readonly auth = inject(AuthService);
   private readonly injector = inject(Injector);
@@ -185,11 +187,16 @@ export class ReporteComponent implements OnInit, OnDestroy {
 
   private async cargarCatalogos(): Promise<void> {
     const faltan = [...new Set(this.def.filtros.map((f) => f.catalogo).filter((c): c is NonNullable<FiltroReporte['catalogo']> => !!c && !this.catalogos()[c]))];
-    const tablas = { categorias: ['inventario', 'categoria_producto', 'id,nombre'], bodegas: ['inventario', 'bodega', 'id,nombre'], usuarios: ['seguridad', 'usuario', 'id,nombre,apellido_paterno,apellido_materno'], motivos: ['ventas', 'motivo_cancelacion', 'id,nombre'] } as const;
+    const tablas = { categorias: ['inventario', 'categoria_producto', 'id,nombre'], bodegas: ['inventario', 'bodega', 'id,nombre'], motivos: ['ventas', 'motivo_cancelacion', 'id,nombre'] } as const;
     await Promise.all(faltan.map(async (c) => {
+      if (c === 'usuarios') { // 005: solo nombres
+        const personas = await this.directorio.listar().catch(() => null);
+        if (personas) this.catalogos.update((x) => ({ ...x, [c]: personas.map((p) => ({ valor: String(p.id), etiqueta: p.nombre })) }));
+        return;
+      }
       const [esquema, tabla, campos] = tablas[c];
       const { data } = await this.sb.schema(esquema).from(tabla).select(campos).order('nombre').limit(500);
-      if (data) this.catalogos.update((x) => ({ ...x, [c]: (data as unknown as Record<string, string | number | null>[]).map((r) => ({ valor: String(c === 'motivos' ? r['nombre'] : r['id']), etiqueta: [r['nombre'], r['apellido_paterno'], r['apellido_materno']].filter(Boolean).join(' ') })) }));
+      if (data) this.catalogos.update((x) => ({ ...x, [c]: (data as unknown as Record<string, string | number | null>[]).map((r) => ({ valor: String(c === 'motivos' ? r['nombre'] : r['id']), etiqueta: String(r['nombre'] ?? '') })) }));
     }));
   }
   protected opciones(f: FiltroReporte): { valor: string; etiqueta: string }[] { return f.opciones ?? this.catalogos()[f.catalogo!] ?? []; }

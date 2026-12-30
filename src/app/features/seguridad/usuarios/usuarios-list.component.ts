@@ -12,6 +12,7 @@ import {
 } from '@angular/forms';
 import { DataClientService, FiltroBusqueda, FILTRO_BUSQUEDA, OrdenPagina } from '../../../core/services/data-client.service';
 import { AuthService } from '../../../core/services/auth.service';
+import { PermisosSeguridadService } from '../../../core/services/permisos-seguridad.service';
 import { ColumnaTabla, DataTableComponent } from '../../../shared/components/data-table/data-table.component';
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 import { BitacoraComponent } from '../../../shared/components/bitacora/bitacora.component';
@@ -110,6 +111,8 @@ export class UsuariosListComponent implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
   private readonly bitacora = inject(BitacoraService);
   private readonly auth = inject(AuthService);
+  /** 005: con el permiso «Consultar usuarios» se ve la lista; solo el administrador da de alta, cambia o elimina. */
+  protected readonly puedeAdministrar = inject(PermisosSeguridadService).esAdmin;
   protected readonly preferenciasGrid = inject(PreferenciasGridService);
 
   /**

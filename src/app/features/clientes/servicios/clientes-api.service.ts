@@ -1,6 +1,7 @@
 import { COLUMNAS_REGIMEN, COLUMNAS_USO } from '../../../shared/fiscal/catalogo-fiscal.models';
 import { Injectable, inject } from '@angular/core';
 import { SupabaseClient } from '@supabase/supabase-js';
+import { DirectorioUsuariosService } from '../../../core/services/directorio-usuarios.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import {
   CampoPersonalizado,
@@ -45,7 +46,6 @@ import {
   TipoDocumento,
 } from '../modelos/clientes.models';
 import { ResumenAlmacenamiento } from '../../../shared/components/indicador-almacenamiento/indicador-almacenamiento.component';
-import { fechaLocalISO } from '../../../shared/utils/dia-comercial.util';
 
 /** Vigencia de los enlaces firmados de vista previa/descarga (se crean al hacer clic, nunca se guardan). */
 const SEGUNDOS_ENLACE_DOCUMENTO = 60;
@@ -78,6 +78,7 @@ const COLUMNAS_PARAMETROS =
 @Injectable({ providedIn: 'root' })
 export class ClientesApiService {
   private readonly supabase = inject(SupabaseService);
+  private readonly directorio = inject(DirectorioUsuariosService);
   private readonly sb: SupabaseClient = this.supabase.cliente;
 
   private get esquema() {
@@ -386,38 +387,15 @@ export class ClientesApiService {
     return (data ?? []) as UsoCfdiOpcion[];
   }
 
-  /** Usuarios vigentes de la empresa (responsable / vendedor). RLS de
-   *  seguridad.usuario ya limita a la empresa en sesión. Acotado a 500. */
-  async usuariosVigentes(incluirIds: number[] = []): Promise<UsuarioOpcion[]> {
-    const hoy = fechaLocalISO(); // 91.4.3.12 (H-03)
-    const ids = incluirIds.filter((i) => Number.isFinite(i));
-    let q = this.sb.schema('seguridad').from('usuario').select('id,nombre_usuario,nombre,apellido_paterno');
-    q = ids.length
-      ? q.or(`and(activo.eq.true,fecha_fin_vigencia.gte.${hoy}),id.in.(${ids.join(',')})`)
-      : q.eq('activo', true).gte('fecha_fin_vigencia', hoy);
-    const { data, error } = await q.order('nombre').limit(500);
-    if (error) throw error;
-    return ((data ?? []) as { id: number; nombre_usuario: string; nombre: string | null; apellido_paterno: string | null }[]).map((u) => ({
-      id: u.id,
-      nombre: [u.nombre, u.apellido_paterno].filter(Boolean).join(' ') || u.nombre_usuario,
-    }));
+  /** Usuarios vigentes de la empresa (responsable / vendedor), más los `incluirIds` ya asignados. Solo nombres (005). */
+  usuariosVigentes(incluirIds: number[] = []): Promise<UsuarioOpcion[]> {
+    return this.directorio.listar({ ids: incluirIds.filter((i) => Number.isFinite(i)), soloVigentes: true });
   }
 
   /** Nombres de usuarios por id (autores de notas). Acotado a los ids pedidos. */
   async nombresUsuarios(ids: number[]): Promise<Map<number, string>> {
     const unicos = [...new Set(ids.filter((i) => Number.isFinite(i)))].slice(0, 200);
-    const mapa = new Map<number, string>();
-    if (!unicos.length) return mapa;
-    const { data, error } = await this.sb
-      .schema('seguridad')
-      .from('usuario')
-      .select('id,nombre_usuario,nombre,apellido_paterno')
-      .in('id', unicos);
-    if (error) throw error;
-    for (const u of (data ?? []) as { id: number; nombre_usuario: string; nombre: string | null; apellido_paterno: string | null }[]) {
-      mapa.set(u.id, [u.nombre, u.apellido_paterno].filter(Boolean).join(' ') || u.nombre_usuario);
-    }
-    return mapa;
+    return new Map(unicos.length ? (await this.directorio.listar({ ids: unicos })).map((u) => [u.id, u.nombre]) : []);
   }
 
   /** Listas de precio (solo con licencia de Ventas/Inventario: D-41). */

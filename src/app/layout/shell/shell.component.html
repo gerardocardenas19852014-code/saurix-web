@@ -19,12 +19,17 @@
       <span class="sidebar-label">Seguridad</span>
       <nav class="sidebar-nav" aria-label="Menú de seguridad">
         <a routerLink="/seguridad" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">⌂ Inicio</a>
-        <a routerLink="/seguridad/usuarios" routerLinkActive="active">👥 Usuarios</a>
+        @if (permisosSeguridad.usuarios()) {
+          <a routerLink="/seguridad/usuarios" routerLinkActive="active">👥 Usuarios</a>
+        }
         @if (funciones.rolesPermisos && permisosGerenciales.esAdmin()) {
           <a routerLink="/seguridad/roles" routerLinkActive="active">🔑 Roles y permisos</a>
         }
         @if (auth.usuarioActual()?.esSuperadmin) {
           <a routerLink="/seguridad/empresas" routerLinkActive="active">🏢 Empresas</a>
+        }
+        @if (permisosSeguridad.almacenamiento()) {
+          <a routerLink="/seguridad/almacenamiento" routerLinkActive="active">💾 Almacenamiento y uso</a>
         }
       </nav>
     }

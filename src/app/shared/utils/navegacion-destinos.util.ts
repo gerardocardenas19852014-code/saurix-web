@@ -26,6 +26,7 @@ export const DESTINOS: DestinoPaleta[] = [
   { label: 'Usuarios', grupo: 'Seguridad', ruta: '/seguridad/usuarios', icono: '👥' },
   { label: 'Roles y permisos', grupo: 'Seguridad', ruta: '/seguridad/roles', icono: '🔑' },
   { label: 'Empresas', grupo: 'Seguridad', ruta: '/seguridad/empresas', icono: '🏢' },
+  { label: 'Almacenamiento y uso', grupo: 'Seguridad', ruta: '/seguridad/almacenamiento', icono: '💾' },
 
   // Mandato 91.4.3 — módulo interno Catálogos generales (solo administradores de Saurix).
   { label: 'Inicio', grupo: 'Catálogos generales', ruta: '/catalogos-generales', icono: '⌂' },
