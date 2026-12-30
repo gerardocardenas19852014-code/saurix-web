@@ -5,7 +5,7 @@ import { rutaSolicitada } from '../../../core/guards/auth.guard';
 import { AuthService, mensajeSinServicio } from '../../../core/services/auth.service';
 import { CONEXIONES, conexionActual, guardarConexion } from '../../../core/services/conexion';
 import { SupabaseService } from '../../../core/services/supabase.service';
-import { VERSION_APP, enlaceSoporte } from '../../../core/version';
+import { VERSION_TEXTO, enlaceSoporte } from '../../../core/version';
 import { IconoComponent } from '../../../shared/components/icono/icono.component';
 import { NombreIcono } from '../../../shared/components/icono/iconos';
 import { OpcionesModulosService } from '../modulos/opciones-modulos.service';
@@ -48,8 +48,8 @@ export class LoginComponent {
 
   protected readonly conexiones = CONEXIONES;
   protected readonly conexion = conexionActual();
-  protected readonly version = VERSION_APP;
-  protected readonly soporte = enlaceSoporte();
+  protected readonly version = VERSION_TEXTO;
+  protected readonly soporte = enlaceSoporte('acceso');
   protected readonly modulos = MODULOS;
 
   protected readonly enviando = signal(false);

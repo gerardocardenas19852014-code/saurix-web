@@ -19,6 +19,7 @@ import { Ticket } from '../../features/proyectos/kanban/ticket.model';
 import { ProyectoOpcion } from '../../features/proyectos/tableros/tablero-columna.model';
 import { Usuario, nombreCompletoUsuario } from '../../features/seguridad/usuarios/usuario.model';
 import { PermisosGerencialesService } from '../../core/services/permisos-gerenciales.service';
+import { VERSION_TEXTO } from '../../core/version';
 
 /** Un resultado de búsqueda del asistente, clicable: navega directo a esa
  *  pantalla con el registro ya abierto (mismo patrón de deep link que
@@ -70,6 +71,8 @@ const VENTANAS_CATALOGO = new Set(['productos', 'bodegas', 'proveedores', 'categ
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ShellComponent implements OnDestroy {
+  protected readonly versionTexto = VERSION_TEXTO;
+
   /** Cierra el modal/diálogo abierto con Escape, igual que ya hace el clic
    *  afuera de la caja (.modal-overlay) en cada pantalla — a pedido del
    *  usuario. Un solo listener aquí, en vez de tocar los 30+ archivos que

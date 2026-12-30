@@ -7,7 +7,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { EmpresaSesion, EmpresaSesionService } from '../../core/services/empresa-sesion.service';
 import { LicenciaModulosService } from '../../core/services/licencia-modulos.service';
 import { SupabaseService } from '../../core/services/supabase.service';
-import { VERSION_APP, enlaceSoporte } from '../../core/version';
+import { VERSION_APP, VERSION_TEXTO, enlaceSoporte } from '../../core/version';
 import { OpcionesModulosService } from './modulos/opciones-modulos.service';
 
 const usuario = signal<Record<string, unknown> | null>(null);
@@ -83,13 +83,18 @@ describe('Panel de módulos (002)', () => {
 describe('Inicio de sesión (001)', () => {
   it('solo regresa a direcciones internas de Saurix', () => {
     expect(rutaSolicitada('/ventas/historial?x=1')).toBe('/ventas/historial?x=1');
-    for (const v of [null, '', '/', '//otro.test', '/\\otro.test', 'https://otro.test', 'javascript:alert(1)', '/login', '/login?volver=/x', '/modulos', '/restablecer']) expect(rutaSolicitada(v)).toBeNull();
+    for (const v of [null, '', '/', '//otro.test', '/\\otro.test', 'https://otro.test', 'javascript:alert(1)', '/login', '/login?volver=/x', '/modulos', '/restablecer', '/sin-permiso']) expect(rutaSolicitada(v)).toBeNull();
   });
 
-  it('fecha comercial fija y soporte oculto hasta configurar un número válido', () => {
-    vi.useFakeTimers({ now: new Date('2030-05-05') }); expect(VERSION_APP.fecha).toBe('1 de enero de 2027'); vi.useRealTimers();
-    expect(enlaceSoporte('')).toBeNull(); expect(enlaceSoporte('4491234567')).toBeNull(); // sin lada de país
-    expect(enlaceSoporte('+52 449 123 4567')).toMatch(/^https:\/\/wa\.me\/524491234567\?text=/);
+  it('versión y fecha comercial fijas, desde una sola fuente', () => {
+    vi.useFakeTimers({ now: new Date('2030-05-05') }); expect(VERSION_TEXTO).toBe(`Saurix v${VERSION_APP.version} · 1 de enero de 2027`); vi.useRealTimers();
+    expect(VERSION_APP.version).toMatch(/^1\.0\.\d+$/); // solo sube el tercer número (006)
+  });
+
+  it('soporte de Saurix: número propio, mensaje según la ventana y sin datos personales', () => {
+    expect(enlaceSoporte('acceso')).toBe('https://wa.me/528444429195?text=Hola%2C%20necesito%20ayuda%20para%20acceder%20a%20Saurix.');
+    expect(enlaceSoporte('sistema')).toBe('https://wa.me/528444429195?text=Hola%2C%20necesito%20ayuda%20con%20el%20sistema%20Saurix.');
+    expect(enlaceSoporte('acceso', '')).toBeNull(); expect(enlaceSoporte('acceso', '4491234567')).toBeNull(); // sin lada de país
   });
 });
 

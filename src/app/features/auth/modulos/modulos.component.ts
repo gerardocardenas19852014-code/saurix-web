@@ -3,7 +3,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
 import { EmpresaSesionService } from '../../../core/services/empresa-sesion.service';
-import { VERSION_APP, enlaceSoporte } from '../../../core/version';
+import { VERSION_TEXTO, enlaceSoporte } from '../../../core/version';
 import { IconoComponent } from '../../../shared/components/icono/icono.component';
 import { MiPerfilComponent } from '../../../shared/components/mi-perfil/mi-perfil.component';
 import { ToastComponent } from '../../../shared/components/toast/toast.component';
@@ -25,8 +25,8 @@ export class ModulosComponent implements OnInit {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly panel = inject(OpcionesModulosService);
   protected readonly empresa = inject(EmpresaSesionService).empresa;
-  protected readonly version = VERSION_APP;
-  protected readonly soporte = enlaceSoporte();
+  protected readonly version = VERSION_TEXTO;
+  protected readonly soporte = enlaceSoporte('sistema');
 
   private readonly leido = signal(false);
   protected readonly listo = computed(() => this.panel.lista() || this.leido());
