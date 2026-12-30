@@ -1,0 +1,151 @@
+@if (!embebido()) {
+  <div class="page-header"><div><span class="eyebrow">§ Seguridad</span><h1>Almacenamiento y uso</h1></div></div>
+}
+@if (anterior()) {
+  <!-- El servidor todavía no tiene el script 231: se conserva la pestaña anterior. -->
+  @if (administrar()) {<app-almacenamiento-empresa [empresaId]="empresaId()!" />} @else {<p class="nota">Esta consulta todavía no está disponible.</p>}
+} @else {
+  <div class="cabeza">
+    <div role="tablist" aria-label="Almacenamiento y uso" class="tab-bar pestanas">
+      @for (p of pestanas(); track p.id) {
+        <button type="button" role="tab" class="tab-btn" [class.is-active]="pestana() === p.id" [attr.aria-selected]="pestana() === p.id" (click)="pestana.set(p.id)">{{ p.titulo }}</button>
+      }
+    </div>
+    @if (pestana() !== 'global') {
+      <div class="acciones">
+        <button type="button" class="btn-primary small" [disabled]="midiendo() || !uso()" (click)="actualizar()">{{ midiendo() || 'Actualizar consumo' }}</button>
+        <button type="button" class="btn-secondary small" [disabled]="!documento()" (click)="exportar('excel')">Excel</button>
+        <button type="button" class="btn-secondary small" [disabled]="!documento()" (click)="exportar('pdf')">PDF</button>
+      </div>
+    }
+  </div>
+  @if (error()) {<p class="nota mal" role="alert">{{ error() }} <button type="button" class="btn-secondary small" (click)="leer()">Reintentar</button></p>}
+
+  @if (pestana() === 'global') {
+    <app-capacidad-global />
+  } @else if (uso()) {
+    @let u = uso()!; @let doc = u.documentos;
+    <p class="nota medicion" role="status">
+      @if (medido(); as m) {Última medición: {{ fecha(m) }}} @else {Todavía no hay una medición. Pulsa «Actualizar consumo» para calcular archivos y base de datos.}
+    </p>
+
+    @switch (pestana()) {
+      @case ('resumen') {
+        <section class="bloque">
+          <div class="titulo"><h3>Capacidad para documentos</h3><span class="nivel {{ nivel() }}"><app-icono [nombre]="niveles[nivel()].icono" />{{ niveles[nivel()].texto }}</span></div>
+          @if (doc.cuota_bytes === null) {
+            <p>Sin capacidad configurada.</p>
+          } @else {
+            <div class="barra {{ nivel() }}" role="progressbar" aria-label="Capacidad usada" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="tope(doc.porcentaje)" [attr.aria-valuetext]="doc.porcentaje + '%'"><span [style.width.%]="tope(doc.porcentaje)"></span></div>
+            <p class="lectura"><b>{{ doc.porcentaje }}%</b> usado: {{ b(doc.ocupado_bytes) }} de {{ b(doc.cuota_bytes) }}@if (doc.ocupado_bytes > doc.cuota_bytes) {. Excede la capacidad por {{ b(doc.ocupado_bytes - doc.cuota_bytes) }}}</p>
+          }
+          <dl class="datos">
+            <div><dt>Capacidad asignada</dt><dd>{{ doc.cuota_bytes === null ? 'Sin configurar' : b(doc.cuota_bytes) }}</dd></div>
+            <div><dt>Usado</dt><dd>{{ b(doc.confirmado_bytes) }}<small>{{ doc.documentos }} documentos</small></dd></div>
+            <div><dt>Reservado por cargas en curso</dt><dd>{{ b(doc.reservado_bytes) }}</dd></div>
+            <div><dt>Disponible</dt><dd>{{ doc.disponible_bytes === null ? '—' : b(doc.disponible_bytes) }}</dd></div>
+          </dl>
+          <p class="nota">Esta capacidad limita solo los documentos de clientes.@if (!u.documentos_habilitados) { La carga de documentos todavía no está habilitada.} Las fotos de la tienda, el logotipo y los demás módulos no la consumen: se informan abajo.</p>
+          @if (administrar()) {<app-almacenamiento-empresa [empresaId]="u.empresa.id" [soloCapacidad]="true" (cambio)="leer()" />}
+        </section>
+        <section class="bloque">
+          <h3>Consumo observado</h3>
+          <dl class="datos">
+            <div><dt>Archivos guardados</dt><dd>@if (u.archivos; as a) {{{ b(a.bytes) }}<small>{{ a.cantidad.toLocaleString('es-MX') }} archivos</small>} @else {Sin medición}</dd></div>
+            <div><dt>Base de datos (estimado)</dt><dd>@if (u.base; as d) {{{ b(d.bytes) }}<small>{{ d.registros.toLocaleString('es-MX') }} registros</small>} @else {Sin medición}</dd></div>
+            <div><dt>Crecimiento mensual de archivos</dt><dd>@if (crecimiento(); as t) {{{ cambio(t.mensual) }}<small>promedio de {{ t.dias }} días</small>} @else {—<small>Historial insuficiente</small>}</dd></div>
+            <div><dt>Usuarios activos</dt><dd>{{ u.usuarios.activos }}<small>{{ u.usuarios.licencia === null ? 'Sin límite de licencia' : 'de ' + u.usuarios.licencia + ' en la licencia' }}</small></dd></div>
+            <div><dt>Último acceso</dt><dd class="menor">{{ u.usuarios.ultima_actividad ? fecha(u.usuarios.ultima_actividad) : 'Información no disponible.' }}</dd></div>
+          </dl>
+        </section>
+      }
+      @case ('archivos') {
+        @if (u.archivos; as a) {
+          <section class="bloque">
+            <div class="con-dona">
+              @if (dona().length) {
+                <svg class="dona" viewBox="0 0 42 42" role="img" [attr.aria-label]="textoDona()">
+                  @for (r of dona(); track r.modulo) {<circle cx="21" cy="21" r="15.9155" fill="none" [attr.stroke]="r.color" stroke-width="6" [attr.stroke-dasharray]="trazo(r)" [attr.stroke-dashoffset]="25 - r.inicio"><title>{{ r.modulo }}: {{ b(r.bytes) }} ({{ r.porcentaje.toFixed(1) }}%)</title></circle>}
+                  <text x="21" y="20.6" text-anchor="middle" class="dona-n">{{ b(a.bytes) }}</text><text x="21" y="25" text-anchor="middle" class="dona-t">{{ a.cantidad.toLocaleString('es-MX') }} archivos</text>
+                </svg>
+              }
+              <div class="tabla"><table>
+                <thead><tr><th>Módulo</th><th>Tipo</th><th class="n">Archivos</th><th class="n">Tamaño</th><th class="n">%</th><th>Última actualización</th></tr></thead>
+                <tbody>
+                  @for (f of enArchivos(); track f.modulo + f.tipo) {<tr><td><i class="punto" [style.background]="color(f.modulo)"></i>{{ f.modulo }}</td><td>{{ f.tipo }}</td><td class="n">{{ f.archivos.toLocaleString('es-MX') }}</td><td class="n">{{ b(f.bytes) }}</td><td class="n">{{ parte(f.bytes, a.bytes) }}</td><td>{{ f.fecha ? fecha(f.fecha) : '—' }}</td></tr>}
+                  @empty {<tr><td colspan="6" class="vacio">Esta empresa no tiene archivos guardados.</td></tr>}
+                </tbody>
+                @if (enArchivos().length) {<tfoot><tr><td colspan="2">Total</td><td class="n">{{ a.cantidad.toLocaleString('es-MX') }}</td><td class="n">{{ b(a.bytes) }}</td><td class="n">100%</td><td></td></tr></tfoot>}
+              </table></div>
+            </div>
+            <p class="nota">Cada archivo físico se cuenta una vez. Las fotos públicas incluyen dos copias por producto: miniatura y detalle.@if (porConciliar()) { «Por conciliar» son archivos que no corresponden a ningún tipo conocido.}</p>
+          </section>
+          @if (enBase().length) {
+            <section class="bloque">
+              <h3>Imágenes originales en la base de datos</h3>
+              <div class="tabla"><table>
+                <thead><tr><th>Módulo</th><th>Tipo</th><th class="n">Imágenes</th><th class="n">Tamaño</th></tr></thead>
+                <tbody>@for (f of enBase(); track f.tipo) {<tr><td>{{ f.modulo }}</td><td>{{ f.tipo }}</td><td class="n">{{ f.archivos.toLocaleString('es-MX') }}</td><td class="n">{{ b(f.bytes) }}</td></tr>}</tbody>
+              </table></div>
+              <p class="nota">No suman en el total de archivos: ya están incluidas en Base de datos.</p>
+            </section>
+          }
+        } @else {<p class="vacio">Pulsa «Actualizar consumo» para ver el desglose.</p>}
+        <section class="bloque"><app-archivos-mayores [empresaId]="u.empresa.id" /></section>
+      }
+      @case ('base') {
+        @if (u.base; as d) {
+          <section class="bloque">
+            <div class="tabla"><table>
+              <thead><tr><th>Módulo</th><th>Concepto</th><th class="n">Registros</th><th class="n">Tamaño estimado</th><th class="n">%</th></tr></thead>
+              <tbody>@for (f of d.detalle; track f.modulo + f.concepto) {<tr><td><i class="punto" [style.background]="color(f.modulo)"></i>{{ f.modulo }}</td><td>{{ f.concepto }}</td><td class="n">{{ f.registros.toLocaleString('es-MX') }}</td><td class="n">{{ b(f.bytes) }}</td><td class="n">{{ parte(f.bytes, d.bytes) }}</td></tr>}</tbody>
+              <tfoot><tr><td colspan="2">Total atribuible a la empresa</td><td class="n">{{ d.registros.toLocaleString('es-MX') }}</td><td class="n">{{ b(d.bytes) }}</td><td class="n">100%</td></tr></tfoot>
+            </table></div>
+            <p class="nota">Los registros son exactos; el tamaño es <b>estimado</b>. Se reparte el espacio real de cada tabla y sus índices según los registros de la empresa, y las imágenes y textos largos se miden directamente. Los catálogos compartidos, como estados, municipios y colonias, no se atribuyen a ninguna empresa.</p>
+          </section>
+        } @else {<p class="vacio">Pulsa «Actualizar consumo» para ver el desglose.</p>}
+      }
+      @case ('usuarios') {
+        @let s = u.usuarios;
+        <section class="bloque">
+          <dl class="datos">
+            <div><dt>Incluidos en la licencia</dt><dd>{{ s.licencia ?? 'Sin límite' }}</dd></div>
+            <div><dt>Registrados</dt><dd>{{ s.registrados }}</dd></div>
+            <div><dt>Activos y vigentes</dt><dd>{{ s.activos }}</dd></div>
+            <div><dt>Inactivos</dt><dd>{{ s.inactivos }}</dd></div>
+            <div><dt>Fuera de vigencia</dt><dd>{{ s.vencidos }}</dd></div>
+            <div><dt>Con actividad en 30 días</dt><dd>{{ s.con_actividad }}</dd></div>
+            <div><dt>Nunca han entrado</dt><dd>{{ s.nunca }}</dd></div>
+            <div><dt>Última actividad</dt><dd class="menor">{{ s.ultima_actividad ? fecha(s.ultima_actividad) : 'Información no disponible.' }}</dd></div>
+          </dl>
+          @if (s.licencia !== null && s.registrados > s.licencia) {<p class="nota mal">Hay {{ s.registrados - s.licencia }} usuarios más que los incluidos en la licencia.</p>}
+          <p class="nota">Usuarios adicionales autorizados: Información no disponible. La actividad se toma de los inicios de sesión.</p>
+        </section>
+      }
+      @case ('historial') {
+        <section class="bloque">
+          <div class="acciones" role="group" aria-label="Agrupar">
+            <button type="button" class="btn-secondary small" [class.elegido]="periodo() === 'semana'" [attr.aria-pressed]="periodo() === 'semana'" (click)="periodo.set('semana')">Semanal</button>
+            <button type="button" class="btn-secondary small" [class.elegido]="periodo() === 'mes'" [attr.aria-pressed]="periodo() === 'mes'" (click)="periodo.set('mes')">Mensual</button>
+          </div>
+          <div class="graficas">
+            @for (g of graficas(); track g.medida) {
+              <figure>
+                <figcaption><b>{{ g.titulo }}</b><span>{{ g.tendencia ? cambio(g.tendencia.mensual) + ' al mes, promedio de ' + g.tendencia.dias + ' días' : 'Historial insuficiente para calcular la tendencia.' }}</span></figcaption>
+                @if (g.puntos.length > 1) {
+                  <div class="barras">@for (p of g.puntos; track p.periodo) {<div class="columna" [title]="dia(p.dia) + ': ' + b(p.valor)"><span [style.height.%]="p.alto"></span><small>{{ corto(p.periodo) }}</small></div>}</div>
+                }
+              </figure>
+            }
+          </div>
+          @if (meses(); as m) {<p class="nota">Al ritmo observado, la capacidad para documentos se llenaría en {{ m < 1 ? 'menos de un mes' : 'unos ' + redondo(m) + ' meses' }}.</p>}
+          <div class="tabla"><table>
+            <thead><tr><th>{{ periodo() === 'semana' ? 'Semana del' : 'Mes' }}</th><th>Medición</th><th class="n">Archivos</th><th class="n">Variación</th><th class="n">Base de datos (estimado)</th><th class="n">Variación</th></tr></thead>
+            <tbody>@for (f of filasHistorial(); track f.periodo) {<tr><td>{{ periodo() === 'mes' ? f.periodo.slice(5, 7) + '/' + f.periodo.slice(0, 4) : dia(f.periodo) }}</td><td>{{ dia(f.dia) }}</td><td class="n">{{ b(f.archivos) }}</td><td class="n">{{ cambio(f.cambioArchivos) }}</td><td class="n">{{ b(f.base) }}</td><td class="n">{{ cambio(f.cambioBase) }}</td></tr>} @empty {<tr><td colspan="6" class="vacio">Todavía no hay mediciones.</td></tr>}</tbody>
+          </table></div>
+          <p class="nota">Cada vez que alguien pulsa «Actualizar consumo» se guarda la medición del día. No hay mediciones automáticas ni datos calculados hacia atrás.</p>
+        </section>
+      }
+    }
+  } @else if (!error()) {<p class="vacio">Cargando…</p>}
+}

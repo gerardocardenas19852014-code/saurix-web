@@ -11,7 +11,7 @@ import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialo
 import { hashPassword } from '../../../shared/utils/password.util';
 import type { ModoTienda } from '../../tienda/tienda.model';
 import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
-import { AlmacenamientoEmpresaComponent } from './almacenamiento-empresa.component';
+import { AlmacenamientoUsoComponent } from '../almacenamiento/almacenamiento-uso.component';
 import { funcionNoDisponible, ZONAS_HORARIAS_MEXICO } from '../../../shared/utils/dia-comercial.util';
 import { AyudaComponent } from '../../../shared/components/ayuda/ayuda.component';
 
@@ -193,7 +193,7 @@ export interface Empresa {
 @Component({
   selector: 'app-empresas',
   standalone: true,
-  imports: [AyudaComponent, ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent, AlmacenamientoEmpresaComponent],
+  imports: [AyudaComponent, ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent, AlmacenamientoUsoComponent],
   templateUrl: './empresas.component.html',
   styleUrl: './empresas.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

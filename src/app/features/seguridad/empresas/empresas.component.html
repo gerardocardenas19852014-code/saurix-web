@@ -86,7 +86,7 @@
         }
         <button type="button" class="tab-btn" [class.is-active]="tabActivaEmpresa() === 'apariencia'" (click)="tabActivaEmpresa.set('apariencia')">Apariencia</button>
         @if (cuotasAlmacenamiento && empresaEnEdicion()) {
-          <button type="button" class="tab-btn" [class.is-active]="tabActivaEmpresa() === 'almacenamiento'" (click)="tabActivaEmpresa.set('almacenamiento')">Almacenamiento</button>
+          <button type="button" class="tab-btn" [class.is-active]="tabActivaEmpresa() === 'almacenamiento'" (click)="tabActivaEmpresa.set('almacenamiento')">Almacenamiento y uso</button>
         }
       </div>
 
@@ -478,7 +478,7 @@
         }
 
         @if (tabActivaEmpresa() === 'almacenamiento' && empresaEnEdicion(); as e) {
-          <app-almacenamiento-empresa [empresaId]="e.id" />
+          <app-almacenamiento-uso [empresaId]="e.id" [administrar]="true" />
         }
       </div>
 

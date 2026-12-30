@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CapacidadServicioComponent } from './capacidad-servicio.component';
 import { SupabaseService } from '../../../core/services/supabase.service';
@@ -33,13 +33,13 @@ interface Reconciliacion {
   imports: [FormsModule, IndicadorAlmacenamientoComponent, CapacidadServicioComponent],
   template: `
     <div class="ae">
-      <p class="hint ae-alcance">
+      @if (!soloCapacidad()) {<p class="hint ae-alcance">
         Alcance actual: documentos de clientes. No incluye adjuntos de WikiDocs, Proyectos ni imágenes públicas de la tienda.
-      </p>
+      </p>}
       @if (cargando()) {
         <p class="empty">Cargando…</p>
       } @else if (resumen(); as r) {
-        <app-indicador-almacenamiento [resumen]="r" [detalle]="true" titulo="Almacenamiento de documentos" />
+        @if (!soloCapacidad()) {<app-indicador-almacenamiento [resumen]="r" [detalle]="true" titulo="Almacenamiento de documentos" />}
         <div class="edit-form ae-form">
           <label>
             Capacidad asignada (MB)
@@ -66,7 +66,7 @@ interface Reconciliacion {
           </div>
         }
       }
-      <app-capacidad-servicio />
+      @if (!soloCapacidad()) {<app-capacidad-servicio />}
     </div>
   `,
   styles: [`
@@ -84,6 +84,9 @@ export class AlmacenamientoEmpresaComponent implements OnInit {
   private readonly sb = inject(SupabaseService).cliente;
   private readonly toast = inject(ToastService);
   readonly empresaId = input.required<number>();
+  /** 004: dentro de «Almacenamiento y uso» solo aporta los controles de capacidad; el resumen ya está arriba. */
+  readonly soloCapacidad = input(false);
+  readonly cambio = output<void>();
 
   protected readonly cargando = signal(true);
   protected readonly guardando = signal(false);
@@ -128,6 +131,7 @@ export class AlmacenamientoEmpresaComponent implements OnInit {
       return;
     }
     this.aplicar(data as ResumenAlmacenamiento);
+    this.cambio.emit();
     this.toast.exito(mb === null ? 'Capacidad sin configurar.' : 'Capacidad guardada.');
   }
 
@@ -137,6 +141,6 @@ export class AlmacenamientoEmpresaComponent implements OnInit {
     this.guardando.set(false);
     if (error) return void this.toast.error(mensajeErrorClientes(error));
     this.revision.set(data as Reconciliacion);
-    if (aplicar) void this.cargar();
+    if (aplicar) { void this.cargar(); this.cambio.emit(); }
   }
 }
