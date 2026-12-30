@@ -12,7 +12,7 @@ const TITULO_NUBE = '☁️ Nube · Saurix';
 /**
  * Dónde se están guardando los datos. Se monta una sola vez en App:
  *  - una línea de color en el borde superior de toda la app;
- *  - en los módulos, la etiqueta NUBE con la empresa de la sesión. El inicio de sesión y el panel de módulos no la llevan
+ *  - en los módulos, la etiqueta NUBE con la empresa de la sesión. El acceso (inicio de sesión y nueva contraseña) y el panel de módulos no la llevan
  *    (001.06, 002.01), salvo en ambientes de prueba, donde el aviso siempre se ve;
  *  - 002.10: en modo soporte, una franja morada con la empresa atendida y el regreso. Ocupa su propio espacio (--alto-soporte)
  *    en vez de flotar, así no tapa encabezados, buscadores ni formularios. En la tienda pública, que tiene su propio
@@ -100,7 +100,7 @@ export class IndicadorAmbienteComponent implements OnDestroy {
     this.router.events.pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd), map((e) => e.urlAfterRedirects.split(/[/?#]/)[1] ?? '')),
     { initialValue: null },
   );
-  protected readonly renovada = computed(() => { const v = this.ventana(); return v === 'login' || v === 'modulos'; });
+  protected readonly renovada = computed(() => { const v = this.ventana(); return v === 'login' || v === 'restablecer' || v === 'modulos' || v === 'sin-permiso'; });
   protected readonly franjaSoporte = computed(() => this.empresa()?.es_soporte === true && this.ventana() !== null && this.ventana() !== 'tienda');
   protected readonly etiqueta = computed(() => this.ventana() !== null && !this.franjaSoporte() && (!environment.production || !this.renovada()));
 
@@ -112,11 +112,11 @@ export class IndicadorAmbienteComponent implements OnDestroy {
     if (CONEXIONES.length > 1 || !environment.production) partes.push(this.conexion.nombre);
     const empresa = this.empresa();
     if (empresa) partes.push(empresa.nombre);
-    return partes.length ? partes.join(' · ') : 'Supabase';
+    return partes.length ? partes.join(' · ') : 'Saurix';
   }
 
   protected readonly detalle =
-    'Trabajando en la nube (Supabase). Los datos se comparten entre dispositivos y quedan en la empresa indicada.';
+    'Trabajando en la nube. Los datos se comparten entre dispositivos y quedan en la empresa indicada.';
 
   constructor() {
     void this.sesion.obtener();

@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
-import { AuthService } from '../../../core/services/auth.service';
-import { ToastService } from '../../../shared/services/toast.service';
+import { AuthService, mensajeSinServicio } from '../../../core/services/auth.service';
 import { hashPassword, passwordCumpleMinimo } from '../../../shared/utils/password.util';
+import { VERSION_TEXTO, enlaceSoporte } from '../../../core/version';
+import { IconoComponent } from '../../../shared/components/icono/icono.component';
 
 /**
  * /restablecer — a donde llega el enlace del correo "¿Olvidaste tu
@@ -16,21 +17,27 @@ import { hashPassword, passwordCumpleMinimo } from '../../../shared/utils/passwo
 @Component({
   selector: 'app-restablecer',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, IconoComponent],
   templateUrl: './restablecer.component.html',
-  styleUrl: './restablecer.component.scss',
+  styleUrl: '../login/login.component.scss', // misma identidad que el inicio de sesión (H3)
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class RestablecerComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly router = inject(Router);
   private readonly auth = inject(AuthService);
-  private readonly toast = inject(ToastService);
   private readonly sb = inject(SupabaseService).cliente;
 
+  /** Enlace vencido o ya usado: Supabase regresa el motivo en la dirección, aunque haya otra sesión abierta. */
+  private readonly rechazado = /(^|&)error(_code)?=/.test(inject(ActivatedRoute).snapshot.fragment ?? '');
+
+  protected readonly version = VERSION_TEXTO;
+  protected readonly soporte = enlaceSoporte('acceso');
+  protected readonly mensajeError = signal('');
   protected readonly listo = signal(false);
   protected readonly sesionValida = signal(false);
   protected readonly guardando = signal(false);
+  protected readonly guardada = signal(false);
   protected readonly verPassword = signal(false);
 
   protected readonly form = this.fb.nonNullable.group({
@@ -40,7 +47,7 @@ export class RestablecerComponent implements OnInit {
 
   async ngOnInit(): Promise<void> {
     // El cliente procesa el enlace del correo al cargar; se da un momento.
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 10 && !this.rechazado; i++) {
       const { data } = await this.sb.auth.getSession();
       if (data.session) {
         this.sesionValida.set(true);
@@ -52,13 +59,15 @@ export class RestablecerComponent implements OnInit {
   }
 
   async guardar(): Promise<void> {
+    if (this.guardando()) return;
+    this.mensajeError.set('');
     const { password, confirmacion } = this.form.getRawValue();
     if (!passwordCumpleMinimo(password)) {
-      this.toast.error('La contraseña debe tener al menos 8 caracteres, una mayúscula y un número.');
+      this.mensajeError.set('La contraseña debe tener al menos 8 caracteres, una mayúscula y un número.');
       return;
     }
     if (password !== confirmacion) {
-      this.toast.error('Las contraseñas no coinciden.');
+      this.mensajeError.set('Las contraseñas no coinciden.');
       return;
     }
     this.guardando.set(true);
@@ -70,15 +79,16 @@ export class RestablecerComponent implements OnInit {
       // enlace nuevo" confundía (el enlace seguía siendo válido, solo había
       // que escribir una contraseña distinta a la actual).
       if (error.code === 'same_password') {
-        this.toast.error('La nueva contraseña debe ser distinta a la actual. Escribe una diferente.');
+        this.mensajeError.set('La nueva contraseña debe ser distinta a la actual. Escribe una diferente.');
+      } else if (!error.status || error.status >= 500) {
+        this.mensajeError.set(mensajeSinServicio());
       } else {
-        this.toast.error('No se pudo guardar la contraseña. Pide un enlace nuevo e inténtalo otra vez.');
+        this.mensajeError.set('No se pudo guardar la contraseña. Pide un enlace nuevo e inténtalo otra vez.');
       }
       return;
     }
     this.auth.cerrarSesion();
-    this.toast.exito('Contraseña actualizada. Ya puedes iniciar sesión con ella.');
-    this.router.navigateByUrl('/login');
+    this.guardada.set(true);
   }
 
   irALogin(): void {

@@ -1,36 +1,53 @@
-<div class="login-layout login-layout-simple">
-  <div class="auth-box">
-    <span class="eyebrow"><img class="eyebrow-icon" src="brand/saurix-icon-dark.png" alt="" /> Saurix</span>
-    <h1>Nueva contraseña</h1>
+<main class="acceso">
+  <section class="marca" aria-label="Saurix">
+    <svg class="cubos" viewBox="0 0 405 240" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><path d="M217.0 78.0L288.0 119.0V201.0L217.0 242.0L146.0 201.0V119.0ZM146.0 119.0L217.0 160.0L288.0 119.0M217.0 160.0V242.0M73.0 167.0L136.2 203.5V276.5L73.0 313.0L9.8 276.5V203.5ZM9.8 203.5L73.0 240.0L136.2 203.5M73.0 240.0V313.0M355.0 4.0L419.1 41.0V115.0L355.0 152.0L290.9 115.0V41.0ZM290.9 41.0L355.0 78.0L419.1 41.0M355.0 78.0V152.0M355.0 140.0L438.1 188.0V284.0L355.0 332.0L271.9 284.0V188.0ZM271.9 188.0L355.0 236.0L438.1 188.0M355.0 236.0V332.0" /></svg>
+    <div class="marca-contenido">
+      <div class="logotipo" role="img" aria-label="Saurix">
+        <img src="brand/saurix-icon-light.png" alt="" width="180" height="210" fetchpriority="high" />
+        <span aria-hidden="true">SAURI<b>X</b></span>
+      </div>
+      <p class="eslogan">Tecnología que <b>entiende</b> tu negocio</p>
+      <p class="frase">Controla tu inventario, registra ventas y recibe pedidos en línea.</p>
+    </div>
+  </section>
 
-    @if (!listo()) {
-      <p class="hint">Verificando el enlace…</p>
-    } @else if (!sesionValida()) {
-      <p class="login-error">El enlace no es válido o ya expiró. Pide uno nuevo desde "¿Olvidaste tu contraseña?".</p>
-      <button type="button" class="btn-primary" (click)="irALogin()">Ir a iniciar sesión</button>
-    } @else {
-      <form [formGroup]="form" (ngSubmit)="guardar()">
-        <label>
-          <span class="label-con-tip">
-            Contraseña nueva
-            <button type="button" class="info-tip" aria-label="Más información"><span class="info-tip-texto">Mínimo 8 caracteres, con una mayúscula y un número.</span></button>
-          </span>
-          <span class="password-campo">
-            <input [type]="verPassword() ? 'text' : 'password'" formControlName="password" autocomplete="new-password" />
-            <button type="button" class="password-ojo" (click)="verPassword.set(!verPassword())"
-              [attr.aria-label]="verPassword() ? 'Ocultar contraseña' : 'Ver contraseña'">
-              {{ verPassword() ? '🙈' : '👁️' }}
-            </button>
-          </span>
-        </label>
-        <label>
-          Confirmar contraseña
-          <input [type]="verPassword() ? 'text' : 'password'" formControlName="confirmacion" autocomplete="new-password" />
-        </label>
-        <button type="submit" class="btn-primary" [disabled]="guardando()">
-          {{ guardando() ? 'Guardando…' : 'Guardar contraseña' }}
-        </button>
-      </form>
-    }
-  </div>
-</div>
+  <section class="formulario">
+    <div class="tarjeta">
+      <h1>Nueva contraseña</h1>
+      @if (!listo()) {
+        <p class="subtitulo" role="status">Verificando el enlace…</p>
+      } @else if (guardada()) {
+        <p class="aviso aviso-bien" role="status"><app-icono nombre="circle-check" /><span>Contraseña actualizada. Ya puedes iniciar sesión con ella.</span></p>
+        <button type="button" class="principal" (click)="irALogin()">Ir a iniciar sesión<app-icono nombre="arrow-right" /></button>
+      } @else if (!sesionValida()) {
+        <p class="aviso aviso-error" role="alert"><app-icono nombre="triangle-alert" /><span>El enlace no es válido o ya expiró. Pide uno nuevo desde «¿Olvidaste tu contraseña?».</span></p>
+        <button type="button" class="principal" (click)="irALogin()">Ir a iniciar sesión<app-icono nombre="arrow-right" /></button>
+      } @else {
+        <p class="subtitulo" id="regla">Mínimo 8 caracteres, con una mayúscula y un número.</p>
+        <form [formGroup]="form" (ngSubmit)="guardar()" novalidate>
+          <div class="campo">
+            <label class="etiqueta" for="nueva">Contraseña nueva</label>
+            <span class="caja">
+              <app-icono nombre="lock" [grosor]="1.8" />
+              <input id="nueva" [type]="verPassword() ? 'text' : 'password'" formControlName="password" autocomplete="new-password" autocapitalize="none" spellcheck="false" aria-describedby="regla" />
+              <button type="button" class="ojo" [attr.aria-label]="verPassword() ? 'Ocultar contraseña' : 'Mostrar contraseña'" (click)="verPassword.set(!verPassword())"><app-icono [nombre]="verPassword() ? 'eye-off' : 'eye'" [grosor]="1.8" /></button>
+            </span>
+          </div>
+          <div class="campo">
+            <label class="etiqueta" for="confirmacion">Confirmar contraseña</label>
+            <span class="caja">
+              <app-icono nombre="lock" [grosor]="1.8" />
+              <input id="confirmacion" [type]="verPassword() ? 'text' : 'password'" formControlName="confirmacion" autocomplete="new-password" autocapitalize="none" spellcheck="false" />
+            </span>
+          </div>
+          @if (mensajeError()) {<p class="aviso aviso-error" role="alert"><app-icono nombre="triangle-alert" /><span>{{ mensajeError() }}</span></p>}
+          <button type="submit" class="principal" [attr.aria-disabled]="guardando()" [class.ocupado]="guardando()">
+            @if (guardando()) {<span class="giro" aria-hidden="true"></span>Guardando...} @else {Guardar contraseña}
+          </button>
+        </form>
+      }
+      <p class="version">{{ version }}</p>
+      @if (soporte) {<a class="soporte" [href]="soporte" target="_blank" rel="noopener noreferrer"><app-icono nombre="headphones" />¿Necesitas ayuda?</a>}
+    </div>
+  </section>
+</main>

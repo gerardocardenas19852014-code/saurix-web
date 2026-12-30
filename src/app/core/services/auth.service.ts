@@ -7,6 +7,8 @@ import { hashPassword } from '../../shared/utils/password.util';
 import { SupabaseService } from './supabase.service';
 import { filaACamel } from './supabase-data-client.service';
 import { LicenciaModulosService } from './licencia-modulos.service';
+import { ToastService } from '../../shared/services/toast.service';
+import { capturaEnCurso } from '../utils/estado-version.util';
 import { cargarZonaComercial, establecerZonaComercial } from '../../shared/utils/dia-comercial.util';
 
 const STORAGE_KEY = 'saurix.sesion';
@@ -20,6 +22,8 @@ export function mensajeSinServicio(): string {
 
 /** Supabase Auth: sin respuesta (estado 0) o falla del servidor; no es un rechazo de la contraseña. */
 const sinRespuesta = (e: { name?: string; status?: number }): boolean => e.name === 'AuthRetryableFetchError' || !e.status || e.status >= 500;
+/** El servidor no contestó: no dice nada de la cuenta, así que no es motivo para cerrar la sesión (H2). */
+class ServidorSinRespuesta extends Error {}
 const MODULO_BITACORA = 'Seguridad / Usuarios';
 
 /**
@@ -41,6 +45,7 @@ export class AuthService {
   // así que esta inyección es de un solo sentido y no forma un ciclo.
   private readonly bitacora = inject(BitacoraService);
   private readonly licencia = inject(LicenciaModulosService);
+  private readonly avisos = inject(ToastService);
 
   readonly usuarioActual = signal<Usuario | null>(this.leerSesionGuardada());
 
@@ -62,11 +67,18 @@ export class AuthService {
    * Al arrancar la app: confirma que la sesión de Auth guardada sigue viva
    * y recarga el perfil (rol, activo, vigencia pueden haber cambiado). Si
    * no hay sesión válida, deja la app sin usuario.
+   *
+   * H2: si el servidor no contesta (sin internet, falla temporal) la sesión se conserva; solo se cierra cuando el
+   * servidor responde que ya no vale. Sin respuesta no se puede leer ni guardar nada: cada consulta la valida la base.
    */
   async restaurarSesion(): Promise<void> {
-    const { data } = await this.sb.auth.getSession();
+    // Sin red, renovar la sesión se reintenta durante medio minuto con la pantalla en blanco: no se intenta.
+    if (navigator.onLine === false && this.usuarioActual()) { this.esperarServidor(); return; }
+    const { data, error } = await this.sb.auth.getSession();
     if (!data.session) {
-      this.limpiarSesionLocal();
+      // Sesión por renovar y sin respuesta: Supabase la conserva y la renueva al volver la conexión.
+      if (error && sinRespuesta(error) && this.usuarioActual()) this.esperarServidor();
+      else this.limpiarSesionLocal();
       return;
     }
     try {
@@ -75,10 +87,17 @@ export class AuthService {
       this.establecerSesion(perfil);
       await this.licencia.cargar();
       await cargarZonaComercial(this.sb); // 91.4.3.13 (D-ZONA): zona del día comercial de la empresa
-    } catch {
+    } catch (e) {
+      if (e instanceof ServidorSinRespuesta && this.usuarioActual()) { this.esperarServidor(); return; }
       await this.sb.auth.signOut();
       this.limpiarSesionLocal();
     }
+  }
+
+  /** Se abrió sin servidor: avisa y, al volver la red, recarga una vez para validar la cuenta y leer los datos. */
+  private esperarServidor(): void {
+    this.avisos.advertencia(`${mensajeSinServicio()} Tu sesión sigue abierta.`);
+    window.addEventListener('online', () => { if (!capturaEnCurso()) window.location.reload(); }, { once: true });
   }
 
   /**
@@ -183,13 +202,13 @@ export class AuthService {
   }
 
   private async cargarPerfilSupabase(authUserId: string): Promise<Usuario> {
-    const { data, error } = await this.sb
+    const { data, error, status } = await this.sb
       .schema('seguridad')
       .from('usuario')
       .select('*')
       .eq('auth_user_id', authUserId)
       .maybeSingle();
-    if (error) throw new Error(mensajeSinServicio());
+    if (error) throw new (!status || status >= 500 ? ServidorSinRespuesta : Error)(mensajeSinServicio());
     if (!data) throw new Error('Tu cuenta no tiene un perfil de usuario en Saurix.');
     return filaACamel(data) as unknown as Usuario;
   }
