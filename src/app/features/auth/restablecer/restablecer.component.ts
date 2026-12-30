@@ -18,7 +18,7 @@ import { hashPassword, passwordCumpleMinimo } from '../../../shared/utils/passwo
   standalone: true,
   imports: [ReactiveFormsModule],
   templateUrl: './restablecer.component.html',
-  styleUrl: '../login/login.component.scss',
+  styleUrl: './restablecer.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class RestablecerComponent implements OnInit {

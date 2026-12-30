@@ -1,108 +1,93 @@
-<div class="login-layout">
-  <!-- Panel de bienvenida (se oculta en pantallas angostas) -->
-  <aside class="login-marca" aria-hidden="true">
-    <div class="login-marca-glow"></div>
-    <div class="login-marca-brand">
-      <img class="login-marca-icon" src="brand/saurix-icon-light.png" alt="" />
-      <div class="login-marca-wordmark">SAURI<span>X</span></div>
+<main class="acceso">
+  <!-- Presentación: en celular se reduce al logotipo para dar prioridad al formulario. -->
+  <section class="marca" aria-label="Saurix">
+    <svg class="cubos" viewBox="0 0 405 240" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><path d="M217.0 78.0L288.0 119.0V201.0L217.0 242.0L146.0 201.0V119.0ZM146.0 119.0L217.0 160.0L288.0 119.0M217.0 160.0V242.0M73.0 167.0L136.2 203.5V276.5L73.0 313.0L9.8 276.5V203.5ZM9.8 203.5L73.0 240.0L136.2 203.5M73.0 240.0V313.0M355.0 4.0L419.1 41.0V115.0L355.0 152.0L290.9 115.0V41.0ZM290.9 41.0L355.0 78.0L419.1 41.0M355.0 78.0V152.0M355.0 140.0L438.1 188.0V284.0L355.0 332.0L271.9 284.0V188.0ZM271.9 188.0L355.0 236.0L438.1 188.0M355.0 236.0V332.0" /></svg>
+    <div class="marca-contenido">
+      <div class="logotipo" role="img" aria-label="Saurix">
+        <img src="brand/saurix-icon-light.png" alt="" width="180" height="210" fetchpriority="high" />
+        <span aria-hidden="true">SAURI<b>X</b></span>
+      </div>
+      <p class="eslogan">Tecnología que <b>entiende</b> tu negocio</p>
+      <p class="frase">Controla tu inventario, registra ventas y recibe pedidos en línea.</p>
+      <ul class="modulos">
+        @for (m of modulos; track m.nombre) {<li><app-icono [nombre]="m.icono" [grosor]="1.7" />{{ m.nombre }}</li>}
+      </ul>
     </div>
-    <p class="login-marca-tagline">Tecnología que <span>entiende</span> tu negocio</p>
-    <p class="login-marca-frase">Tu oficina en un solo lugar: documentos, proyectos, inventario y ventas.</p>
-    <ul class="login-marca-modulos">
-      @for (m of modulos; track m.nombre) {
-        <li><span>{{ m.icono }}</span>{{ m.nombre }}</li>
+  </section>
+
+  <section class="formulario">
+    <div class="tarjeta">
+      <h1>{{ modoRecuperar() ? 'Recuperar contraseña' : 'Iniciar sesión' }}</h1>
+      <p class="subtitulo">{{ modoRecuperar() ? 'Te enviamos un enlace para elegir una nueva' : 'Accede a tu cuenta de Saurix' }}</p>
+
+      @if (sinConexion()) {
+        <p class="aviso" role="status"><app-icono nombre="wifi-off" /><span>No hay conexión a internet. Revisa tu red para continuar.</span></p>
       }
-    </ul>
-    <p class="login-marca-version">v{{ version.version }} · {{ version.fecha }}</p>
-  </aside>
 
-  <div class="auth-box">
-    <span class="eyebrow"><img class="eyebrow-icon" src="brand/saurix-icon-dark.png" alt="" /> Saurix</span>
-
-    @if (conexiones.length > 1) {
-      <label class="conexion-select">
-        Empresa
-        <select [value]="conexion.clave" (change)="cambiarConexion($any($event.target).value)">
-          @for (c of conexiones; track c.clave) {
-            <option [value]="c.clave">{{ c.nombre }}</option>
-          }
-        </select>
-      </label>
-    }
-
-    <h1>{{ modoRecuperar() ? 'Recuperar contraseña' : 'Iniciar sesión' }}</h1>
-
-    @if (!modoRecuperar()) {
-      <form [formGroup]="form" (ngSubmit)="entrar()">
-        <label>
-          Usuario
-          <input
-            type="text"
-            formControlName="usuario"
-            placeholder="Usuario o correo"
-            autofocus
-            autocomplete="username"
-          />
+      @if (conexiones.length > 1) {
+        <label class="campo">
+          <span class="etiqueta">Empresa</span>
+          <span class="caja"><select [value]="conexion.clave" (change)="cambiarConexion($any($event.target).value)">
+            @for (c of conexiones; track c.clave) {<option [value]="c.clave">{{ c.nombre }}</option>}
+          </select></span>
         </label>
-        <label>
-          Contraseña
-          <span class="password-campo">
-            <input
-              [type]="verPassword() ? 'text' : 'password'"
-              formControlName="password"
-              autocomplete="current-password"
-              (keydown)="revisarMayusculas($event)"
-              (keyup)="revisarMayusculas($event)"
-              (blur)="bloqMayus.set(false)"
-            />
-            <button
-              type="button"
-              class="password-ojo"
-              [attr.aria-label]="verPassword() ? 'Ocultar contraseña' : 'Ver contraseña'"
-              [title]="verPassword() ? 'Ocultar contraseña' : 'Ver contraseña'"
-              (click)="verPassword.set(!verPassword())"
-            >
-              {{ verPassword() ? '🙈' : '👁️' }}
-            </button>
-          </span>
-          @if (bloqMayus()) {
-            <span class="aviso-mayus" role="status">⇪ Bloq Mayús está activado</span>
-          }
-        </label>
-        <div class="login-fila">
-          <label class="checkbox-inline">
-            <input type="checkbox" formControlName="recordarUsuario" />
-            Recordar usuario
-          </label>
-          <button type="button" class="link-olvide" (click)="abrirRecuperar()">¿Olvidaste tu contraseña?</button>
-        </div>
-        @if (mensajeError()) {
-          <p class="login-error" role="alert">{{ mensajeError() }}</p>
+      }
+
+      <form [formGroup]="form" (ngSubmit)="modoRecuperar() ? enviarRecuperacion() : entrar()" novalidate>
+        @if (!modoRecuperar() || !recuperacionEnviada()) {
+          <div class="campo">
+            <label class="etiqueta" for="usuario">Usuario o correo electrónico</label>
+            <span class="caja" [class.con-error]="faltaUsuario()">
+              <app-icono nombre="user" [grosor]="1.8" />
+              <input #campoUsuario id="usuario" name="username" type="text" formControlName="usuario" autocomplete="username" autocapitalize="none" spellcheck="false"
+                [attr.aria-invalid]="faltaUsuario() || null" [attr.aria-describedby]="faltaUsuario() ? 'error-usuario' : null" (input)="faltaUsuario.set(false)" />
+            </span>
+            @if (faltaUsuario()) {<span class="error-campo" id="error-usuario" role="alert">Escribe tu usuario o correo electrónico.</span>}
+          </div>
         }
-        <button type="submit" class="btn-primary" [disabled]="enviando()">
-          {{ enviando() ? 'Entrando…' : 'Entrar a la Nube' }}
-        </button>
-      </form>
-    } @else {
-      <div class="recuperar">
-        @if (!recuperacionEnviada()) {
-          <p class="hint">Escribe tu usuario o correo y te mandamos un enlace para elegir una contraseña nueva.</p>
-          <label>
-            Usuario o correo
-            <input type="text" [value]="form.controls.usuario.value" (input)="form.controls.usuario.setValue($any($event.target).value)" />
-          </label>
-          <button type="button" class="btn-primary" [disabled]="enviandoRecuperacion()" (click)="enviarRecuperacion()">
-            {{ enviandoRecuperacion() ? 'Enviando…' : 'Enviar enlace' }}
+
+        @if (!modoRecuperar()) {
+          <div class="campo">
+            <label class="etiqueta" for="password">Contraseña</label>
+            <span class="caja" [class.con-error]="faltaPassword()">
+              <app-icono nombre="lock" [grosor]="1.8" />
+              <input #campoPassword id="password" name="password" [type]="verPassword() ? 'text' : 'password'" formControlName="password" autocomplete="current-password" autocapitalize="none" spellcheck="false"
+                [attr.aria-invalid]="faltaPassword() || null" [attr.aria-describedby]="faltaPassword() ? 'error-password' : null" (input)="faltaPassword.set(false)"
+                (keydown)="revisarMayusculas($event)" (keyup)="revisarMayusculas($event)" (mousedown)="revisarMayusculas($event)" (blur)="bloqMayus.set(false)" />
+              <button type="button" class="ojo" [attr.aria-label]="verPassword() ? 'Ocultar contraseña' : 'Mostrar contraseña'" [title]="verPassword() ? 'Ocultar contraseña' : 'Mostrar contraseña'" (click)="verPassword.set(!verPassword())">
+                <app-icono [nombre]="verPassword() ? 'eye-off' : 'eye'" [grosor]="1.8" />
+              </button>
+            </span>
+            @if (faltaPassword()) {<span class="error-campo" id="error-password" role="alert">Escribe tu contraseña.</span>}
+            @if (bloqMayus()) {<span class="mayusculas" role="status"><app-icono nombre="triangle-alert" />Bloq Mayús está activado</span>}
+          </div>
+
+          <div class="opciones">
+            <label class="recordar"><input type="checkbox" name="recordar" formControlName="recordarUsuario" />Recordar usuario</label>
+            <button type="button" class="vinculo" (click)="abrirRecuperar()">¿Olvidaste tu contraseña?</button>
+          </div>
+        }
+
+        @if (mensajeError()) {<p class="aviso aviso-error" role="alert"><app-icono nombre="triangle-alert" /><span>{{ mensajeError() }}</span></p>}
+
+        @if (!modoRecuperar()) {
+          <button type="submit" class="principal" [attr.aria-disabled]="enviando()" [class.ocupado]="enviando()">
+            @if (enviando()) {<span class="giro" aria-hidden="true"></span>Iniciando sesión...} @else {Entrar a Saurix<app-icono nombre="arrow-right" />}
           </button>
         } @else {
-          <p class="recuperar-ok">
-            📧 Si el usuario existe, te enviamos un correo con el enlace. Revisa también tu carpeta de spam.
-          </p>
+          @if (recuperacionEnviada()) {
+            <p class="aviso aviso-bien" role="status"><app-icono nombre="mail-check" /><span>Si el usuario existe, te enviamos un correo con el enlace. Revisa también tu carpeta de spam.</span></p>
+          } @else {
+            <button type="submit" class="principal" [attr.aria-disabled]="enviandoRecuperacion()" [class.ocupado]="enviandoRecuperacion()">
+              @if (enviandoRecuperacion()) {<span class="giro" aria-hidden="true"></span>Enviando...} @else {Enviar enlace}
+            </button>
+          }
+          <button type="button" class="vinculo volver" (click)="cerrarRecuperar()"><app-icono nombre="arrow-left" />Volver a iniciar sesión</button>
         }
-        <button type="button" class="link-olvide" (click)="cerrarRecuperar()">← Volver a iniciar sesión</button>
-      </div>
-    }
+      </form>
 
-    <p class="login-version">Saurix v{{ version.version }} · {{ version.fecha }}</p>
-  </div>
-</div>
+      <p class="version">Saurix v{{ version.version }} · {{ version.fecha }}</p>
+      @if (soporte) {<a class="soporte" [href]="soporte" target="_blank" rel="noopener noreferrer"><app-icono nombre="headphones" />¿Necesitas ayuda?</a>}
+    </div>
+  </section>
+</main>

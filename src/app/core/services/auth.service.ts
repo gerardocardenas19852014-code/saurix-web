@@ -10,6 +10,16 @@ import { LicenciaModulosService } from './licencia-modulos.service';
 import { cargarZonaComercial, establecerZonaComercial } from '../../shared/utils/dia-comercial.util';
 
 const STORAGE_KEY = 'saurix.sesion';
+
+/** 001.05 — el servidor no respondió. No dice nada de la cuenta (V11). */
+export function mensajeSinServicio(): string {
+  return typeof navigator !== 'undefined' && navigator.onLine === false
+    ? 'No hay conexión a internet. Revisa tu red e inténtalo de nuevo.'
+    : 'Saurix no está disponible en este momento. Inténtalo de nuevo en unos minutos.';
+}
+
+/** Supabase Auth: sin respuesta (estado 0) o falla del servidor; no es un rechazo de la contraseña. */
+const sinRespuesta = (e: { name?: string; status?: number }): boolean => e.name === 'AuthRetryableFetchError' || !e.status || e.status >= 500;
 const MODULO_BITACORA = 'Seguridad / Usuarios';
 
 /**
@@ -115,9 +125,11 @@ export class AuthService {
       // Con correo: Supabase Auth directamente (no hay nada que resolver).
       intento = await sb.auth.signInWithPassword({ email: usuario, password: hash });
       if (intento.error) {
+        if (sinRespuesta(intento.error)) throw new Error(mensajeSinServicio());
         const enClaro = await sb.auth.signInWithPassword({ email: usuario, password });
         if (enClaro.error) {
           if (intento.error.status === 429 || enClaro.error.status === 429) throw new Error(demasiados);
+          if (sinRespuesta(enClaro.error)) throw new Error(mensajeSinServicio());
           throw new Error(generico);
         }
         intento = enClaro;
@@ -133,7 +145,7 @@ export class AuthService {
         const estado = (error as { context?: { status?: number } }).context?.status;
         if (estado === 429) throw new Error(demasiados);
         if (estado === 401) throw new Error(generico);
-        throw new Error('No se pudo conectar con el servidor. Revisa tu conexión.');
+        throw new Error(mensajeSinServicio());
       }
       const respuesta = data as { access_token?: string; refresh_token?: string; migrar?: boolean };
       if (!respuesta?.access_token || !respuesta.refresh_token) throw new Error(generico);
@@ -177,7 +189,8 @@ export class AuthService {
       .select('*')
       .eq('auth_user_id', authUserId)
       .maybeSingle();
-    if (error || !data) throw new Error('Tu cuenta no tiene un perfil de usuario en Saurix.');
+    if (error) throw new Error(mensajeSinServicio());
+    if (!data) throw new Error('Tu cuenta no tiene un perfil de usuario en Saurix.');
     return filaACamel(data) as unknown as Usuario;
   }
 

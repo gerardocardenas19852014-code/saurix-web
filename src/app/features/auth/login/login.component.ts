@@ -1,11 +1,12 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, Injector, afterNextRender, inject, signal, viewChild } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
-import { AuthService } from '../../../core/services/auth.service';
-import { ToastService } from '../../../shared/services/toast.service';
+import { AuthService, mensajeSinServicio } from '../../../core/services/auth.service';
 import { CONEXIONES, conexionActual, guardarConexion } from '../../../core/services/conexion';
 import { SupabaseService } from '../../../core/services/supabase.service';
-import { VERSION_APP } from '../../../core/version';
+import { VERSION_APP, enlaceSoporte } from '../../../core/version';
+import { IconoComponent } from '../../../shared/components/icono/icono.component';
+import { NombreIcono } from '../../../shared/components/icono/iconos';
 
 const USUARIO_RECORDADO_KEY = 'saurix.usuarioRecordado';
 
@@ -17,20 +18,19 @@ function leerUsuarioRecordado(): string {
   }
 }
 
-/** Módulos que se muestran en el panel de bienvenida del login. */
-const MODULOS = [
-  { icono: '📚', nombre: 'WikiDocs' },
-  { icono: '🔒', nombre: 'Seguridad' },
-  { icono: '⚙️', nombre: 'Panel de control' },
-  { icono: '📋', nombre: 'Proyectos' },
-  { icono: '📦', nombre: 'Inventario' },
-  { icono: '🧾', nombre: 'Ventas' },
+/** 001.03 — presentación comercial: informativa, no da acceso a nada. */
+const MODULOS: { icono: NombreIcono; nombre: string }[] = [
+  { icono: 'box', nombre: 'Inventario' },
+  { icono: 'ticket', nombre: 'Ventas' },
+  { icono: 'users', nombre: 'Clientes' },
+  { icono: 'store', nombre: 'Tienda en línea' },
 ];
 
+/** 001 — inicio de sesión. La autenticación vive en AuthService; aquí solo se presenta y se informa. */
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, IconoComponent],
   templateUrl: './login.component.html',
   styleUrl: './login.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -39,29 +39,52 @@ export class LoginComponent {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly fb = inject(FormBuilder);
-  private readonly toast = inject(ToastService);
-
+  private readonly injector = inject(Injector);
   private readonly sb = inject(SupabaseService).cliente;
+
   protected readonly conexiones = CONEXIONES;
   protected readonly conexion = conexionActual();
   protected readonly version = VERSION_APP;
+  protected readonly soporte = enlaceSoporte();
   protected readonly modulos = MODULOS;
 
   protected readonly enviando = signal(false);
   protected readonly mensajeError = signal('');
+  /** Campos vacíos al intentar entrar; se limpian al escribir. */
+  protected readonly faltaUsuario = signal(false);
+  protected readonly faltaPassword = signal(false);
   protected readonly verPassword = signal(false);
   protected readonly bloqMayus = signal(false);
+  protected readonly sinConexion = signal(typeof navigator !== 'undefined' && navigator.onLine === false);
 
-  // ¿Olvidaste tu contraseña? (solo Nube)
+  // ¿Olvidaste tu contraseña?
   protected readonly modoRecuperar = signal(false);
   protected readonly enviandoRecuperacion = signal(false);
   protected readonly recuperacionEnviada = signal(false);
+
+  private readonly campoUsuario = viewChild<ElementRef<HTMLInputElement>>('campoUsuario');
+  private readonly campoPassword = viewChild<ElementRef<HTMLInputElement>>('campoPassword');
 
   protected readonly form = this.fb.nonNullable.group({
     usuario: [leerUsuarioRecordado(), Validators.required],
     password: ['', Validators.required],
     recordarUsuario: [leerUsuarioRecordado() !== ''],
   });
+
+  constructor() {
+    this.enfocar();
+  }
+
+  /** Con el usuario ya recordado, el cursor va a la contraseña. */
+  private enfocar(): void {
+    afterNextRender(() => {
+      const conUsuario = this.form.controls.usuario.value.trim() !== '';
+      ((conUsuario && this.campoPassword()) || this.campoUsuario())?.nativeElement.focus({ preventScroll: true });
+    }, { injector: this.injector });
+  }
+
+  @HostListener('window:online') protected conRed(): void { this.sinConexion.set(false); }
+  @HostListener('window:offline') protected sinRed(): void { this.sinConexion.set(true); }
 
   /** Cambia de proyecto de Supabase (solo aparece si hay más de uno). */
   cambiarConexion(clave: string): void {
@@ -71,21 +94,22 @@ export class LoginComponent {
     window.location.reload();
   }
 
-  /** Detecta Bloq Mayús mientras se escribe la contraseña. */
-  revisarMayusculas(evento: KeyboardEvent): void {
-    if (typeof evento.getModifierState === 'function') {
-      this.bloqMayus.set(evento.getModifierState('CapsLock'));
-    }
+  /** Detecta Bloq Mayús al escribir o hacer clic en la contraseña. */
+  revisarMayusculas(evento: KeyboardEvent | MouseEvent): void {
+    // El autocompletado del navegador dispara «keydown» sin esta función.
+    if (typeof evento.getModifierState === 'function') this.bloqMayus.set(evento.getModifierState('CapsLock'));
   }
 
   entrar(): void {
+    if (this.enviando()) return; // doble clic o Enter repetido: una sola solicitud
     this.mensajeError.set('');
-    if (this.form.invalid) {
-      this.form.markAllAsTouched();
-      this.mensajeError.set('Captura el usuario y la contraseña para continuar.');
+    const { usuario, password, recordarUsuario } = this.form.getRawValue();
+    this.faltaUsuario.set(!usuario.trim());
+    this.faltaPassword.set(!password);
+    if (this.faltaUsuario() || this.faltaPassword()) {
+      (this.faltaUsuario() ? this.campoUsuario() : this.campoPassword())?.nativeElement.focus();
       return;
     }
-    const { usuario, password, recordarUsuario } = this.form.getRawValue();
     this.enviando.set(true);
     this.auth.iniciarSesion(usuario, password).subscribe({
       next: () => {
@@ -95,26 +119,32 @@ export class LoginComponent {
         } catch {
           /* localStorage no disponible; se ignora */
         }
-        this.router.navigateByUrl('/modulos');
+        void this.router.navigateByUrl('/modulos');
       },
       error: (error: Error) => {
         this.enviando.set(false);
-        const mensaje = error.message || 'No fue posible iniciar sesión.';
-        this.mensajeError.set(mensaje);
-        this.toast.error(mensaje);
+        this.mensajeError.set(error.message || 'No fue posible iniciar sesión.');
+        afterNextRender(() => this.campoPassword()?.nativeElement.select(), { injector: this.injector });
       },
     });
   }
 
   // ── ¿Olvidaste tu contraseña? ─────────────────────────────────────
   abrirRecuperar(): void {
-    this.mensajeError.set('');
+    this.limpiarAvisos();
     this.recuperacionEnviada.set(false);
     this.modoRecuperar.set(true);
+    afterNextRender(() => this.campoUsuario()?.nativeElement.focus({ preventScroll: true }), { injector: this.injector });
   }
 
   cerrarRecuperar(): void {
+    this.limpiarAvisos();
     this.modoRecuperar.set(false);
+    this.enfocar();
+  }
+
+  private limpiarAvisos(): void {
+    this.mensajeError.set(''); this.faltaUsuario.set(false); this.faltaPassword.set(false);
   }
 
   /**
@@ -123,20 +153,22 @@ export class LoginComponent {
    * usuario, para no revelar qué cuentas hay.
    */
   async enviarRecuperacion(): Promise<void> {
+    if (this.enviandoRecuperacion()) return;
+    this.mensajeError.set('');
     const usuario = this.form.controls.usuario.value.trim();
-    if (!usuario) {
-      this.toast.error('Escribe tu usuario o correo.');
-      return;
-    }
-    if (!this.sb) return;
+    this.faltaUsuario.set(!usuario);
+    if (!usuario) { this.campoUsuario()?.nativeElement.focus(); return; }
     this.enviandoRecuperacion.set(true);
     try {
       // El correo se resuelve en el servidor (Edge acceso-usuarios); la respuesta es la misma exista o no la cuenta.
       const destino = new URL('restablecer', document.baseURI).href;
-      await this.sb.functions.invoke('acceso-usuarios', { body: { accion: 'recuperar', usuario, redirectTo: destino } });
-      this.recuperacionEnviada.set(true);
+      const { error } = await this.sb.functions.invoke('acceso-usuarios', { body: { accion: 'recuperar', usuario, redirectTo: destino } });
+      const estado = error ? ((error as { context?: { status?: number } }).context?.status ?? 0) : 200;
+      if (estado === 429) this.mensajeError.set('Demasiados intentos. Espera unos minutos e inténtalo de nuevo.');
+      else if (estado === 0 || estado >= 500) this.mensajeError.set(mensajeSinServicio());
+      else this.recuperacionEnviada.set(true);
     } catch {
-      this.toast.error('No se pudo enviar el correo. Intenta más tarde.');
+      this.mensajeError.set(mensajeSinServicio());
     } finally {
       this.enviandoRecuperacion.set(false);
     }

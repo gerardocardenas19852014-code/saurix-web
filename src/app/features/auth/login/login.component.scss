@@ -1,249 +1,153 @@
-/* Base de la tarjeta en src/styles.scss (.auth-box). */
+@use '../identidad' as id;
 
-/* ── Distribución: panel de marca + tarjeta ─────────────────────── */
-.login-layout {
-  min-height: 100vh;
-  display: grid;
-  grid-template-columns: minmax(320px, 1fr) minmax(360px, 520px);
-  align-items: stretch;
-}
+:host { @include id.identidad; --fondo: #eaf3f1; }
+@include id.sin-movimiento;
 
-.login-marca {
-  position: relative;
-  overflow: hidden;
-  background: var(--ink, #0d1b2a);
+button { font: inherit; cursor: pointer; }
+
+.acceso { min-height: 100dvh; display: grid; grid-template-columns: 54.1% minmax(0, 1fr); background: var(--fondo); }
+
+// ── Presentación ────────────────────────────────────────────────────
+.marca {
+  position: relative; overflow: hidden; display: grid; align-items: center;
+  padding: max(32px, calc(60 * var(--u))) 5.7% max(32px, calc(60 * var(--u))) 10.4%;
   color: #fff;
-  padding: 72px 56px 32px;
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
-  isolation: isolate;
-}
-
-/* Resplandor decorativo — dos manchas de color de marca que flotan muy
-   lento detrás del contenido. Puramente visual (aria-hidden en el <aside>),
-   así que la animación se desactiva sin problema con reduced-motion. */
-.login-marca-glow {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
   background:
-    radial-gradient(480px 480px at 12% -8%, rgba(107, 163, 104, 0.35), transparent 60%),
-    radial-gradient(420px 420px at 108% 38%, rgba(107, 163, 104, 0.22), transparent 65%),
-    radial-gradient(600px 600px at 50% 120%, rgba(107, 163, 104, 0.14), transparent 60%);
-  animation: login-glow-flotar 16s ease-in-out infinite;
+    radial-gradient(75% 55% at 8% -4%, rgba(28, 110, 84, .42), transparent 72%),
+    radial-gradient(55% 40% at 100% 88%, rgba(16, 92, 78, .3), transparent 75%),
+    #091b2c;
 }
-@keyframes login-glow-flotar {
-  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-  50% { transform: translate3d(-2%, 2%, 0) scale(1.06); }
+.cubos { position: absolute; right: 0; bottom: 0; width: 44.8%; height: auto; color: #35a873; opacity: .5; pointer-events: none; }
+.marca-contenido { position: relative; }
+.logotipo { display: flex; align-items: center; gap: max(14px, calc(26 * var(--u))); margin-left: calc(6 * var(--u)); }
+.logotipo img { width: auto; height: max(56px, calc(100 * var(--u))); }
+.logotipo span { font-weight: 800; font-size: max(2.4rem, calc(71 * var(--u))); line-height: 1; letter-spacing: -.01em; }
+b { font-weight: inherit; color: var(--menta); }
+.eslogan {
+  max-width: 11.6em; margin: max(24px, calc(38 * var(--u))) 0 0; font-weight: 700; font-size: max(1.9rem, calc(55 * var(--u))); line-height: 1.17; letter-spacing: -.015em;
+}
+.frase { max-width: 25em; margin: max(10px, calc(14 * var(--u))) 0 0; color: #b4c0ca; font-size: max(1.05rem, calc(26 * var(--u))); line-height: 1.32; }
+.modulos {
+  display: grid; grid-template-columns: 1fr 1fr; gap: max(12px, calc(16 * var(--u))); max-width: calc(645 * var(--u));
+  min-width: min(100%, 430px); margin: max(24px, calc(42 * var(--u))) 0 0; padding: 0; list-style: none;
+}
+.modulos li {
+  display: flex; align-items: center; gap: max(12px, calc(22 * var(--u))); min-height: max(54px, calc(78 * var(--u)));
+  padding: 6px max(10px, calc(18 * var(--u))) 6px max(14px, calc(32 * var(--u)));
+  border: 1px solid rgba(178, 205, 222, .5); border-radius: 13px; background: #15293b; font-weight: 500; font-size: max(1rem, calc(24 * var(--u))); line-height: 1.15; letter-spacing: -.01em;
+}
+.modulos app-icono { color: var(--menta); font-size: max(1.6rem, calc(48 * var(--u))); }
+
+// ── Formulario ──────────────────────────────────────────────────────
+.formulario { display: grid; place-items: center; padding: 28px max(20px, 4%); }
+.tarjeta {
+  width: 100%; max-width: max(440px, calc(632 * var(--u)));
+  padding: max(26px, calc(48 * var(--u))) max(24px, calc(47 * var(--u))) max(18px, calc(32 * var(--u)));
+  background: var(--tarjeta); border-radius: 18px; box-shadow: 0 14px 40px -14px rgba(12, 40, 48, .24), 0 2px 8px rgba(12, 40, 48, .05);
+}
+h1 { margin: 0; color: var(--texto); font-weight: 700; font-size: max(1.75rem, calc(49 * var(--u))); line-height: 1.15; letter-spacing: -.02em; }
+.subtitulo { margin: max(4px, calc(8 * var(--u))) 0 0; color: var(--texto-2); font-size: max(1rem, calc(24 * var(--u))); }
+form { display: grid; gap: max(16px, calc(26 * var(--u))); margin-top: max(18px, calc(30 * var(--u))); }
+.campo { display: grid; gap: max(6px, calc(11 * var(--u))); min-width: 0; }
+form ~ .campo, .aviso + .campo, .subtitulo + .campo { margin-top: 18px; }
+.etiqueta { font-weight: 500; font-size: max(.95rem, calc(22 * var(--u))); color: var(--texto); }
+.caja {
+  display: flex; align-items: center; min-height: max(48px, calc(62 * var(--u))); padding-left: max(12px, calc(19 * var(--u)));
+  border: 1.5px solid var(--borde-control); border-radius: 10px; background: #fff; transition: border-color .18s ease, box-shadow .18s ease;
+  > app-icono { color: #46525e; font-size: max(1.35rem, calc(35 * var(--u))); }
+  &:hover { border-color: #55656f; }
+  &:focus-within { border-color: var(--verde); box-shadow: 0 0 0 3px rgba(8, 122, 80, .22); }
+  &.con-error { border-color: var(--peligro); }
+  &.con-error:focus-within { box-shadow: 0 0 0 3px rgba(179, 38, 30, .18); }
+}
+.caja input, .caja select {
+  flex: 1 1 auto; align-self: stretch; width: 100%; min-width: 0; padding: 0 12px; border: 0; border-radius: 9px; outline: 0; background: transparent;
+  color: var(--texto); font: 500 max(1rem, calc(23 * var(--u))) / 1.3 'Montserrat', 'Segoe UI', system-ui, sans-serif;
+  &:-webkit-autofill { -webkit-text-fill-color: var(--texto); box-shadow: 0 0 0 100px #fff inset; caret-color: var(--texto); }
+}
+.ojo {
+  display: grid; place-items: center; flex: 0 0 auto; width: max(46px, calc(66 * var(--u))); align-self: stretch; padding: 0; border: 0; border-radius: 9px; background: transparent;
+  color: #46525e; font-size: max(1.35rem, calc(36 * var(--u)));
+  &:hover { color: var(--verde); }
+  &:focus-visible { @include id.foco; outline-offset: -3px; }
+}
+.error-campo, .mayusculas { font-size: max(.875rem, calc(19 * var(--u))); font-weight: 500; line-height: 1.3; }
+.error-campo { color: var(--peligro); }
+.mayusculas { display: flex; align-items: center; gap: 8px; color: #8a4b00; }
+
+.opciones { display: flex; align-items: center; justify-content: space-between; gap: 4px 16px; flex-wrap: wrap; font-size: max(.92rem, calc(21 * var(--u))); }
+.recordar { display: inline-flex; align-items: center; gap: max(10px, calc(17 * var(--u))); min-height: 36px; cursor: pointer; }
+.recordar input { width: max(18px, calc(26 * var(--u))); height: max(18px, calc(26 * var(--u))); margin: 0; accent-color: var(--verde); cursor: pointer; &:focus-visible { @include id.foco; } }
+.vinculo {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0; border: 0; border-radius: 6px; background: transparent;
+  color: var(--verde-hover); font-weight: 500; font-size: inherit; text-decoration: underline; text-underline-offset: 3px;
+  &:hover { color: #054a2f; }
+  &:focus-visible { @include id.foco; }
+}
+.volver { justify-self: center; font-size: max(.95rem, calc(21 * var(--u))); }
+
+.principal {
+  display: flex; align-items: center; justify-content: center; gap: max(10px, calc(18 * var(--u))); width: 100%; min-height: max(50px, calc(62 * var(--u)));
+  border: 0; border-radius: 10px; background: #046a3c; color: #fff; font-weight: 600; font-size: max(1.05rem, calc(26 * var(--u)));
+  transition: background-color .18s ease, box-shadow .18s ease;
+  app-icono { font-size: 1.25em; transition: translate .18s ease; }
+  &:hover { background: #035430; box-shadow: 0 8px 18px -8px rgba(4, 84, 48, .6); app-icono { translate: 4px 0; } }
+  &:active { background: #02462a; }
+  &:focus-visible { @include id.foco; }
+  &.ocupado { background: #3f7f62; box-shadow: none; cursor: progress; }
+}
+.giro { width: 1.1em; height: 1.1em; border: 2.5px solid rgba(255, 255, 255, .45); border-top-color: #fff; border-radius: 50%; animation: giro .8s linear infinite; }
+@keyframes giro { to { rotate: 360deg; } }
+
+.aviso {
+  display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 12px 14px; border-radius: 10px; background: #fff4dc; color: #6b3d00;
+  font-size: max(.92rem, calc(20 * var(--u))); font-weight: 500; line-height: 1.4;
+  app-icono { font-size: 1.35em; margin-top: .02em; }
+}
+.subtitulo + .aviso { margin-top: 16px; }
+.aviso-error { background: #fdecea; color: #8c1d18; }
+.aviso-bien { background: #e3f5ea; color: #06492d; }
+
+.version { margin: max(18px, calc(28 * var(--u))) 0 0; padding-top: max(12px, calc(14 * var(--u))); border-top: 1px solid #c9d2d3; color: var(--texto-2); font-size: max(.85rem, calc(20 * var(--u))); text-align: center; }
+.soporte {
+  display: flex; align-items: center; justify-content: center; gap: 8px; width: fit-content; min-height: 40px; margin: 4px auto 0; border-radius: 6px;
+  color: var(--verde-hover); font-size: max(.88rem, calc(20 * var(--u))); font-weight: 600; text-decoration: none;
+  &:hover { text-decoration: underline; }
+  &:focus-visible { @include id.foco; }
 }
 
-.login-marca-brand,
-.login-marca-tagline,
-.login-marca-frase,
-.login-marca-modulos,
-.login-marca-version {
-  position: relative;
-  z-index: 1;
-}
-
-.login-marca-brand {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  animation: login-marca-aparecer 0.6s ease-out both;
-}
-.login-marca-icon {
-  width: 58px;
-  height: auto;
-  flex: 0 0 auto;
-  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.35));
-}
-.login-marca-wordmark {
-  font-family: 'Montserrat', sans-serif;
-  font-size: 40px;
-  font-weight: 800;
-  letter-spacing: 0.01em;
-  line-height: 1;
-  span { color: var(--client, #6ba368); }
-}
-
-.login-marca-tagline {
-  margin: 0;
-  font-family: 'Montserrat', sans-serif;
-  font-size: 16px;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-  opacity: 0.78;
-  animation: login-marca-aparecer 0.6s ease-out 0.08s both;
-  span { color: var(--client, #6ba368); font-weight: 700; }
-}
-
-.login-marca-frase {
-  margin: 0;
-  max-width: 440px;
-  font-size: 18px;
-  line-height: 1.5;
-  opacity: 0.85;
-  animation: login-marca-aparecer 0.6s ease-out 0.16s both;
-}
-.login-marca-modulos {
-  list-style: none;
-  margin: 8px 0 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  max-width: 480px;
-  animation: login-marca-aparecer 0.6s ease-out 0.24s both;
-  li {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 14px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    font-size: 14px;
-    transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
-    &:hover {
-      background: rgba(107, 163, 104, 0.18);
-      border-color: rgba(107, 163, 104, 0.4);
-      transform: translateY(-1px);
-    }
-  }
-}
-.login-marca-version {
-  margin: auto 0 0;
-  font-family: 'Montserrat', sans-serif;
-  font-size: 12px;
-  opacity: 0.55;
-}
-
-@keyframes login-marca-aparecer {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .login-marca-glow { animation: none; }
-  .login-marca-brand, .login-marca-tagline, .login-marca-frase, .login-marca-modulos {
-    animation: none;
-  }
-}
-
-/* Marca pequeña (ícono + "Saurix") sobre la tarjeta de formulario — mismo
-   span.eyebrow que se usa en otras pantallas, aquí con el ícono a la
-   izquierda; el encapsulamiento de componente evita que esto afecte a los
-   demás usos de .eyebrow en el resto de la app. */
-.auth-box .eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.eyebrow-icon {
-  width: 16px;
-  height: auto;
-}
-
-.login-layout .auth-box {
-  margin: 56px auto;
-  width: calc(100% - 48px);
-  align-self: start;
-}
-
+// ── Tableta y celular: primero el formulario ────────────────────────
 @media (max-width: 900px) {
-  .login-layout { grid-template-columns: 1fr; }
-  .login-marca { display: none; }
+  .acceso { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .marca { padding: 24px 20px 20px; }
+  .cubos { width: 170px; opacity: .35; }
+  .marca-contenido { display: grid; justify-items: center; text-align: center; }
+  .logotipo { margin: 0; gap: 12px; }
+  .logotipo img { height: 48px; }
+  .logotipo span { font-size: 2.1rem; }
+  .eslogan { max-width: none; margin-top: 8px; font-size: 1.05rem; font-weight: 600; letter-spacing: 0; }
+  .frase, .modulos { display: none; }
+  .formulario { align-items: start; padding: 20px 16px 24px; }
+  .tarjeta { padding: 24px 20px 16px; }
 }
-
-.auth-box h1 { margin-top: 18px; }
-
-/* ── Formulario ─────────────────────────────────────────────────── */
-.auth-box label.checkbox-inline {
-  flex-direction: row;
-  align-items: center;
-  justify-content: flex-start;
-  width: fit-content;
-  cursor: pointer;
+// Celular bajo (320 × 568): cabe el formulario completo sin desplazarse.
+@media (max-width: 900px) and (max-height: 640px) {
+  .marca { padding: 14px 16px 12px; }
+  .logotipo img { height: 38px; }
+  .logotipo span { font-size: 1.7rem; }
+  .eslogan { display: none; }
+  .formulario { padding: 12px 12px 16px; }
+  .tarjeta { padding: 16px 18px 12px; }
+  .subtitulo { margin-top: 2px; }
+  form { gap: 10px; margin-top: 12px; }
+  .campo { gap: 4px; }
+  .opciones { gap: 0 16px; }
 }
-.auth-box label.checkbox-inline input {
-  width: auto;
-  margin: 0;
+// Teclado virtual o celular horizontal: el logotipo cede el espacio.
+@media (max-width: 900px) and (max-height: 520px) {
+  .marca { padding: 10px 16px 8px; }
+  .logotipo img { height: 30px; }
+  .logotipo span { font-size: 1.4rem; }
+  .eslogan, .cubos { display: none; }
+  .formulario { padding-top: 12px; }
 }
-
-.password-campo {
-  position: relative;
-  display: block;
-  input { width: 100%; padding-right: 44px; }
-}
-.password-ojo {
-  position: absolute;
-  top: 50%;
-  right: 6px;
-  transform: translateY(-50%);
-  border: 0;
-  background: transparent;
-  font-size: 18px;
-  line-height: 1;
-  padding: 6px;
-  cursor: pointer;
-  border-radius: 6px;
-  &:hover { background: rgba(0, 0, 0, 0.06); }
-}
-.aviso-mayus {
-  font-family: 'Montserrat', sans-serif;
-  font-size: 12px;
-  font-weight: 600;
-  color: #b45309;
-}
-
-.login-fila {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.link-olvide {
-  border: 0;
-  background: transparent;
-  padding: 0;
-  font: inherit;
-  font-size: 13px;
-  color: #2e7d5b;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.login-error {
-  margin: -2px 0 0;
-  color: var(--danger);
-  font-size: 13px;
-  line-height: 1.4;
-}
-.recuperar {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  margin-top: 18px;
-  .hint { margin: 0; }
-}
-.recuperar-ok {
-  margin: 0;
-  padding: 12px;
-  border-radius: 10px;
-  background: rgba(46, 125, 91, 0.1);
-  font-size: 14px;
-  line-height: 1.5;
-}
-
-.login-version {
-  margin: 22px 0 0;
-  text-align: center;
-  font-family: 'Montserrat', sans-serif;
-  font-size: 11px;
-  opacity: 0.5;
-}
-
-.login-layout-simple { grid-template-columns: 1fr; }

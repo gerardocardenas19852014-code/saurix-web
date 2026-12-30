@@ -1,4 +1,8 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router } from '@angular/router';
+import { filter, map } from 'rxjs';
+import { environment } from '../../../../environments/environment';
 import { CONEXIONES, conexionActual } from '../../../core/services/conexion';
 import { SupabaseService } from '../../../core/services/supabase.service';
 
@@ -25,13 +29,13 @@ interface EmpresaSesion {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="ambiente-franja" [class.soporte]="empresa()?.es_soporte" aria-hidden="true"></div>
-    <div class="ambiente-etiqueta" [class.soporte]="empresa()?.es_soporte" role="status" [attr.title]="detalle">
+    @if (etiqueta()) {<div class="ambiente-etiqueta" [class.soporte]="empresa()?.es_soporte" role="status" [attr.title]="detalle">
       {{ empresa()?.es_soporte ? '🛟 SOPORTE' : '☁️ NUBE' }}
       <span class="ambiente-sub">{{ subtitulo() }}</span>
       @if (empresa()?.es_soporte) {
         <button type="button" class="ambiente-salir" (click)="salirDeSoporte()">Volver a mi empresa</button>
       }
-    </div>
+    </div>}
   `,
   styles: `
     :host { display: contents; }
@@ -64,6 +68,12 @@ export class IndicadorAmbienteComponent implements OnInit {
   private readonly sb = inject(SupabaseService).cliente;
 
   protected readonly empresa = signal<EmpresaSesion | null>(null);
+  private readonly ventana = toSignal(
+    inject(Router).events.pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd), map((e) => e.urlAfterRedirects.split(/[/?#]/)[1] ?? '')),
+    { initialValue: null },
+  );
+  /** 001.06 — el inicio de sesión no muestra datos técnicos, salvo en ambientes de prueba. */
+  protected readonly etiqueta = computed(() => this.ventana() !== null && (!environment.production || this.ventana() !== 'login'));
 
   protected subtitulo(): string {
     const partes: string[] = [];

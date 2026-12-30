@@ -1,0 +1,14 @@
+/* Apariencia de siempre de «Nueva contraseña». Antes la tomaba de login.component.scss, que cambió con la identidad 2027 (001).
+   Base de la tarjeta en src/styles.scss (.auth-box). */
+.login-layout { min-height: 100vh; display: grid; grid-template-columns: 1fr; align-items: stretch; }
+.login-layout .auth-box { margin: 56px auto; width: calc(100% - 48px); align-self: start; }
+.auth-box h1 { margin-top: 18px; }
+.auth-box .eyebrow { display: inline-flex; align-items: center; gap: 6px; }
+.eyebrow-icon { width: 16px; height: auto; }
+.password-campo { position: relative; display: block; input { width: 100%; padding-right: 44px; } }
+.password-ojo {
+  position: absolute; top: 50%; right: 6px; transform: translateY(-50%); border: 0; background: transparent;
+  font-size: 18px; line-height: 1; padding: 6px; cursor: pointer; border-radius: 6px;
+  &:hover { background: rgba(0, 0, 0, 0.06); }
+}
+.login-error { margin: -2px 0 0; color: var(--danger); font-size: 13px; line-height: 1.4; }

@@ -1,0 +1,38 @@
+// Identidad visual Saurix 2027 — solo para el inicio de sesión y el panel de módulos (001 y 002). Las variables viven en
+// el :host de cada ventana: no llegan a las demás.
+//
+// --u es «1 px del diseño aprobado» (lienzo de 1672 × 941): todo escala junto en escritorio. Los textos usan max() con un
+// mínimo en rem para que sigan siendo legibles y crezcan con el zoom del navegador.
+@mixin identidad {
+  --marino: #0c1d2b;
+  --marino-2: #15293b;
+  --verde: #087a50;
+  --verde-hover: #086542;
+  --menta: #65e58d;
+  --fondo: #f0f6f5;
+  --tarjeta: #fff;
+  --texto: #0c1d2b;
+  --texto-2: #536273;
+  --borde: #dce5e3;
+  --borde-control: #8494a1;
+  --foco: #0b8a5a;
+  --peligro: #b3261e;
+  --u: clamp(0.72px, min(calc(100vw / 1672), calc(100dvh / 941)), 1.06px);
+
+  display: block;
+  color: var(--texto);
+  font-family: 'Montserrat', 'Segoe UI', system-ui, sans-serif;
+  line-height: 1.35;
+  -webkit-font-smoothing: antialiased;
+}
+
+@mixin foco($color: var(--foco)) {
+  outline: 3px solid $color;
+  outline-offset: 2px;
+}
+
+@mixin sin-movimiento {
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }
+}
