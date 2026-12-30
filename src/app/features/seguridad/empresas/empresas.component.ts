@@ -13,6 +13,7 @@ import type { ModoTienda } from '../../tienda/tienda.model';
 import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { AlmacenamientoEmpresaComponent } from './almacenamiento-empresa.component';
 import { funcionNoDisponible, ZONAS_HORARIAS_MEXICO } from '../../../shared/utils/dia-comercial.util';
+import { AyudaComponent } from '../../../shared/components/ayuda/ayuda.component';
 
 /** Nombre de cada día, en el mismo orden/índice que Date.getDay() en JS
  *  (0 = domingo) — así horarioAtencion[].dia se puede usar directo para
@@ -192,7 +193,7 @@ export interface Empresa {
 @Component({
   selector: 'app-empresas',
   standalone: true,
-  imports: [ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent, AlmacenamientoEmpresaComponent],
+  imports: [AyudaComponent, ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent, AlmacenamientoEmpresaComponent],
   templateUrl: './empresas.component.html',
   styleUrl: './empresas.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

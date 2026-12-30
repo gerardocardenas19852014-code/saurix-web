@@ -13,6 +13,7 @@ import {
   TIPOS_SELECCION_OPCION,
   TipoSeleccionOpcion,
 } from '../producto-opcion.model';
+import { AyudaComponent } from '../../../../shared/components/ayuda/ayuda.component';
 
 /** Un grupo con sus valores ya anidados — solo para pintar la pantalla;
  *  en la base siguen siendo 2 tablas aparte (ver producto-opcion.model.ts). */
@@ -34,7 +35,7 @@ interface GrupoConValores extends ProductoOpcionGrupo {
 @Component({
   selector: 'app-opciones-producto',
   standalone: true,
-  imports: [ReactiveFormsModule, ConfirmDialogComponent],
+  imports: [AyudaComponent, ReactiveFormsModule, ConfirmDialogComponent],
   templateUrl: './opciones-producto.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

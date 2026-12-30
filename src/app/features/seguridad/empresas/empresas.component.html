@@ -96,13 +96,7 @@
             <label>
               <span class="label-con-tip">
                 Clave
-                <!-- info-tip-abajo: este es el primer campo de la pestaña General, pegado
-                     a .tab-bar sin espacio arriba -- abre hacia abajo en vez de hacia
-                     arriba para no quedar recortado/oculto contra las pestañas (ver
-                     mandato "Reacomodar elemento negro en Nueva empresa", nov-2026, y el
-                     comentario de .info-tip-abajo en styles.scss). Contenido y
-                     funcionalidad del tooltip sin cambios. -->
-                <button type="button" class="info-tip info-tip-abajo" aria-label="Más información"><span class="info-tip-texto">Minúsculas, números o guiones. No se puede cambiar después.</span></button>
+                <app-ayuda>Minúsculas, números o guiones. No se puede cambiar después.</app-ayuda>
               </span>
               <input type="text" class="form-control" formControlName="clave" placeholder="p.ej. acme" />
             </label>
@@ -117,7 +111,7 @@
             <label>
               <span class="label-con-tip">
                 Máximo de usuarios
-                <button type="button" class="info-tip" aria-label="Más información"><span class="info-tip-texto">Vacío = sin límite. Al llegar al tope, no se pueden dar de alta más usuarios.</span></button>
+                <app-ayuda>Vacío = sin límite. Al llegar al tope, no se pueden dar de alta más usuarios.</app-ayuda>
               </span>
               <input type="number" class="form-control" formControlName="maxUsuarios" min="1" placeholder="Sin límite" />
             </label>
@@ -125,7 +119,7 @@
               <label>
                 <span class="label-con-tip">
                   Zona horaria del día comercial
-                  <button type="button" class="info-tip" aria-label="Más información"><span class="info-tip-texto">Define en qué día cae cada venta y movimiento (Kardex, Historial, tablero), sin importar el dispositivo. Vacío = Ciudad de México.</span></button>
+                  <app-ayuda>Define en qué día cae cada venta y movimiento (Kardex, Historial, tablero), sin importar el dispositivo. Vacío = Ciudad de México.</app-ayuda>
                 </span>
                 <select class="form-control" formControlName="zonaHoraria">
                   <option value="">Predeterminada (Ciudad de México)</option>
@@ -206,7 +200,7 @@
               <label>
                 <span class="label-con-tip">
                   Teléfono para pedidos (WhatsApp)
-                  <button type="button" class="info-tip" aria-label="Más información"><span class="info-tip-texto">Incluye código de país, sin espacios ni signos, para que el enlace de WhatsApp funcione (p.ej. 521xxxxxxxxxx para México).</span></button>
+                  <app-ayuda>Incluye código de país, sin espacios ni signos, para que el enlace de WhatsApp funcione (p.ej. 521xxxxxxxxxx para México).</app-ayuda>
                 </span>
                 <input type="text" class="form-control" formControlName="telefonoPedidos" maxlength="30" placeholder="p.ej. 521xxxxxxxxxx" />
               </label>
@@ -217,7 +211,7 @@
               <label>
                 <span class="label-con-tip">
                   Pedido mínimo (opcional)
-                  <button type="button" class="info-tip" aria-label="Más información"><span class="info-tip-texto">Vacío = sin mínimo. Si lo pones, el cliente no puede enviar su pedido hasta llegar a ese total.</span></button>
+                  <app-ayuda>Vacío = sin mínimo. Si lo pones, el cliente no puede enviar su pedido hasta llegar a ese total.</app-ayuda>
                 </span>
                 <input type="number" class="form-control" formControlName="pedidoMinimo" min="0" step="0.01" placeholder="Sin mínimo" />
               </label>
@@ -302,7 +296,7 @@
               <label>
                 <span class="label-con-tip">
                   Precio por km
-                  <button type="button" class="info-tip" aria-label="Más información"><span class="info-tip-texto">Vacío = envío por distancia desactivado (no se muestra en la tienda).</span></button>
+                  <app-ayuda>Vacío = envío por distancia desactivado (no se muestra en la tienda).</app-ayuda>
                 </span>
                 <input type="number" class="form-control" formControlName="envioPrecioKm" min="0" step="0.01" placeholder="Desactivado" />
               </label>
@@ -313,14 +307,14 @@
               <label>
                 <span class="label-con-tip">
                   Radio máximo de entrega en km (opcional)
-                  <button type="button" class="info-tip" aria-label="Más información"><span class="info-tip-texto">Si el cliente está más lejos Y tienes otra modalidad activada (recolección o plataforma), la tienda le ofrece cambiar de modalidad; si no tienes ninguna otra, solo se lo advierte, igual que antes.</span></button>
+                  <app-ayuda>Si el cliente está más lejos Y tienes otra modalidad activada (recolección o plataforma), la tienda le ofrece cambiar de modalidad; si no tienes ninguna otra, solo se lo advierte, igual que antes.</app-ayuda>
                 </span>
                 <input type="number" class="form-control" formControlName="envioDistanciaMaximaKm" min="0" step="0.1" placeholder="Sin límite" />
               </label>
               <label>
                 <span class="label-con-tip">
                   Cantidad mínima de productos para entrega a domicilio (opcional)
-                  <button type="button" class="info-tip" aria-label="Más información"><span class="info-tip-texto">Es una CANTIDAD de piezas en el carrito, no un monto en dinero. Distinto del "Pedido mínimo" general de la pestaña Tienda pública. Aplica si el cliente elige "Envío del negocio" o "Envío por plataforma" (cualquiera de sus 2 variantes) — si elige "Pasar a recoger", nunca se exige. Vacío = sin mínimo específico.</span></button>
+                  <app-ayuda>Es una CANTIDAD de piezas en el carrito, no un monto en dinero. Distinto del "Pedido mínimo" general de la pestaña Tienda pública. Aplica si el cliente elige "Envío del negocio" o "Envío por plataforma" (cualquiera de sus 2 variantes) — si elige "Pasar a recoger", nunca se exige. Vacío = sin mínimo específico.</app-ayuda>
                 </span>
                 <input type="number" class="form-control" formControlName="envioPropioPedidoMinimo" min="0" step="1" placeholder="Sin mínimo" />
               </label>
@@ -408,7 +402,7 @@
               <input type="checkbox" formControlName="colorTextoBannerActivo" />
               <span class="label-con-tip">
                 Usar un color de letra propio en el banner (si no, blanco)
-                <button type="button" class="info-tip" aria-label="Más información"><span class="info-tip-texto">Si tu color de marca es claro (pastel), el texto blanco del banner casi no se alcanza a leer — aquí puedes elegir otro color de letra, por ejemplo uno oscuro.</span></button>
+                <app-ayuda>Si tu color de marca es claro (pastel), el texto blanco del banner casi no se alcanza a leer — aquí puedes elegir otro color de letra, por ejemplo uno oscuro.</app-ayuda>
               </span>
             </label>
             @if (formEmpresa.controls.colorTextoBannerActivo.value) {
@@ -476,7 +470,7 @@
                 <input type="checkbox" formControlName="portadaMostrarDescripcion" />
                 <span class="label-con-tip">
                   Mostrar la descripción de la tienda en la portada
-                  <button type="button" class="info-tip" aria-label="Más información"><span class="info-tip-texto">El nombre y la descripción se muestran debajo de la imagen de portada, nunca encima. Desactívalos si tu portada ya incluye tu nombre o tu lema.</span></button>
+                  <app-ayuda>El nombre y la descripción se muestran debajo de la imagen de portada, nunca encima. Desactívalos si tu portada ya incluye tu nombre o tu lema.</app-ayuda>
                 </span>
               </label>
             }
@@ -564,7 +558,7 @@
         <label class="full-span">
           <span class="label-con-tip">
             Contraseña inicial
-            <button type="button" class="info-tip" aria-label="Más información"><span class="info-tip-texto">Mínimo 8 caracteres. Compártela con el cliente; podrá cambiarla en Mi perfil.</span></button>
+            <app-ayuda>Mínimo 8 caracteres. Compártela con el cliente; podrá cambiarla en Mi perfil.</app-ayuda>
           </span>
           <input type="password" class="form-control" formControlName="password" autocomplete="new-password" />
         </label>

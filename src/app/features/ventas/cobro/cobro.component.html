@@ -136,7 +136,7 @@
         <label>
           <span class="label-con-tip">
             Canal (opcional)
-            <button type="button" class="info-tip info-tip--abajo" aria-label="Más información"><span class="info-tip-texto">De dónde vino la venta — texto libre. Déjalo vacío para mostrador normal; escribe algo como "Tienda en línea" si vienes de capturar a mano un pedido recibido por /tienda.</span></button>
+            <app-ayuda>De dónde vino la venta — texto libre. Déjalo vacío para mostrador normal; escribe algo como "Tienda en línea" si vienes de capturar a mano un pedido recibido por /tienda.</app-ayuda>
           </span>
           <input type="text" class="form-control" list="canales-sugeridos" [value]="canalVenta()" (input)="canalVenta.set($any($event.target).value)" placeholder="Mostrador" />
           <datalist id="canales-sugeridos">

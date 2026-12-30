@@ -48,6 +48,7 @@ import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { MetodoPago, METODOS_PAGO, Venta } from '../venta/venta.model';
 import { CargaVentaPedidoTienda, CargaVentaPedidoTiendaService } from '../carga-venta-pedido-tienda.service';
 import { PedidoTiendaService } from '../pedidos-tienda/pedido-tienda.service';
+import { AyudaComponent } from '../../../shared/components/ayuda/ayuda.component';
 
 /** Un renglón del carrito, antes de convertirse en VentaItem (ver venta.model.ts).
  *  `productoId: null` = renglón de "Venta simple". */
@@ -124,7 +125,7 @@ const TOPE_FILAS_POR_PRODUCTO = 20;
 @Component({
   selector: 'app-cobro',
   standalone: true,
-  imports: [NgTemplateOutlet, ReactiveFormsModule, SelectBuscableComponent, ClienteFormModalComponent, ClienteAltaRapidaComponent, EscaneoCodigoComponent],
+  imports: [AyudaComponent, NgTemplateOutlet, ReactiveFormsModule, SelectBuscableComponent, ClienteFormModalComponent, ClienteAltaRapidaComponent, EscaneoCodigoComponent],
   templateUrl: './cobro.component.html',
   styleUrl: './cobro.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

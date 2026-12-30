@@ -8,6 +8,7 @@ import { Producto } from '../producto.model';
 import { Bodega } from '../../bodegas/bodega.model';
 import { ExistenciaBodega } from '../../movimientos-bodega/existencia-bodega.model';
 import { NivelMinimoBodega } from '../nivel-minimo-bodega.model';
+import { AyudaComponent } from '../../../../shared/components/ayuda/ayuda.component';
 
 /** Una fila de la tabla: una Bodega activa, con la existencia actual del
  *  producto ahí (solo lectura, de referencia) y su nivel mínimo PROPIO
@@ -28,7 +29,7 @@ interface FilaNivelMinimoBodega {
 @Component({
   selector: 'app-nivel-minimo-bodega',
   standalone: true,
-  imports: [],
+  imports: [AyudaComponent, ],
   templateUrl: './nivel-minimo-bodega.component.html',
   styleUrl: './nivel-minimo-bodega.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

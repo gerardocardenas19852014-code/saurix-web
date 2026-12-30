@@ -275,32 +275,6 @@
 }
 
 
-// ── Cambio 11 (prompt maestro Ventas→Cobro 2026-11): el tooltip de ayuda
-// de Canal (.info-tip, regla global en styles.scss) abre hacia ARRIBA por
-// defecto -- dentro del cajón móvil del ticket (.modal-box tiene
-// overflow-y: auto, Cambio 2) eso lo puede recortar si el campo queda
-// cerca del borde superior del panel. Este override SOLO aplica al botón
-// con la clase info-tip--abajo (únicamente el de Canal, ver html) -- no
-// toca la regla .info-tip global que usan muchas otras pantallas de
-// Saurix. El campo, su autocompletado (<datalist>) y sus opciones no
-// cambian en nada -- solo la dirección en la que abre su tooltip.
-.info-tip--abajo .info-tip-texto {
-  bottom: auto;
-  top: calc(100% + 8px);
-  transform: translateX(-50%) translateY(-4px);
-}
-.info-tip--abajo .info-tip-texto::after {
-  top: auto;
-  bottom: 100%;
-  border-top-color: transparent;
-  border-bottom-color: #0D1B2A;
-}
-.info-tip--abajo:hover .info-tip-texto,
-.info-tip--abajo:focus .info-tip-texto,
-.info-tip--abajo:focus-visible .info-tip-texto {
-  transform: translateX(-50%) translateY(0);
-}
-
 // ── Botón flotante "Ver ticket" + cajón modal en celular (Cambio 2,
 // prompt maestro Ventas→Cobro 2026-11) — oculto en computadora: en
 // computadora el ticket sigue siempre visible en .pos-ticket (columna

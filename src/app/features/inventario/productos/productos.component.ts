@@ -25,6 +25,7 @@ import { ImprimirEtiquetasComponent } from './imprimir-etiquetas/imprimir-etique
 import { PermisosGerencialesService } from '../../../core/services/permisos-gerenciales.service';
 import { OPCIONES_IMPUESTO, impuestoATexto, textoAImpuesto } from '../../../shared/utils/impuesto.util';
 import { costoODato, redondearCosto } from '../../../shared/utils/costo.util';
+import { AyudaComponent } from '../../../shared/components/ayuda/ayuda.component';
 
 /** Una fila ya parseada del CSV de importación masiva. La validación real
  *  (única implementación -- ya no se duplica en Angular, ver auditoría en
@@ -98,7 +99,7 @@ const LOTE_EXISTENCIAS = 1000;
 @Component({
   selector: 'app-productos',
   standalone: true,
-  imports: [ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent, SelectBuscableComponent, EscaneoCodigoComponent, ImprimirEtiquetasComponent, ProgresoExportacionComponent],
+  imports: [AyudaComponent, ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent, SelectBuscableComponent, EscaneoCodigoComponent, ImprimirEtiquetasComponent, ProgresoExportacionComponent],
   templateUrl: './productos.component.html',
   styleUrl: './productos.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
