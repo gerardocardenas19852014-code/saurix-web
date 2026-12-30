@@ -101,7 +101,7 @@
               <tbody>@for (f of d.detalle; track f.modulo + f.concepto) {<tr><td><i class="punto" [style.background]="color(f.modulo)"></i>{{ f.modulo }}</td><td>{{ f.concepto }}</td><td class="n">{{ f.registros.toLocaleString('es-MX') }}</td><td class="n">{{ b(f.bytes) }}</td><td class="n">{{ parte(f.bytes, d.bytes) }}</td></tr>}</tbody>
               <tfoot><tr><td colspan="2">Total atribuible a la empresa</td><td class="n">{{ d.registros.toLocaleString('es-MX') }}</td><td class="n">{{ b(d.bytes) }}</td><td class="n">100%</td></tr></tfoot>
             </table></div>
-            <p class="nota">Los registros son exactos; el tamaño es <b>estimado</b>. Se reparte el espacio real de cada tabla y sus índices según los registros de la empresa, y las imágenes y textos largos se miden directamente. Los catálogos compartidos, como estados, municipios y colonias, no se atribuyen a ninguna empresa.</p>
+            <p class="nota">Cada cliente, venta, cotización o compra cuenta una vez, incluidos los inactivos y cancelados; sus partes internas solo suman en el tamaño, que es <b>estimado</b>. Se reparte el espacio real de cada tabla y sus índices según los registros de la empresa, y las imágenes y textos largos se miden directamente. Los catálogos compartidos, como estados, municipios y colonias, no se atribuyen a ninguna empresa.</p>
           </section>
         } @else {<p class="vacio">Pulsa «Actualizar consumo» para ver el desglose.</p>}
       }

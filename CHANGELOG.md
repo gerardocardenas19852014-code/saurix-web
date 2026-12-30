@@ -2,9 +2,13 @@
 
 **Regla.** Cada paquete que se publica es una versión y sube solo el tercer número, sin tope (v1.0.9 → v1.0.10). El primero y el segundo cambian únicamente con autorización del propietario. La versión visible sale de `src/app/core/version.ts`; no depende de Angular, npm, el commit ni el service worker. Antes de publicar: subir el número ahí, poner la fecha de actualización y anotar aquí los cambios.
 
-## v1.0.1 — pendiente de publicación
+## v1.0.2 — pendiente de publicación
 
 Preparada el 30 de diciembre de 2026.
+
+- **Almacenamiento y uso.** En «Base de datos», la columna «Registros» muestra la cantidad real de clientes, cotizaciones, compras, conteos y devoluciones; antes sumaba también sus partes internas. Los documentos eliminados van en su propio renglón. Requiere el SQL de esta versión.
+
+## v1.0.1 — 30 de diciembre de 2026
 
 - **Soporte.** WhatsApp oficial de Saurix en el inicio de sesión, en «Nueva contraseña» y en el panel principal.
 - **Ayudas.** Los signos «?» muestran siempre el texto completo, con el cursor, el teclado o un toque.
