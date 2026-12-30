@@ -1,0 +1,20 @@
+<div class="usuario">
+  <button #boton type="button" class="usuario-boton" aria-haspopup="menu" [attr.aria-expanded]="abierto()" (click)="alternar()">
+    <span class="avatar" aria-hidden="true">{{ iniciales() }}</span>
+    <span class="usuario-datos">
+      <span class="usuario-nombre">{{ nombre() }}</span>
+      <span class="usuario-rol">{{ rol() }}</span>
+    </span>
+  </button>
+  @if (abierto()) {
+    <div class="menu" role="menu" aria-label="Cuenta" (keydown)="tecla($event)">
+      <div class="menu-datos" role="presentation">
+        <strong>{{ nombreCompleto() }}</strong>
+        <span>{{ cuenta() }} · {{ rol() }}</span>
+      </div>
+      <button type="button" role="menuitem" (click)="elegir(perfil)"><app-icono nombre="user" />Mi perfil</button>
+      <button type="button" role="menuitem" (click)="elegir(perfil)"><app-icono nombre="key-round" />Cambiar contraseña</button>
+      <button type="button" role="menuitem" (click)="elegir(salir)"><app-icono nombre="log-out" />Cerrar sesión</button>
+    </div>
+  }
+</div>

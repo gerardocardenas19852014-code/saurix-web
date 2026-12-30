@@ -1420,7 +1420,7 @@ button:disabled.btn-primary, button:disabled.btn-secondary, button:disabled.btn-
 .sx-toast__cerrar:hover { opacity: 1; }
 @media (max-width: 640px) { .sx-toast-contenedor { top: 12px; right: 12px; left: 12px; max-width: none; align-items: stretch; } }
 
-.modal-overlay { position: fixed; inset: 0; background: rgba(13, 27, 42, .55); display: flex; align-items: center; justify-content: center; z-index: 300; }
+.modal-overlay { position: fixed; inset: var(--alto-soporte, 0px) 0 0; background: rgba(13, 27, 42, .55); display: flex; align-items: center; justify-content: center; z-index: 300; }
 .modal-box { background: var(--paper-raised); border-radius: 14px; padding: 26px 28px; max-width: 400px; width: 90%; max-height: 90vh; overflow-y: auto; box-shadow: 0 24px 48px -16px rgba(0, 0, 0, .4); }
 .modal-box h3 { font-family: 'Montserrat', sans-serif; font-weight: 700; color: var(--heading-navy); font-size: 20px; margin: 0 0 10px; }
 .modal-box p { color: var(--ink-soft); font-size: 14px; line-height: 1.5; margin: 0 0 22px; }
@@ -2924,3 +2924,10 @@ body:has(> app-root app-catalogo-tienda) :is(.ambiente-franja, .ambiente-etiquet
 
   .tienda-pedido-completo .tienda-carrito-linea-acciones button { width: 40px; height: 40px; }
 }
+
+/* ══ Identidad 2027 (002.10) ══ La franja de modo soporte es fija y mide --alto-soporte (0 fuera de soporte): la página
+ * baja ese mismo alto para que no tape encabezados, buscadores ni botones. */
+body { padding-top: var(--alto-soporte, 0px); }
+/* Estas dos ventanas llegan al borde: sin la franja reservada para la barra de desplazamiento. */
+html:has(app-login, app-modulos) { scrollbar-gutter: auto; }
+@media print { body { padding-top: 0; } }

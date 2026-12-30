@@ -1,12 +1,14 @@
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, Injector, afterNextRender, inject, signal, viewChild } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
+import { rutaSolicitada } from '../../../core/guards/auth.guard';
 import { AuthService, mensajeSinServicio } from '../../../core/services/auth.service';
 import { CONEXIONES, conexionActual, guardarConexion } from '../../../core/services/conexion';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { VERSION_APP, enlaceSoporte } from '../../../core/version';
 import { IconoComponent } from '../../../shared/components/icono/icono.component';
 import { NombreIcono } from '../../../shared/components/icono/iconos';
+import { OpcionesModulosService } from '../modulos/opciones-modulos.service';
 
 const USUARIO_RECORDADO_KEY = 'saurix.usuarioRecordado';
 
@@ -38,8 +40,10 @@ const MODULOS: { icono: NombreIcono; nombre: string }[] = [
 export class LoginComponent {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly ruta = inject(ActivatedRoute);
   private readonly fb = inject(FormBuilder);
   private readonly injector = inject(Injector);
+  private readonly panel = inject(OpcionesModulosService);
   private readonly sb = inject(SupabaseService).cliente;
 
   protected readonly conexiones = CONEXIONES;
@@ -119,7 +123,7 @@ export class LoginComponent {
         } catch {
           /* localStorage no disponible; se ignora */
         }
-        void this.router.navigateByUrl('/modulos');
+        void this.continuar();
       },
       error: (error: Error) => {
         this.enviando.set(false);
@@ -127,6 +131,14 @@ export class LoginComponent {
         afterNextRender(() => this.campoPassword()?.nativeElement.select(), { injector: this.injector });
       },
     });
+  }
+
+  /** 002.09 — a la dirección solicitada, al único módulo disponible o al panel. Los guards vuelven a validar el acceso. */
+  private async continuar(): Promise<void> {
+    await this.panel.adelantar().catch(() => undefined);
+    const destino = this.panel.destinoInicial(rutaSolicitada(this.ruta.snapshot.queryParamMap.get('volver')));
+    const llego = await this.router.navigateByUrl(destino).catch(() => false);
+    if (!llego && destino !== '/modulos') await this.router.navigateByUrl('/modulos');
   }
 
   // ── ¿Olvidaste tu contraseña? ─────────────────────────────────────

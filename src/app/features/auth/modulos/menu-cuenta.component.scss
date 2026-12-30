@@ -1,0 +1,47 @@
+@use '../identidad' as id;
+
+// Hereda las variables de la ventana que lo contiene (--u, --texto…).
+:host { display: block; }
+@include id.sin-movimiento;
+button { font: inherit; cursor: pointer; }
+.usuario { position: relative; }
+.usuario-boton {
+  display: flex; align-items: center; gap: max(10px, calc(20 * var(--u)));
+  min-height: 44px; padding: 4px 8px; border: 0; border-radius: 12px; background: transparent; color: inherit; text-align: left;
+  transition: background-color .18s ease;
+  &:hover, &[aria-expanded='true'] { background: rgba(255, 255, 255, .1); }
+  &:focus-visible { @include id.foco(var(--menta)); }
+}
+.avatar {
+  display: grid; place-items: center; flex: 0 0 auto;
+  width: max(38px, calc(57 * var(--u))); aspect-ratio: 1; border-radius: 50%;
+  background: #a6f0bb; color: #0c1d2b; font-weight: 700; font-size: max(.9rem, calc(24 * var(--u)));
+}
+.usuario-datos { display: grid; max-width: max(150px, calc(260 * var(--u))); }
+.usuario-nombre { font-weight: 700; font-size: max(.95rem, calc(24 * var(--u))); line-height: 1.25; }
+.usuario-rol { font-size: max(.8rem, calc(20 * var(--u))); color: #b9c6d0; line-height: 1.25; }
+.usuario-nombre, .usuario-rol { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 60;
+  width: max-content; min-width: 100%; max-width: min(320px, calc(100vw - 24px)); padding: 6px;
+  background: #fff; color: var(--texto); border: 1px solid var(--borde); border-radius: 14px; box-shadow: 0 18px 40px -12px rgba(6, 29, 46, .45);
+  button {
+    display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 8px 12px;
+    border: 0; border-radius: 9px; background: transparent; color: inherit; font-size: .95rem; font-weight: 500; text-align: left;
+    app-icono { font-size: 1.2rem; color: var(--verde); }
+    &:hover { background: #edf5f2; }
+    &:focus-visible { @include id.foco; outline-offset: -2px; }
+  }
+}
+.menu-datos {
+  display: grid; gap: 2px; padding: 8px 12px 10px; margin-bottom: 6px; border-bottom: 1px solid var(--borde); overflow-wrap: anywhere;
+  strong { font-size: .95rem; }
+  span { font-size: .82rem; color: var(--texto-2); }
+}
+
+@media (max-width: 860px) {
+  .usuario-datos { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } // sigue disponible para lectores de pantalla
+  // El menú se alinea al borde de la pantalla y no al avatar, para que quepa completo.
+  .usuario { position: static; }
+  .menu { right: 12px; top: 60px; min-width: 0; }
+}

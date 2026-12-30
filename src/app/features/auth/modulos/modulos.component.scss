@@ -1,110 +1,197 @@
-// Esta pantalla (selector de módulos, primera vista tras iniciar sesión)
-// pidió explícitamente verse "más dinámico y atractivo". Las clases
-// .tiles-grid/.module-tile-* son compartidas con otros selectores de
-// iconos (Proyectos/WikiDocs/Panel de Control → sus "Inicio"), así que en
-// vez de tocar src/styles.scss (lo que cambiaría también esas otras
-// pantallas, no pedido aquí) se sobreescriben aquí mismo: gracias al view
-// encapsulation de Angular, estas reglas solo aplican a lo que renderiza
-// ModulosComponent — el resto de selectores de módulo quedan intactos con
-// el estilo plano de siempre.
+@use '../identidad' as id;
 
-@keyframes modulo-header-entrada {
-  from { opacity: 0; transform: translateY(-8px); }
-  to { opacity: 1; transform: translateY(0); }
-}
+:host { @include id.identidad; }
+@include id.sin-movimiento;
 
-@keyframes modulo-tile-entrada {
-  from { opacity: 0; transform: translateY(18px) scale(.94); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+.pantalla {
+  min-height: calc(100dvh - var(--alto-soporte, 0px));
+  display: flex;
+  flex-direction: column;
+  background: var(--fondo);
 }
+.solo-lector { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+button { font: inherit; cursor: pointer; }
+a, a:hover { text-decoration: none; }
 
-.modules-header-row, .hint {
-  animation: modulo-header-entrada .4s ease backwards;
-}
-.hint { animation-delay: .05s; }
-
-.tiles-grid {
-  max-width: 780px;
-  gap: 22px;
-}
-
-.module-tile {
-  position: relative;
-  width: 172px;
-  height: 172px;
-  border-radius: 20px;
-  overflow: hidden;
-  gap: 14px;
-  box-shadow: 0 14px 28px -16px rgba(0, 0, 0, .5);
-  animation: modulo-tile-entrada .5s cubic-bezier(.22, 1, .36, 1) backwards;
-  transition: transform .25s cubic-bezier(.22, 1, .36, 1), box-shadow .25s ease;
-}
-
-// Brillo superior tipo "glossy" (fijo) + halo radial que aparece en hover —
-// puramente decorativos, nunca interceptan el click.
-.module-tile::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(165deg, rgba(255, 255, 255, .3) 0%, rgba(255, 255, 255, 0) 45%);
-  pointer-events: none;
-}
-.module-tile::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(circle at 30% 22%, rgba(255, 255, 255, .38), transparent 60%);
-  opacity: 0;
-  transition: opacity .25s ease;
-  pointer-events: none;
-}
-
-.module-tile:hover {
-  transform: translateY(-6px) scale(1.035);
-  box-shadow: 0 22px 38px -16px rgba(0, 0, 0, .55);
-}
-.module-tile:hover::after { opacity: 1; }
-.module-tile:hover .module-tile-icon { transform: scale(1.12) rotate(-4deg); }
-.module-tile:active { transform: translateY(-2px) scale(1.01); }
-
-.module-tile-icon {
-  position: relative;
-  font-size: 44px;
-  width: 68px;
-  height: 68px;
+// ── Encabezado ──────────────────────────────────────────────────────
+.encabezado {
   display: flex;
   align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, .18);
-  transition: transform .25s cubic-bezier(.22, 1, .36, 1);
+  gap: max(16px, calc(48 * var(--u)));
+  min-height: max(64px, calc(110 * var(--u)));
+  padding: 4px max(20px, calc(37 * var(--u))) 0 max(20px, calc(66 * var(--u)));
+  background: #061d2e;
+  color: #fff;
 }
-
-.module-tile-label {
+.marca { display: flex; align-items: center; gap: max(8px, calc(20 * var(--u))); flex: 0 0 auto; }
+.marca img { width: auto; height: max(36px, calc(60 * var(--u))); }
+.marca-nombre { font-weight: 800; font-size: max(1.35rem, calc(47 * var(--u))); letter-spacing: -.01em; line-height: 1; }
+.marca-nombre b { font-weight: 800; color: var(--menta); }
+.empresa {
+  display: flex; align-items: center; gap: max(10px, calc(18 * var(--u)));
+  flex: 1 1 auto; min-width: 0;
+  padding-left: max(16px, calc(48 * var(--u)));
   position: relative;
-  font-size: 15px;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, .25);
+}
+.empresa::before { content: ''; position: absolute; left: 0; top: 50%; translate: 0 -50%; width: 2px; height: max(34px, calc(54 * var(--u))); background: rgba(255, 255, 255, .75); }
+.empresa app-icono { font-size: max(1.4rem, calc(42 * var(--u))); }
+.empresa-nombre {
+  font-weight: 600; font-size: max(1rem, calc(27 * var(--u))); line-height: 1.2;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere;
 }
 
-// Entrada escalonada: cada tile aparece un poco después que el anterior.
-.tiles-grid .module-tile:nth-child(1) { animation-delay: .04s; }
-.tiles-grid .module-tile:nth-child(2) { animation-delay: .1s; }
-.tiles-grid .module-tile:nth-child(3) { animation-delay: .16s; }
-.tiles-grid .module-tile:nth-child(4) { animation-delay: .22s; }
-.tiles-grid .module-tile:nth-child(5) { animation-delay: .28s; }
-.tiles-grid .module-tile:nth-child(6) { animation-delay: .34s; }
-.tiles-grid .module-tile:nth-child(n+7) { animation-delay: .38s; }
+.cuenta { display: flex; align-items: center; gap: max(10px, calc(24 * var(--u))); flex: 0 0 auto; }
+.salir {
+  display: inline-flex; align-items: center; justify-content: center; gap: max(8px, calc(12 * var(--u)));
+  min-height: max(44px, calc(53 * var(--u))); padding: 0 max(14px, calc(23 * var(--u)));
+  border: 1.5px solid rgba(255, 255, 255, .85); border-radius: 12px; background: transparent; color: #fff;
+  font-weight: 600; font-size: max(.95rem, calc(23 * var(--u)));
+  transition: background-color .18s ease, color .18s ease;
+  app-icono { font-size: 1.25em; }
+  &:hover { background: #fff; color: #061d2e; }
+  &:focus-visible { @include id.foco(var(--menta)); }
+}
+// ── Contenido ───────────────────────────────────────────────────────
+.contenido {
+  flex: 1 0 auto; width: 100%; max-width: 1780px; margin: 0 auto;
+  padding: max(24px, calc(48 * var(--u))) max(20px, calc(70 * var(--u))) max(16px, calc(20 * var(--u)));
+}
+.titulo { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
+h1 { margin: 0; color: var(--texto); font-weight: 800; font-size: max(1.6rem, calc(56 * var(--u))); line-height: 1.2; letter-spacing: -.02em; }
+h2 { margin: max(24px, calc(44 * var(--u))) 0 max(12px, calc(20 * var(--u))); color: var(--texto); font-weight: 700; font-size: max(1.3rem, calc(41 * var(--u))); line-height: 1.2; letter-spacing: -.02em; }
+.restablecer {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent;
+  color: var(--verde); font-weight: 600; font-size: .9rem;
+  &:hover { background: #dfeee8; }
+  &:focus-visible { @include id.foco; }
+}
 
-// Degradados propios por color (en vez del relleno plano de styles.scss),
-// mezclando el color base de cada módulo con blanco/negro vía color-mix()
-// para que se vea bien en los 6 temas de Apariencia sin colores fijos.
-.module-tile-green  { background: linear-gradient(150deg, color-mix(in srgb, var(--client) 88%, white) 0%, var(--client) 55%, color-mix(in srgb, var(--client) 78%, black) 100%); }
-.module-tile-slate  { background: linear-gradient(150deg, color-mix(in srgb, var(--technical) 88%, white) 0%, var(--technical) 55%, color-mix(in srgb, var(--technical) 78%, black) 100%); }
-.module-tile-navy   { background: linear-gradient(150deg, color-mix(in srgb, var(--ink) 88%, white) 0%, var(--ink) 55%, color-mix(in srgb, var(--ink) 78%, black) 100%); }
-.module-tile-amber  { background: linear-gradient(150deg, color-mix(in srgb, var(--amber) 88%, white) 0%, var(--amber) 55%, color-mix(in srgb, var(--amber) 78%, black) 100%); }
-.module-tile-indigo { background: linear-gradient(150deg, color-mix(in srgb, var(--indigo) 88%, white) 0%, var(--indigo) 55%, color-mix(in srgb, var(--indigo) 78%, black) 100%); }
-.module-tile-teal   { background: linear-gradient(150deg, color-mix(in srgb, var(--teal) 88%, white) 0%, var(--teal) 55%, color-mix(in srgb, var(--teal) 78%, black) 100%); }
+.principales {
+  display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: max(14px, calc(18 * var(--u)));
+  max-width: calc(var(--n) * 520px); // con uno o dos módulos las tarjetas no se estiran a todo el ancho
+  margin-top: max(18px, calc(40 * var(--u)));
+}
+.tarjeta, .fila { position: relative; background: var(--tarjeta); box-shadow: 0 2px 10px rgba(12, 29, 43, .07); }
+.tarjeta {
+  --c: var(--verde); --p: #c8fcda;
+  min-height: max(190px, calc(288 * var(--u)));
+  border: 1.5px solid transparent; border-radius: 18px;
+  transition: translate .2s ease, box-shadow .2s ease, border-color .2s ease;
+  &:hover, &:focus-within { border-color: var(--c); box-shadow: 0 10px 24px -8px rgba(12, 29, 43, .22); }
+  &:hover { translate: 0 -3px; }
+  &:hover .flecha, &:focus-within .flecha { color: var(--c); }
+}
+.m-ventas { --c: #087a3e; --p: #c8fcda; }
+.m-inventario { --c: #0455dc; --p: #d3ecfe; }
+.m-clientes { --c: #5b21b6; --p: #e6d8fd; }
+.m-tienda { --c: #c24a05; --p: #fee7ce; }
+.enlace { color: inherit; &:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; } }
+.tarjeta .enlace {
+  display: flex; flex-direction: column; gap: max(12px, calc(20 * var(--u))); height: 100%; border-radius: 17px;
+  padding: max(16px, calc(29 * var(--u))) max(16px, calc(33 * var(--u)));
+}
+.mosaico {
+  display: grid; place-items: center; width: max(64px, calc(128 * var(--u))); aspect-ratio: 1; border-radius: max(12px, calc(17 * var(--u)));
+  background: var(--p); color: var(--c); font-size: max(2.4rem, calc(88 * var(--u)));
+}
+.textos { display: grid; gap: 2px; }
+.nombre { font-weight: 700; }
+.tarjeta .nombre { font-size: max(1.15rem, calc(35 * var(--u))); line-height: 1.25; letter-spacing: -.03em; }
+.descripcion { color: var(--texto-2); font-size: max(.9rem, calc(24 * var(--u))); }
+.flecha { color: #46525e; transition: color .18s ease, translate .18s ease; }
+.tarjeta .flecha { position: absolute; top: max(16px, calc(26 * var(--u))); right: max(14px, calc(26 * var(--u))); font-size: max(1.5rem, calc(38 * var(--u))); }
 
-@media (prefers-reduced-motion: reduce) {
-  .modules-header-row, .hint, .module-tile { animation: none; }
+.estrella {
+  position: absolute; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent;
+  color: #7c8b98; font-size: 1.2rem; transition: color .18s ease, background-color .18s ease;
+  &:hover { color: #9a6700; background: rgba(12, 29, 43, .06); }
+  &.es-favorito { color: #d99a00; }
+  &:focus-visible { @include id.foco; }
+}
+.tarjeta .estrella { top: calc(max(16px, 26 * var(--u)) + max(1.5rem, 38 * var(--u)) / 2 - 22px); right: calc(max(14px, 26 * var(--u)) + max(1.5rem, 38 * var(--u)) + 4px); }
+.fila .estrella { top: 50%; translate: 0 -50%; right: max(40px, calc(66 * var(--u))); }
+
+.hueco { background: linear-gradient(90deg, #fff 25%, #eef4f2 50%, #fff 75%) 0 0 / 200% 100%; animation: hueco 1.2s linear infinite; }
+@keyframes hueco { to { background-position: -200% 0; } }
+
+.filas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: max(12px, calc(19 * var(--u))); }
+.fila {
+  border: 1px solid transparent; border-radius: 13px; transition: translate .18s ease, box-shadow .18s ease, border-color .18s ease;
+  &:hover, &:focus-within { border-color: #0e8f7f; box-shadow: 0 8px 18px -8px rgba(12, 29, 43, .22); }
+  &:hover { translate: 0 -2px; }
+  &:hover .flecha { color: #0a7568; translate: 3px 0; }
+  .enlace {
+    display: flex; align-items: center; gap: max(14px, calc(22 * var(--u))); min-height: max(60px, calc(86 * var(--u))); border-radius: 12px;
+    padding: 8px max(12px, calc(24 * var(--u))) 8px max(16px, calc(34 * var(--u)));
+  }
+  .nombre { flex: 1 1 auto; min-width: 0; padding-right: 40px; font-size: max(1rem, calc(24.5 * var(--u))); font-weight: 600; line-height: 1.2; letter-spacing: -.01em; }
+  .flecha { font-size: max(1.2rem, calc(30 * var(--u))); }
+}
+.fila-icono { color: #0a7d6f; font-size: max(1.6rem, calc(55 * var(--u))); }
+
+.otros { margin-top: max(16px, calc(30 * var(--u))); }
+.otros-boton {
+  display: flex; align-items: center; gap: max(12px, calc(30 * var(--u))); width: 100%; min-height: max(56px, calc(73 * var(--u)));
+  padding: 8px max(16px, calc(32 * var(--u))); border: 1px solid #a9b8bd; border-radius: 13px; background: #fbfdfc; color: var(--texto);
+  font-weight: 700; font-size: max(1rem, calc(29 * var(--u))); text-align: left; transition: border-color .18s ease, background-color .18s ease;
+  > app-icono { color: #46525e; font-size: 1.35em; }
+  > span { flex: 1; }
+  &:hover { border-color: var(--verde); background: #fff; }
+  &:focus-visible { @include id.foco; }
+}
+.giro { transition: rotate .2s ease; }
+.otros-boton[aria-expanded='true'] .giro { rotate: 180deg; }
+.otros .filas { margin-top: max(12px, calc(19 * var(--u))); &[hidden] { display: none; } }
+
+.vacio {
+  display: flex; align-items: center; gap: 16px; margin: max(20px, calc(40 * var(--u))) 0 0; padding: max(20px, calc(32 * var(--u)));
+  background: #fff; border: 1px solid var(--borde); border-radius: 18px; font-size: max(1rem, calc(26 * var(--u))); font-weight: 500;
+  app-icono { font-size: 1.8em; color: var(--texto-2); }
+}
+
+.pie {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px 24px; flex-wrap: wrap; width: 100%; max-width: 1780px; margin: 0 auto;
+  padding: 0 max(20px, calc(70 * var(--u))) max(18px, calc(24 * var(--u)));
+  color: var(--texto-2); font-size: max(.85rem, calc(21 * var(--u)));
+  a { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; color: var(--verde-hover); font-weight: 600; span { text-decoration: underline; text-underline-offset: 4px; } app-icono { font-size: 1.5em; } }
+  a:focus-visible { @include id.foco; }
+}
+
+// ── Tableta y celular ───────────────────────────────────────────────
+@media (max-width: 1100px) {
+  .principales { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: none; }
+  .tarjeta { min-height: 0; }
+}
+@media (max-width: 900px) {
+  .filas { grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); }
+}
+@media (max-width: 860px) {
+  .encabezado { position: relative; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; padding: 10px 16px 8px; }
+  .empresa { order: 3; flex: 1 0 100%; padding: 8px 0 2px; margin-top: 6px; border-top: 1px solid rgba(255, 255, 255, .18); &::before { display: none; } }
+  .empresa app-icono { font-size: 1.2rem; }
+  .empresa-nombre { font-size: .95rem; }
+  .marca img { height: 34px; }
+  .cuenta { gap: 4px; }
+  .salir { padding: 0 12px; }
+  .contenido { padding: 20px 16px 16px; }
+  .pie { padding: 0 16px 18px; }
+}
+@media (max-width: 560px) {
+  .salir { width: 44px; padding: 0; border-color: rgba(255, 255, 255, .5); span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+  .principales { gap: 12px; }
+  .tarjeta .enlace { padding: 14px; }
+  .mosaico { width: 54px; font-size: 2.1rem; }
+  .tarjeta .nombre { font-size: 1.05rem; }
+  .descripcion { font-size: .82rem; }
+  .tarjeta .flecha { top: 14px; right: 12px; font-size: 1.3rem; }
+  .tarjeta .estrella { top: 3px; right: 34px; }
+}
+@media (max-width: 359px) {
+  .encabezado { padding: 8px 12px; }
+  .marca { gap: 6px; }
+  .marca img { height: 28px; }
+  .marca-nombre { font-size: 1.15rem; }
+  .principales { grid-template-columns: 1fr; }
+  .tarjeta .enlace { flex-direction: row; align-items: center; }
+  .tarjeta .textos { padding-right: 70px; }
 }

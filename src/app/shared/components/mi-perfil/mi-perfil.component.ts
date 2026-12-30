@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { AuthService } from '../../../core/services/auth.service';
@@ -49,6 +49,9 @@ export class MiPerfilComponent {
   private readonly bitacora = inject(BitacoraService);
   protected readonly toast = inject(ToastService);
   private readonly fb = inject(FormBuilder);
+
+  /** false = sin su botón 🔑; lo abre quien lo contiene con abrir() (panel de módulos). */
+  readonly conBoton = input(true);
 
   protected readonly abierta = signal(false);
   protected readonly guardando = signal(false);

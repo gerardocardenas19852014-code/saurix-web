@@ -1,22 +1,98 @@
-<div class="content">
-<div class="modules-header-row">
-  <div>
-    <span class="eyebrow">§ Panel de módulos</span>
-    <h1>¿Qué módulo quieres abrir?</h1>
-  </div>
-  <div class="session-inline">
-    <span>👤 <strong>{{ auth.usuarioActual()?.nombreUsuario }}</strong> <span class="role-tag">{{ auth.usuarioActual()?.role }}</span></span>
-    <button type="button" class="btn-secondary small" (click)="salir()">Salir</button>
-  </div>
-</div>
-<p class="hint">Elige un módulo para continuar. Aquí se irán agregando más conforme se vayan sumando al sistema.</p>
+<div class="pantalla">
+  <header class="encabezado">
+    <div class="marca">
+      <img src="brand/saurix-icon-light.png" alt="" width="180" height="210" />
+      <span class="marca-nombre">SAURI<b>X</b></span>
+    </div>
+    <div class="empresa">
+      <app-icono nombre="building-2" [grosor]="1.8" />
+      <span class="empresa-nombre" [title]="empresa()?.nombre ?? ''">{{ empresa()?.nombre }}</span>
+    </div>
+    <div class="cuenta">
+      <app-menu-cuenta (perfil)="abrirPerfil()" (salir)="salir()" />
+      <button type="button" class="salir" (click)="salir()"><app-icono nombre="log-out" /><span>Salir</span></button>
+    </div>
+  </header>
 
-<div class="tiles-grid">
-  @for (modulo of modulos(); track modulo.ruta) {
-    <a class="module-tile" [class]="modulo.clase" [routerLink]="modulo.ruta">
-      <div class="module-tile-icon">{{ modulo.icono }}</div>
-      <div class="module-tile-label">{{ modulo.etiqueta }}</div>
+  <main class="contenido">
+    <div class="titulo">
+      <h1>¿Qué módulo quieres abrir?</h1>
+      @if (listo() && ordenPropio()) {
+        <button type="button" class="restablecer" (click)="panel.restablecerOrden()"><app-icono nombre="rotate-ccw" />Restablecer orden</button>
+      }
+    </div>
+
+    @if (!listo()) {
+      <div class="principales" style="--n: 4" aria-hidden="true">
+        @for (i of [1, 2, 3, 4]; track i) {<div class="tarjeta hueco"></div>}
+      </div>
+      <p class="solo-lector" role="status">Cargando tus módulos…</p>
+    } @else {
+      @if (!panel.deTrabajo().length) {
+        <p class="vacio" role="status"><app-icono nombre="layout-grid" /><span>No tienes módulos disponibles. Comunícate con el administrador de tu empresa.</span></p>
+      }
+
+      @if (principales().length) {
+        <nav class="principales" aria-label="Módulos principales" [style.--n]="principales().length">
+          @for (m of principales(); track m.id) {
+            <div class="tarjeta" [class]="'m-' + m.id">
+              <a class="enlace" [routerLink]="m.ruta">
+                <span class="mosaico"><app-icono [nombre]="m.icono" [grosor]="1.7" /></span>
+                <span class="textos">
+                  <span class="nombre">{{ m.etiqueta }}</span>
+                  <span class="descripcion">{{ m.descripcion }}</span>
+                </span>
+                <app-icono class="flecha" nombre="arrow-up-right" />
+              </a>
+              <ng-container *ngTemplateOutlet="estrella; context: { $implicit: m }" />
+            </div>
+          }
+        </nav>
+      }
+
+      @if (administracion().length) {
+        <section aria-labelledby="t-administracion">
+          <h2 id="t-administracion">Administración</h2>
+          <div class="filas">
+            @for (m of administracion(); track m.id) {<ng-container *ngTemplateOutlet="fila; context: { $implicit: m }" />}
+          </div>
+        </section>
+      }
+
+      @if (otros().length) {
+        <section class="otros">
+          <button type="button" class="otros-boton" aria-controls="otros-modulos" [attr.aria-expanded]="otrosAbierto()" (click)="otrosAbierto.set(!otrosAbierto())">
+            <app-icono nombre="layout-grid" /><span>Otros módulos</span><app-icono class="giro" nombre="chevron-down" />
+          </button>
+          <div id="otros-modulos" class="filas" [hidden]="!otrosAbierto()">
+            @for (m of otros(); track m.id) {<ng-container *ngTemplateOutlet="fila; context: { $implicit: m }" />}
+          </div>
+        </section>
+      }
+    }
+  </main>
+
+  <footer class="pie">
+    <span>Saurix v{{ version.version }} · {{ version.fecha }}</span>
+    @if (soporte) {<a [href]="soporte" target="_blank" rel="noopener noreferrer"><app-icono nombre="headphones" /><span>Soporte</span></a>}
+  </footer>
+</div>
+
+<ng-template #fila let-m>
+  <div class="fila">
+    <a class="enlace" [routerLink]="m.ruta">
+      <app-icono class="fila-icono" [nombre]="m.icono" [grosor]="1.8" /><span class="nombre">{{ m.etiqueta }}</span><app-icono class="flecha" nombre="chevron-right" />
     </a>
-  }
-</div>
-</div>
+    <ng-container *ngTemplateOutlet="estrella; context: { $implicit: m }" />
+  </div>
+</ng-template>
+
+<ng-template #estrella let-m>
+  <button type="button" class="estrella" [class.es-favorito]="panel.favoritos().has(m.id)" [attr.aria-pressed]="panel.favoritos().has(m.id)"
+    [attr.aria-label]="'Favorito: ' + m.etiqueta" [title]="panel.favoritos().has(m.id) ? 'Quitar de favoritos' : 'Marcar como favorito'" (click)="panel.alternarFavorito(m.id)">
+    <app-icono nombre="star" [class.relleno]="panel.favoritos().has(m.id)" [grosor]="1.8" />
+  </button>
+</ng-template>
+
+<app-mi-perfil [conBoton]="false" />
+<app-toast />

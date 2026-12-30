@@ -54,6 +54,11 @@ export class LicenciaModulosService {
     this.clavesServidor.set(null);
   }
 
+  /** true cuando el servidor ya respondió qué módulos tiene la empresa (no mientras carga ni si la consulta falló). */
+  confirmada(): boolean {
+    return this.clavesServidor() !== null;
+  }
+
   /** Núcleo compartido de Clientes (C.1): ventas ∨ clientes ∨ servicios.
    *  Igual que habilitado(): mientras no carga, no bloquea (el servidor decide). */
   nucleoClientes(): boolean {

@@ -1,4 +1,6 @@
-<button type="button" class="notif-bell" title="Mi perfil" aria-label="Mi perfil" (click)="abrir()">🔑</button>
+@if (conBoton()) {
+  <button type="button" class="notif-bell" title="Mi perfil" aria-label="Mi perfil" (click)="abrir()">🔑</button>
+}
 
 @if (abierta()) {
   <div class="modal-overlay modal show d-block mi-perfil-overlay" (click)="cerrar()">
