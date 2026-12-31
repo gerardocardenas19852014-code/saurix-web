@@ -27,6 +27,8 @@
         @for (i of [1, 2, 3, 4]; track i) {<div class="tarjeta hueco"></div>}
       </div>
       <p class="solo-lector" role="status">Cargando tus módulos…</p>
+    } @else if (sinEmpresa()) {
+      <p class="vacio" role="status"><app-icono nombre="building-2" /><span>Tu empresa no está activa en Saurix. Comunícate con soporte para reactivarla.</span></p>
     } @else {
       @if (!panel.deTrabajo().length) {
         <p class="vacio" role="status"><app-icono nombre="layout-grid" /><span>No tienes módulos disponibles. Comunícate con el administrador de tu empresa.</span></p>
@@ -36,14 +38,13 @@
         <nav class="principales" aria-label="Módulos principales" [style.--n]="principales().length">
           @for (m of principales(); track m.id) {
             <div class="tarjeta" [class]="'m-' + m.id">
-              <a class="enlace" [routerLink]="m.ruta">
-                <span class="mosaico"><app-icono [nombre]="m.icono" [grosor]="1.7" /></span>
-                <span class="textos">
-                  <span class="nombre">{{ m.etiqueta }}</span>
-                  <span class="descripcion">{{ m.descripcion }}</span>
-                </span>
-                <app-icono class="flecha" nombre="arrow-up-right" />
-              </a>
+              @if (m.id !== 'tienda') {
+                <a class="enlace" [routerLink]="m.ruta"><ng-container *ngTemplateOutlet="interior; context: { $implicit: m }" /></a>
+              } @else if (panel.enlaceTienda(); as tienda) {
+                <a class="enlace" [href]="tienda" target="_blank" rel="noopener" [title]="'Abre la tienda de ' + empresa()?.nombre + ' en otra pestaña'"><ng-container *ngTemplateOutlet="interior; context: { $implicit: m }" /></a>
+              } @else {
+                <button type="button" class="enlace" (click)="tiendaSinPublicar()"><ng-container *ngTemplateOutlet="interior; context: { $implicit: m }" /></button>
+              }
               <ng-container *ngTemplateOutlet="estrella; context: { $implicit: m }" />
             </div>
           }
@@ -77,6 +78,15 @@
     @if (soporte) {<a [href]="soporte" target="_blank" rel="noopener noreferrer"><app-icono nombre="headphones" /><span>Soporte</span></a>}
   </footer>
 </div>
+
+<ng-template #interior let-m>
+  <span class="mosaico"><app-icono [nombre]="m.icono" [grosor]="1.7" /></span>
+  <span class="textos">
+    <span class="nombre">{{ m.etiqueta }}</span>
+    <span class="descripcion">{{ m.descripcion }}</span>
+  </span>
+  <app-icono class="flecha" nombre="arrow-up-right" />
+</ng-template>
 
 <ng-template #fila let-m>
   <div class="fila">

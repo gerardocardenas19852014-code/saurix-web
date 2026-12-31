@@ -4,10 +4,12 @@ import { AuthService } from './auth.service';
 import { EmpresaSesionService } from './empresa-sesion.service';
 import { SupabaseService } from './supabase.service';
 
-export interface DatosPanel { recibePedidos: boolean; usuarios: boolean; almacenamiento: boolean }
+/** 007 — tienda pública de la empresa activa; '' = no se pudo saber. */
+export type EstadoTienda = 'publicada' | 'apagada' | 'sin_licencia' | '';
+export interface DatosPanel { tienda: EstadoTienda; usuarios: boolean; almacenamiento: boolean }
 
 /**
- * 005 — qué puede ver el usuario en Seguridad y si su tienda recibe pedidos, en una sola consulta (`seguridad.fn_panel`).
+ * 005 — qué puede ver el usuario en Seguridad y si su empresa tiene tienda publicada, en una sola consulta (`seguridad.fn_panel`).
  * Solo decide qué se ofrece y qué ruta se abre: el servidor vuelve a validar cada lectura.
  */
 @Injectable({ providedIn: 'root' })
@@ -32,9 +34,9 @@ export class PermisosSeguridadService {
   /** Vuelve a preguntar (el panel principal, por si cambió la configuración de la empresa). */
   leer(): Promise<DatosPanel> {
     const usuario = this.auth.usuarioActual()?.id ?? 0;
-    if (!usuario) return Promise.resolve({ recibePedidos: false, usuarios: false, almacenamiento: false });
+    if (!usuario) return Promise.resolve({ tienda: '', usuarios: false, almacenamiento: false });
     if (this.enCurso?.usuario === usuario) return this.enCurso.promesa;
-    const promesa = this.pedir().then((datos) => { if (datos) this.leidos.set({ usuario, datos }); return datos ?? { recibePedidos: false, usuarios: this.esAdmin(), almacenamiento: false }; })
+    const promesa = this.pedir().then((datos): DatosPanel => { if (datos) this.leidos.set({ usuario, datos }); return datos ?? { tienda: '', usuarios: this.esAdmin(), almacenamiento: false }; })
       .finally(() => { this.enCurso = null; });
     this.enCurso = { usuario, promesa };
     return promesa;
@@ -44,12 +46,13 @@ export class PermisosSeguridadService {
     const seguridad = this.sb.schema('seguridad');
     const { data, error } = await seguridad.rpc('fn_panel');
     if (!error) {
-      const d = data as { recibe_pedidos?: boolean; usuarios?: boolean; almacenamiento?: boolean } | null;
-      return { recibePedidos: d?.recibe_pedidos === true, usuarios: d?.usuarios === true, almacenamiento: d?.almacenamiento === true };
+      const d = data as { tienda?: EstadoTienda | null; recibe_pedidos?: boolean; usuarios?: boolean; almacenamiento?: boolean } | null;
+      // Sin el script 233 el servidor solo informa si la tienda recibe pedidos.
+      return { tienda: d?.tienda ?? (d?.recibe_pedidos === true ? 'publicada' : ''), usuarios: d?.usuarios === true, almacenamiento: d?.almacenamiento === true };
     }
     if (!funcionNoDisponible(error)) return null;
     // El servidor todavía no tiene el script 230: la tienda se lee de la empresa y los usuarios los consulta el administrador.
-    const { data: e, error: falla } = await seguridad.from('empresa').select('catalogo_publico_activo,modo_tienda').eq('id', (await this.sesion.obtener())?.id ?? 0).maybeSingle();
-    return falla ? null : { recibePedidos: e?.['catalogo_publico_activo'] === true && e['modo_tienda'] !== 'menu_visual', usuarios: this.esAdmin(), almacenamiento: false };
+    const { data: e, error: falla } = await seguridad.from('empresa').select('catalogo_publico_activo').eq('id', (await this.sesion.obtener())?.id ?? 0).maybeSingle();
+    return falla ? null : { tienda: !e ? '' : e['catalogo_publico_activo'] === true ? 'publicada' : 'apagada', usuarios: this.esAdmin(), almacenamiento: false };
   }
 }

@@ -1,9 +1,10 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { enlaceTienda } from '../../../core/version';
 import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { AuthService } from '../../../core/services/auth.service';
 import { EmpresaSesionService } from '../../../core/services/empresa-sesion.service';
 import { LicenciaModulosService } from '../../../core/services/licencia-modulos.service';
-import { PermisosSeguridadService } from '../../../core/services/permisos-seguridad.service';
+import { EstadoTienda, PermisosSeguridadService } from '../../../core/services/permisos-seguridad.service';
 import { NombreIcono } from '../../../shared/components/icono/iconos';
 
 export type SeccionModulos = 'principal' | 'administracion' | 'otros';
@@ -22,7 +23,7 @@ const OPCIONES: readonly OpcionModulo[] = [
   { id: 'ventas', ruta: '/ventas', icono: 'recibo', etiqueta: 'Ventas', descripcion: 'Cobros y cotizaciones', seccion: 'principal' },
   { id: 'inventario', ruta: '/inventario', icono: 'box', etiqueta: 'Inventario', descripcion: 'Productos y existencias', seccion: 'principal' },
   { id: 'clientes', ruta: '/clientes', icono: 'users', etiqueta: 'Clientes', descripcion: 'Datos y contactos', seccion: 'principal' },
-  { id: 'tienda', ruta: '/ventas/pedidos-tienda', icono: 'store', etiqueta: 'Tienda en línea', descripcion: 'Pedidos web', seccion: 'principal' },
+  { id: 'tienda', ruta: '', icono: 'store', etiqueta: 'Tienda en línea', descripcion: 'Ver mi tienda', seccion: 'principal' },
   { id: 'seguridad', ruta: '/seguridad', icono: 'shield', etiqueta: 'Seguridad', seccion: 'administracion' },
   { id: 'panel-control', ruta: '/panel-control', icono: 'controles', etiqueta: 'Panel de control', seccion: 'administracion' },
   { id: 'catalogos-generales', ruta: '/catalogos-generales', icono: 'folder', etiqueta: 'Catálogos generales', seccion: 'administracion' },
@@ -33,7 +34,7 @@ const IDS = new Set(OPCIONES.map((o) => o.id));
 
 /**
  * 002 — opciones del panel de módulos según licencia, rol y configuración de la empresa, y favoritos del usuario.
- * No cambia permisos ni licencias. Consulta propia: una (permisos de Seguridad y si la tienda recibe pedidos).
+ * No cambia permisos ni licencias. Consulta propia: una (permisos de Seguridad y tienda pública de la empresa activa).
  */
 @Injectable({ providedIn: 'root' })
 export class OpcionesModulosService {
@@ -42,7 +43,7 @@ export class OpcionesModulosService {
   private readonly permisos = inject(PermisosSeguridadService);
   private readonly sesion = inject(EmpresaSesionService);
 
-  private readonly tienda = signal<{ clave: string; recibePedidos: boolean } | null>(null);
+  private readonly tienda = signal<{ clave: string; estado: EstadoTienda } | null>(null);
   private pendiente: Promise<void> | null = null;
 
   /** Usuario y empresa atendida: separa los favoritos y la configuración de la tienda. Vacía mientras no se conocen. */
@@ -54,12 +55,19 @@ export class OpcionesModulosService {
   readonly lista = computed(() => this.clave() !== '' && this.tienda()?.clave === this.clave());
 
   readonly opciones = computed(() => OPCIONES.filter((o) => this.permitida(o.id)));
-  /** Panel de control solo guarda la apariencia de cada quien y lo tienen todos: no cuenta como módulo de trabajo. */
-  readonly deTrabajo = computed(() => this.opciones().filter((o) => o.id !== 'panel-control'));
+  /** No cuentan como módulo de trabajo: Panel de control (la apariencia de cada quien) ni la tienda, que se abre aparte. */
+  readonly deTrabajo = computed(() => this.opciones().filter((o) => o.id !== 'panel-control' && o.id !== 'tienda'));
+
+  /** 007 — tienda pública de la empresa ACTIVA (la atendida, en modo soporte); null si todavía no está publicada.
+   *  Mientras se vuelve a leer la empresa no hay enlace: nunca apunta a la tienda de otra. */
+  readonly enlaceTienda = computed(() => {
+    const empresa = this.sesion.empresa(); const t = this.tienda();
+    return empresa?.clave && t?.clave === this.clave() && t.estado === 'publicada' ? enlaceTienda(empresa.clave) : null;
+  });
 
   private permitida(id: string): boolean {
     switch (id) {
-      case 'tienda': return this.licencia.habilitado('ventas') && this.tienda()?.clave === this.clave() && this.tienda()?.recibePedidos === true;
+      case 'tienda': return this.licencia.habilitado('ventas') && this.licencia.habilitado('inventario') && this.tienda()?.clave === this.clave() && ['publicada', 'apagada'].includes(this.tienda()!.estado);
       case 'clientes': return FUNCIONES_SERVIDOR.moduloClientes && this.licencia.habilitado(id);
       case 'seguridad': return this.permisos.seguridad();
       case 'catalogos-generales': return FUNCIONES_SERVIDOR.catalogoGeografico && this.auth.usuarioActual()?.esSuperadmin === true;
@@ -82,8 +90,8 @@ export class OpcionesModulosService {
     const empresa = await this.sesion.obtener();
     const clave = this.clave();
     if (!empresa || !clave) return;
-    const { recibePedidos } = await this.permisos.leer(); // si no se puede confirmar no se ofrece: Pedidos web sigue en el menú de Ventas
-    if (clave === this.clave()) this.tienda.set({ clave, recibePedidos });
+    const { tienda: estado } = await this.permisos.leer(); // si no se puede confirmar no se ofrece
+    if (clave === this.clave()) this.tienda.set({ clave, estado });
   }
 
   /** 002.09 — a dónde ir al iniciar sesión: lo solicitado, el único módulo de trabajo o el panel. */

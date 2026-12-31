@@ -2,9 +2,19 @@
 
 **Regla.** Cada paquete que se publica es una versión y sube solo el tercer número, sin tope (v1.0.9 → v1.0.10). El primero y el segundo cambian únicamente con autorización del propietario. La versión visible sale de `src/app/core/version.ts`; no depende de Angular, npm, el commit ni el service worker. Antes de publicar: subir el número ahí, poner la fecha de actualización y anotar aquí los cambios.
 
-## v1.0.2 — pendiente de publicación
+## v1.0.3 — pendiente de publicación
 
-Preparada el 30 de diciembre de 2026.
+Preparada el 31 de diciembre de 2026. Requiere el SQL de esta versión.
+
+- **Tienda en línea.** La tarjeta del panel abre la tienda pública de la empresa en otra pestaña; Pedidos web sigue en Ventas.
+- **Almacenamiento y uso.** Panel global para el administrador de Saurix: indicadores, gráficas, comparativo con detalle, límites del plan y capacidad configurada. «Editar empresa» muestra solo esa empresa. Las capacidades se muestran en MiB.
+- **Empresas.** Eliminar es recuperable: conserva todo y se puede reactivar. La eliminación definitiva pide revisión previa y no deja archivos ni capacidades sueltas. Bitácora de operaciones.
+- **Usuarios.** El último acceso es el último inicio de sesión correcto.
+- **Historial técnico.** Consulta y depuración manual de los registros de tareas internas.
+- **Contraste.** Textos, botones y etiquetas cumplen el nivel AA en los seis temas.
+- **Panel.** Una cuenta de una empresa desactivada recibe un aviso claro.
+
+## v1.0.2 — 30 de diciembre de 2026
 
 - **Almacenamiento y uso.** En «Base de datos», la columna «Registros» muestra la cantidad real de clientes, cotizaciones, compras, conteos y devoluciones; antes sumaba también sus partes internas. Los documentos eliminados van en su propio renglón. Requiere el SQL de esta versión.
 

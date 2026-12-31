@@ -6,6 +6,7 @@ import { EmpresaSesionService } from '../../../core/services/empresa-sesion.serv
 import { VERSION_TEXTO, enlaceSoporte } from '../../../core/version';
 import { IconoComponent } from '../../../shared/components/icono/icono.component';
 import { MiPerfilComponent } from '../../../shared/components/mi-perfil/mi-perfil.component';
+import { ToastService } from '../../../shared/services/toast.service';
 import { ToastComponent } from '../../../shared/components/toast/toast.component';
 import { MenuCuentaComponent } from './menu-cuenta.component';
 import { OpcionesModulosService } from './opciones-modulos.service';
@@ -25,8 +26,11 @@ export class ModulosComponent implements OnInit {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly panel = inject(OpcionesModulosService);
   protected readonly empresa = inject(EmpresaSesionService).empresa;
+  protected readonly sinEmpresa = inject(EmpresaSesionService).sinEmpresa;
   protected readonly version = VERSION_TEXTO;
   protected readonly soporte = enlaceSoporte('sistema');
+
+  private readonly toast = inject(ToastService);
 
   private readonly leido = signal(false);
   protected readonly listo = computed(() => this.panel.lista() || this.leido());
@@ -41,6 +45,11 @@ export class ModulosComponent implements OnInit {
 
   ngOnInit(): void {
     void this.panel.preparar().catch(() => undefined).finally(() => this.leido.set(true));
+  }
+
+  protected tiendaSinPublicar(): void {
+    const dueno = this.auth.usuarioActual()?.esSuperadmin;
+    this.toast.advertencia(`La tienda en línea de ${this.empresa()?.nombre ?? 'tu empresa'} todavía no está activada. ${dueno ? 'Actívala en Seguridad › Empresas › Tienda pública.' : 'Pide a soporte de Saurix que la active.'}`);
   }
 
   /** «Mi perfil» y «Cambiar contraseña» abren la misma ventana existente: Saurix no tiene otra pantalla de perfil. */

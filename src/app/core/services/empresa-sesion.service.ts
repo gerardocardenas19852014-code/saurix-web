@@ -3,6 +3,7 @@ import { SupabaseService } from './supabase.service';
 
 export interface EmpresaSesion {
   id: number;
+  clave: string;
   nombre: string;
   es_superadmin: boolean;
   es_soporte: boolean;
@@ -17,6 +18,8 @@ export class EmpresaSesionService {
   private readonly sb = inject(SupabaseService).cliente;
   private readonly actual = signal<EmpresaSesion | null>(null);
   readonly empresa = this.actual.asReadonly();
+  /** El servidor respondió que la cuenta no tiene una empresa vigente (desactivada o eliminada). Una falla de red no cuenta. */
+  readonly sinEmpresa = signal(false);
   private enCurso: { usuario: string; promesa: Promise<EmpresaSesion | null> } | null = null;
   private leida = '';
 
@@ -33,7 +36,7 @@ export class EmpresaSesionService {
   }
 
   private limpiar(): void {
-    this.enCurso = null; this.leida = ''; this.actual.set(null);
+    this.enCurso = null; this.leida = ''; this.actual.set(null); this.sinEmpresa.set(false);
   }
 
   /** La empresa de la sesión; una sola consulta por usuario aunque la pidan varios a la vez. */
@@ -48,6 +51,7 @@ export class EmpresaSesionService {
       if (this.enCurso?.usuario !== usuario) return this.actual(); // entró otro usuario mientras tanto
       this.enCurso = null;
       if (!error && empresa) this.leida = usuario; // si falló, la siguiente pantalla vuelve a preguntar
+      this.sinEmpresa.set(!error && !empresa);
       this.actual.set(empresa);
       return empresa;
     })();

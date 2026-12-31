@@ -8,14 +8,16 @@
  */
 export const VERSION_APP = {
   nombre: 'Saurix',
-  version: '1.0.2',
+  version: '1.0.3',
   /** Lanzamiento comercial, fijado por el propietario: no es la fecha de compilación ni la del dispositivo. */
   lanzamiento: '2027-01-01',
   /** Última actualización del código de esta versión. */
-  actualizada: '2026-12-30',
+  actualizada: '2026-12-31',
   /** WhatsApp oficial de soporte de Saurix: lada de país y 10 dígitos. Es propio de Saurix: no se toma de ninguna empresa
    *  ni tienda, aunque hoy coincida con el de alguna. Vacío = el acceso a soporte no se muestra. */
   soporteWhatsApp: '528444429195',
+  /** Dirección vigente del sitio. */
+  sitio: 'https://saurix.pages.dev/',
 } as const;
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -33,6 +35,11 @@ const MENSAJES = {
   acceso: 'Hola, necesito ayuda para acceder a Saurix.',
   sistema: 'Hola, necesito ayuda con el sistema Saurix.',
 } as const;
+
+/** 007 — tienda pública de una empresa. Usa el sitio donde se está trabajando, salvo en la dirección anterior de GitHub Pages. */
+export function enlaceTienda(clave: string, base: string = document.baseURI): string {
+  return new URL(`tienda/${encodeURIComponent(clave)}`, new URL(base).hostname.endsWith('.github.io') ? VERSION_APP.sitio : base).href;
+}
 
 /** Enlace a WhatsApp de soporte, o null si no hay un número válido. Solo se abre al pulsarlo y no incluye datos del usuario. */
 export function enlaceSoporte(desde: keyof typeof MENSAJES, numero: string = VERSION_APP.soporteWhatsApp): string | null {

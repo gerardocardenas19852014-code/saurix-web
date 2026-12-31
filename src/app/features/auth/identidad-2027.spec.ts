@@ -7,7 +7,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { EmpresaSesion, EmpresaSesionService } from '../../core/services/empresa-sesion.service';
 import { LicenciaModulosService } from '../../core/services/licencia-modulos.service';
 import { SupabaseService } from '../../core/services/supabase.service';
-import { VERSION_APP, VERSION_TEXTO, enlaceSoporte } from '../../core/version';
+import { VERSION_APP, VERSION_TEXTO, enlaceSoporte, enlaceTienda } from '../../core/version';
 import { OpcionesModulosService } from './modulos/opciones-modulos.service';
 
 const usuario = signal<Record<string, unknown> | null>(null);
@@ -33,18 +33,30 @@ describe('Panel de módulos (002)', () => {
   beforeEach(() => {
     localStorage.clear(); consultas = 0; panel = null;
     usuario.set({ id: 7, nombreUsuario: 'x', role: 'viewer' });
-    empresa.set({ id: 3, nombre: 'E', es_superadmin: false, es_soporte: false });
+    empresa.set({ id: 3, clave: 'negocio', nombre: 'E', es_superadmin: false, es_soporte: false });
     licencias = ['ventas', 'inventario']; tienda = { catalogo_publico_activo: true, modo_tienda: 'pedidos_online' };
   });
 
-  it('Tienda en línea exige Ventas y una tienda activa que reciba pedidos', async () => {
+  it('Tienda en línea exige Ventas e Inventario, abre la tienda de la empresa activa y avisa si no está publicada', async () => {
     const casos: [Record<string, unknown> | null, boolean][] = [
       [{ catalogo_publico_activo: true, modo_tienda: 'pedidos_online' }, true], [{ catalogo_publico_activo: true, modo_tienda: 'menu_orden' }, true],
-      [{ catalogo_publico_activo: true, modo_tienda: 'menu_visual' }, false], [{ catalogo_publico_activo: false, modo_tienda: 'pedidos_online' }, false], [null, false],
+      [{ catalogo_publico_activo: true, modo_tienda: 'menu_visual' }, true], [{ catalogo_publico_activo: false, modo_tienda: 'pedidos_online' }, true], [null, false],
     ];
     for (const [t, esperado] of casos) { tienda = t; const s = crear(); await s.preparar(); expect(ids(s).includes('tienda')).toBe(esperado); }
     licencias = ['inventario']; const s = crear(); await s.preparar();
     expect(ids(s)).not.toContain('tienda');
+  });
+
+  it('007: el enlace de la tienda sigue a la empresa activa y no existe si no está publicada', async () => {
+    panel = { tienda: 'publicada', usuarios: false, almacenamiento: false }; let s = crear(); expect(s.enlaceTienda()).toBeNull();
+    await s.preparar(); expect(s.enlaceTienda()).toMatch(/\/tienda\/negocio$/);
+    empresa.set({ id: 9, clave: 'otra', nombre: 'O', es_superadmin: true, es_soporte: true }); expect(s.enlaceTienda()).toBeNull(); // cambió la empresa: no se ofrece nada hasta volver a leer
+    await s.preparar(); expect(s.enlaceTienda()).toMatch(/\/tienda\/otra$/);
+    panel = { tienda: 'apagada', usuarios: false, almacenamiento: false }; s = crear(); await s.preparar(); expect(ids(s)).toContain('tienda'); expect(s.enlaceTienda()).toBeNull();
+  });
+  it('007: la dirección usa el sitio vigente, también desde GitHub Pages', () => {
+    expect(enlaceTienda('mi-tienda', 'https://saurix.pages.dev/')).toBe('https://saurix.pages.dev/tienda/mi-tienda');
+    expect(enlaceTienda('mi-tienda', 'https://alguien.github.io/saurix-web/')).toBe('https://saurix.pages.dev/tienda/mi-tienda');
   });
 
   it('Seguridad solo para administradores y Catálogos generales solo para el superadministrador', async () => {
@@ -54,15 +66,15 @@ describe('Panel de módulos (002)', () => {
   });
 
   it('con el script 230: una consulta decide tienda y Seguridad según el permiso', async () => {
-    panel = { recibe_pedidos: true, usuarios: false, almacenamiento: false }; let s = crear(); await s.preparar();
+    panel = { recibe_pedidos: true, tienda: 'publicada', usuarios: false, almacenamiento: false }; let s = crear(); await s.preparar();
     expect(ids(s)).toContain('tienda'); expect(ids(s)).not.toContain('seguridad'); expect(consultas).toBe(1);
-    panel = { recibe_pedidos: false, usuarios: false, almacenamiento: true }; s = crear(); await s.preparar(); expect(ids(s)).toContain('seguridad'); expect(ids(s)).not.toContain('tienda');
+    panel = { recibe_pedidos: false, tienda: 'sin_licencia', usuarios: false, almacenamiento: true }; s = crear(); await s.preparar(); expect(ids(s)).toContain('seguridad'); expect(ids(s)).not.toContain('tienda');
   });
 
   it('acceso directo solo con un módulo de trabajo y licencias confirmadas', async () => {
     licencias = ['inventario']; let s = crear(); expect(s.destinoInicial(null)).toBe('/modulos'); // todavía no se conoce la empresa
     await s.adelantar(); expect(s.destinoInicial(null)).toBe('/inventario'); expect(s.destinoInicial('/inventario/kardex')).toBe('/inventario/kardex');
-    licencias = ['ventas']; s = crear(); await s.adelantar(); expect(s.destinoInicial(null)).toBe('/modulos'); // Ventas y Tienda en línea
+    licencias = ['ventas']; s = crear(); await s.adelantar(); expect(s.destinoInicial(null)).toBe('/ventas'); // la tienda se abre aparte: no es un módulo de trabajo
     licencias = []; s = crear(); await s.adelantar(); expect(s.destinoInicial(null)).toBe('/modulos'); expect(s.deTrabajo().length).toBe(0);
     licencias = null; s = crear(); await s.adelantar(); expect(s.destinoInicial(null)).toBe('/modulos'); // el servidor no respondió
   });

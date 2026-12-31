@@ -87,6 +87,7 @@ h2 { margin: max(24px, calc(44 * var(--u))) 0 max(12px, calc(20 * var(--u))); co
 .m-tienda { --c: #c24a05; --p: #fee7ce; }
 .enlace { color: inherit; &:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; } }
 .tarjeta .enlace {
+  width: 100%; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer;
   display: flex; flex-direction: column; gap: max(12px, calc(20 * var(--u))); height: 100%; border-radius: 17px;
   padding: max(16px, calc(29 * var(--u))) max(16px, calc(33 * var(--u)));
 }
