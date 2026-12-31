@@ -246,21 +246,22 @@ export class CobroComponent implements OnInit, OnDestroy {
   protected readonly cargaPorConfirmar = signal<CargaVenta | null>(null);
   protected readonly ventaEnConsulta = signal<number | null>(null);
 
-  /** 018: existencia insuficiente en la bodega elegida, sumando los renglones del mismo producto. Se recalcula al cambiar la
-   *  bodega, las cantidades o la existencia. Solo avisa: la regla la aplica el servidor al cobrar, como en cualquier venta. */
-  protected readonly faltantesCotizacion = computed<string[]>(() => {
-    if (!this.cotizacionOrigen()) return [];
+  /** 018/019: productos del ticket que no alcanzan en la bodega elegida, sumando los renglones del mismo producto. Se recalcula
+   *  al cambiar la bodega, las cantidades o la existencia. */
+  private readonly faltantes = computed(() => {
     const pedidas = new Map<number, number>();
     for (const i of this.carrito()) if (i.productoId !== null && i.bodegaId !== null) pedidas.set(i.productoId, redondear((pedidas.get(i.productoId) ?? 0) + i.cantidad));
-    const avisos: string[] = [];
+    const lista: { id: number; nombre: string; disponible: number; cantidad: number }[] = [];
     for (const [id, cantidad] of pedidas) {
       const producto = this.productosConocidos.get(id);
       const disponible = producto ? this.existenciaDisponible(producto) : null;
-      if (producto && disponible !== null && disponible < cantidad) {
-        avisos.push(`El producto ${producto.nombre} tiene ${Math.max(0, disponible)} ${disponible === 1 ? 'pieza disponible' : 'piezas disponibles'} y la cotización solicita ${cantidad}.`);
-      }
+      if (producto && disponible !== null && disponible < cantidad) lista.push({ id, nombre: producto.nombre, disponible: Math.max(0, disponible), cantidad });
     }
-    return avisos;
+    return lista;
+  });
+  protected readonly avisosExistencia = computed(() => {
+    const pide = this.cotizacionOrigen() ? 'la cotización solicita' : 'el ticket pide';
+    return this.faltantes().map((f) => `El producto ${f.nombre} tiene ${f.disponible} ${f.disponible === 1 ? 'pieza disponible' : 'piezas disponibles'} y ${pide} ${f.cantidad}.`);
   });
 
   protected readonly modalVentaSimpleAbierto = signal(false);
@@ -616,8 +617,9 @@ export class CobroComponent implements OnInit, OnDestroy {
    *  nunca cambiaba qué productos estaban en la página ya traída. */
   protected cambiarBodegaVenta(id: number): void {
     this.bodegaVentaId.set(id);
-    // 018: la bodega se elige aquí (antes, en la ventana de conversión): lo cotizado se surte de la que esté seleccionada.
-    if (this.cotizacionOrigen()) this.carrito.update((l) => l.map((i) => (i.deCotizacion && i.bodegaId !== null ? { ...i, bodegaId: id } : i)));
+    // 019: todo el ticket se surte de la bodega elegida; antes, lo ya agregado se descontaba de la anterior sin decirlo. Los
+    // servicios y las ventas simples no llevan bodega.
+    this.carrito.update((l) => l.map((i) => (i.bodegaId !== null ? { ...i, bodegaId: id } : i)));
     this.buscarProductos(true);
   }
 
@@ -843,7 +845,8 @@ export class CobroComponent implements OnInit, OnDestroy {
     this.puntosACanjear.set(b.puntos);
     this.pedidoTiendaOrigenId.set(b.pedidoId);
     this.cotizacionOrigen.set(b.cotizacion);
-    this.carrito.set(b.carrito);
+    // Si la bodega que tenía elegida ya no está activa, el ticket pasa a la que sí se muestra seleccionada.
+    this.carrito.set(b.carrito.map((i) => (i.bodegaId !== null ? { ...i, bodegaId: this.bodegaVentaId() } : i)));
     this.pagos.set(b.pagos);
     this.claveOperacionCobro = b.clave;
     if (b.cotizacion) await this.revisarCotizacionOrigen();
@@ -931,7 +934,7 @@ export class CobroComponent implements OnInit, OnDestroy {
       }
       return {
         productoId: i.productoId, descripcion: i.descripcion, cantidad: i.cantidad, precioUnitario: i.precioUnitario, descuentoPct: i.descuentoPct,
-        bodegaId: producto && producto.existencia !== null ? this.bodegaVentaId() : null, deCotizacion: true,
+        bodegaId: producto && producto.existencia !== null ? this.bodegaVentaId() : null,
       };
     });
     this.cotizacionOrigen.set({
@@ -939,7 +942,7 @@ export class CobroComponent implements OnInit, OnDestroy {
       vendedorId: cotizacion.vendedorUsuarioId, vendedor, avisos: [...new Set(avisos)], convertidaEn: null,
     });
     this.carrito.set(lineas);
-    if (this.faltantesCotizacion().length > 0 || avisos.length > 0) this.toast.advertencia(`Cotización ${cotizacion.folio} cargada. Revisa los avisos del ticket antes de cobrar.`);
+    if (this.faltantes().length > 0 || avisos.length > 0) this.toast.advertencia(`Cotización ${cotizacion.folio} cargada. Revisa los avisos del ticket antes de cobrar.`);
     else this.toast.exito(`Cotización ${cotizacion.folio} cargada. Revisa y cobra normalmente.`);
   }
 
@@ -1288,12 +1291,22 @@ export class CobroComponent implements OnInit, OnDestroy {
   }
 
   // ── Cobro ───────────────────────────────────────────────────────────
-  abrirPago(): void {
+  async abrirPago(): Promise<void> {
     if (this.carrito().length === 0) {
       this.toast.advertencia('Agrega al menos un producto o una venta simple.');
       return;
     }
     if (this.cotizacionOrigen()?.convertidaEn) return; // 018: ya se vendió; el ticket muestra la venta
+    // 019: no se cobra lo que no hay en la bodega elegida. El servidor lo valida cuando el producto está dado de alta en esa
+    // bodega; si nunca ha estado ahí no tiene contra qué comparar, por eso se detiene aquí, con la existencia recién leída.
+    if (this.faltantes().length > 0) {
+      await this.refrescarExistencias(this.faltantes().map((f) => f.id));
+      const sinExistencia = this.faltantes().findIndex((f) => tieneBodegaAsignada(f.id, this.existenciasBodega()));
+      if (sinExistencia >= 0) {
+        this.toast.advertencia(`${this.avisosExistencia()[sinExistencia]} Cambia la bodega o ajusta la cantidad.`);
+        return;
+      }
+    }
     this.pagos.set([]);
     this.pagoForm.reset({ metodoPago: 'Efectivo', monto: this.totalConPuntos(), montoRecibido: null });
     this.modalPagoAbierto.set(true);

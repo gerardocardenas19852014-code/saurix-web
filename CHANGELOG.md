@@ -2,9 +2,15 @@
 
 **Regla.** Cada paquete que se publica es una versión y sube solo el tercer número, sin tope (v1.0.9 → v1.0.10). El primero y el segundo cambian únicamente con autorización del propietario. La versión visible sale de `src/app/core/version.ts`; no depende de Angular, npm, el commit ni el service worker. Antes de publicar: subir el número ahí, poner la fecha de actualización y anotar aquí los cambios.
 
-## v1.0.5 — pendiente de publicación
+## v1.0.6 — pendiente de publicación
 
-Preparada el 31 de diciembre de 2026. Requiere el SQL de esta versión.
+Preparada el 31 de diciembre de 2026. Sin SQL.
+
+- **Cobro: bodega de venta (019).** Al cambiar la bodega, todo el ticket se descuenta de la nueva; antes, lo ya agregado salía de la anterior. Si algo no alcanza en esa bodega, el ticket lo dice y no deja cobrar.
+
+## v1.0.5 — 31 de diciembre de 2026
+
+Requiere el SQL de esta versión.
 
 - **Tienda: tarjetas de producto (017).** Nombre completo, descripción con «Ver más», precio con la unidad de Inventario y subtotal. Las tarjetas de cada fila quedan alineadas. También en lista, en «Los favoritos» y en «Tu pedido».
 - **Cotizaciones: «Cargar a venta» (018).** Abre Cobro con el cliente, los renglones, los precios y los descuentos cotizados; la cotización se marca convertida solo al registrar la venta. Cobro muestra de qué cotización viene, avisa existencia insuficiente, precio distinto, producto inactivo o cotización vencida, e impide convertirla dos veces. La venta y la cotización se enlazan entre sí.

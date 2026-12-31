@@ -129,7 +129,7 @@
           } @else {
             <span>Total cotizado: {{ formatMoneda(origen.total) }}@if (totalCarrito() !== origen.total) { · El ticket cambió: {{ formatMoneda(totalCarrito()) }} }</span>
             @if (origen.notas) { <span>Notas: {{ origen.notas }}</span> }
-            @let avisos = faltantesCotizacion().concat(origen.avisos);
+            @let avisos = avisosExistencia().concat(origen.avisos);
             @if (avisos.length > 0) {
               <ul>
                 @for (a of avisos.slice(0, 6); track a) { <li>{{ a }}</li> }
@@ -137,6 +137,15 @@
               </ul>
             }
           }
+        </div>
+      } @else if (avisosExistencia().length > 0) {
+        <!-- 019: tras cambiar de bodega (o si otra caja vendió), dice qué no alcanza. -->
+        <div class="pos-origen pos-origen-bloqueado" role="status">
+          <strong>Existencia insuficiente en esta bodega</strong>
+          <ul>
+            @for (a of avisosExistencia().slice(0, 6); track a) { <li>{{ a }}</li> }
+            @if (avisosExistencia().length > 6) { <li>Y {{ avisosExistencia().length - 6 }} productos más.</li> }
+          </ul>
         </div>
       }
       <div class="pos-ticket-config">

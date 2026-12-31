@@ -11,8 +11,6 @@ export interface ItemCarrito {
   precioUnitario: number;
   descuentoPct: number;
   bodegaId: number | null;
-  /** 018: vino de la cotización cargada; al cambiar la bodega de venta se surte de la nueva. */
-  deCotizacion?: true;
 }
 
 export interface PagoUI {
