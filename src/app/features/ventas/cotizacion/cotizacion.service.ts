@@ -1,12 +1,10 @@
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { DataClientService } from '../../../core/services/data-client.service';
-import { VentaService, LineaVentaEntrada, PagoEntrada } from '../venta/venta.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { ToastService } from '../../../shared/services/toast.service';
 import { mensajeMotivo } from '../../../shared/motivos/motivos.service';
 import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
-import { Venta } from '../venta/venta.model';
 import { Cotizacion, CotizacionItem } from './cotizacion.model';
 
 /** Folio autogenerado 'COT-0001' — mismo patrón que folioSugeridoVenta()
@@ -37,16 +35,12 @@ export interface LineaCotizacionEntrada {
 }
 
 /**
- * Generar/convertir/cancelar cotizaciones — generar() NO toca inventario
- * ni caja (ver cotizacion.model.ts); convertirAVenta() sí, reutilizando el
- * MISMO VentaService.registrar() que usa Cobro, para que una venta nacida
- * de una cotización sea indistinguible de una venta normal en el
- * Historial/Dashboard (misma tabla Venta, mismo folio VTA-####).
+ * Generar y cancelar cotizaciones. generar() NO toca inventario ni caja (ver cotizacion.model.ts). La venta se hace en Cobro
+ * con «Cargar a venta» (018); el servidor la marca Convertida al registrar la venta (ventas.fn_venta_registrar).
  */
 @Injectable({ providedIn: 'root' })
 export class CotizacionService {
   private readonly data = inject(DataClientService);
-  private readonly ventaService = inject(VentaService);
   private readonly sb = inject(SupabaseService).cliente;
   private readonly toast = inject(ToastService);
 
@@ -145,53 +139,10 @@ export class CotizacionService {
     return cotizacion;
   }
 
-  /** Convierte una cotización Vigente en una Venta real — recibe
-   *  turnoCajaId/bodegaId (una sola bodega para todos los renglones con
-   *  producto real, mismo criterio que CobroComponent.bodegaVentaId) y el
-   *  pago con el que se cobra. Marca la cotización como Convertida y
-   *  guarda qué Venta resultó (Cotizacion.ventaConvertidaId). */
-  async convertirAVenta(
-    cotizacion: Cotizacion,
-    items: CotizacionItem[],
-    params: { turnoCajaId: number; bodegaId: number | null; pago: PagoEntrada; claveOperacion?: string | null },
-  ): Promise<Venta> {
-    const lineas: LineaVentaEntrada[] = items.map((item) => ({
-      productoId: item.productoId,
-      descripcion: item.descripcion,
-      cantidad: item.cantidad,
-      precioUnitario: item.precioUnitario,
-      descuentoPct: item.descuentoPct,
-      bodegaId: item.productoId !== null ? params.bodegaId : null,
-    }));
-
-    const venta = await this.ventaService.registrar({
-      turnoCajaId: params.turnoCajaId,
-      clienteId: cotizacion.clienteId,
-      vendedorUsuarioId: cotizacion.vendedorUsuarioId,
-      notas: `Convertida de cotización ${cotizacion.folio}`,
-      canal: 'Cotización',
-      lineas,
-      pagos: [params.pago],
-      // Mandato 91.2.3: con ventaIdempotente = true la venta y la marca "Convertida" van en la MISMA
-      // transacción del servidor (p_cotizacion_id); una segunda conversión se rechaza.
-      claveOperacion: params.claveOperacion ?? null,
-      cotizacionId: FUNCIONES_SERVIDOR.ventaIdempotente && params.claveOperacion ? cotizacion.id : null,
-    });
-    if (FUNCIONES_SERVIDOR.ventaIdempotente && params.claveOperacion) return venta;
-
-    await firstValueFrom(
-      this.data.modificacion<Cotizacion>('Cotizacion', {
-        ...cotizacion,
-        estado: 'Convertida',
-        ventaConvertidaId: venta.id,
-      }),
-    );
-
-    return venta;
-  }
-
   async cancelar(cotizacion: Cotizacion): Promise<Cotizacion> {
-    if (cotizacion.estado !== 'Vigente') return cotizacion;
-    return firstValueFrom(this.data.modificacion<Cotizacion>('Cotizacion', { ...cotizacion, estado: 'Cancelada' }));
+    // 018: se relee antes de escribir — si otra caja ya la convirtió en venta, no se pisa su estado ni la venta vinculada.
+    const actual = await firstValueFrom(this.data.getById<Cotizacion>('Cotizacion', cotizacion.id));
+    if (actual.estado !== 'Vigente') return actual;
+    return firstValueFrom(this.data.modificacion<Cotizacion>('Cotizacion', { ...actual, estado: 'Cancelada' }));
   }
 }

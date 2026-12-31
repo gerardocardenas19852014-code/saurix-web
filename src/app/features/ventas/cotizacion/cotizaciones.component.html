@@ -55,7 +55,7 @@
     (ordenCambio)="onOrdenCambio($event)"
     [ocultarEditarEliminar]="true"
     accionExtraEtiqueta="Ver detalle"
-    accionExtraTitulo="Ver renglones y convertir/cancelar esta cotización"
+    accionExtraTitulo="Ver renglones y cargar a venta o cancelar esta cotización"
     (accionExtra)="verDetalle($event)"
   />
 }
@@ -172,13 +172,18 @@
 
       <p class="hint" style="margin-top:-6px;">
         {{ nombreCliente(cotizacion.clienteId) }}
-        @if (cotizacion.fechaVigencia) { · Vigente hasta {{ cotizacion.fechaVigencia }} }
+        @if (cotizacion.fechaVigencia) { · Vigente hasta {{ fechaDia(cotizacion.fechaVigencia) }} }
       </p>
       @if (cotizacion.notas) {
         <p class="hint">{{ cotizacion.notas }}</p>
       }
       @if (ventaConvertidaDetalle(); as venta) {
-        <p class="hint" style="color: var(--client-texto);">Convertida en la venta {{ venta.folio }} — ver Historial de ventas.</p>
+        <!-- 018: trazabilidad hacia la venta. -->
+        <div class="cotizacion-venta">
+          <span><strong>Convertida en la venta {{ venta.folio }}</strong> · {{ venta.estado }}</span>
+          <span>{{ fechaHora(venta.fecha) }}@if (usuarioConversion()) { · {{ usuarioConversion() }} } · Total {{ formatMoneda(venta.total) }}</span>
+          <button type="button" class="btn-secondary small" (click)="ventaEnConsulta.set(venta.id)">Ver venta</button>
+        </div>
       }
 
       @if (cargandoDetalle()) {
@@ -209,49 +214,28 @@
         <button type="button" class="btn-secondary" (click)="cerrarDetalle()">Cerrar</button>
         @if (cotizacion.estado === 'Vigente') {
           <button type="button" class="btn-secondary" style="background: var(--danger-soft); color: var(--danger-texto);" (click)="pedirCancelar(cotizacion)">Cancelar cotización</button>
-          <button type="button" class="btn-primary" (click)="abrirConvertir()">Convertir a venta</button>
+          <button type="button" class="btn-primary" [disabled]="cargandoAVenta()" (click)="cargarAVenta(cotizacion)" title="Revisa todo en Cobro antes de cobrar — conserva los precios y descuentos cotizados">
+            {{ cargandoAVenta() ? 'Cargando…' : 'Cargar a venta →' }}
+          </button>
         }
       </div>
     </div>
   </div>
 }
 
-@if (modalConvertirAbierto()) {
-  <div class="modal-overlay show" (click)="cerrarConvertir()">
-    <form class="modal-box" style="max-width: 420px;" [formGroup]="conversionForm" (click)="$event.stopPropagation()" (ngSubmit)="confirmarConvertir()">
-      <h3>Convertir a venta</h3>
-      <p class="hint" style="margin-top:-6px;">Se descontará existencia y se registrará el cobro por el total de la cotización.</p>
-
-      <div class="edit-form" style="margin-bottom: 14px;">
-        @if (requiereBodegaConversion()) {
-          <label>
-            Bodega de venta
-            <select [value]="bodegaConversionId()" (change)="bodegaConversionId.set(+$any($event.target).value)">
-              @for (bodega of bodegas(); track bodega.id) {
-                <option [value]="bodega.id">{{ bodega.nombre }}</option>
-              }
-            </select>
-          </label>
-        }
-        <label>
-          Método de pago
-          <select formControlName="metodoPago">
-            @for (metodo of metodosPago; track metodo) {
-              <option [value]="metodo">{{ metodo }}</option>
-            }
-          </select>
-        </label>
-      </div>
-
-      <p class="hint" style="margin-bottom:14px;">Total a cobrar: <strong>{{ formatMoneda(cotizacionDetalle()?.total ?? 0) }}</strong></p>
-
-      <div class="modal-actions">
-        <button type="button" class="btn-secondary" (click)="cerrarConvertir()">Cancelar</button>
-        <button type="submit" class="btn-primary" [disabled]="convirtiendo()">{{ convirtiendo() ? 'Convirtiendo…' : 'Confirmar' }}</button>
-      </div>
-    </form>
-  </div>
+@if (ventaEnConsulta(); as id) {
+  <app-venta-consulta [ventaId]="id" textoCerrar="Volver a la cotización" (cerrar)="ventaEnConsulta.set(null)" />
 }
+
+<app-confirm-dialog
+  [visible]="vencidaPorCargar() !== null"
+  titulo="Cotización vencida"
+  [mensaje]="'La cotización ' + (vencidaPorCargar()?.folio ?? '') + ' venció el ' + fechaDia(vencidaPorCargar()?.fechaVigencia) + '. ¿Deseas cargarla con los precios cotizados?'"
+  textoConfirmar="Cargar de todos modos"
+  textoCancelar="Volver"
+  (confirmar)="confirmarVencida()"
+  (cancelar)="vencidaPorCargar.set(null)"
+/>
 
 <app-confirm-dialog
   [visible]="cotizacionACancelar() !== null"

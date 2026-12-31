@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { nuevaClaveOperacion } from '../venta/venta.service';
 import { DataClientService, FILTRO_BUSQUEDA } from '../../../core/services/data-client.service';
@@ -10,13 +11,15 @@ import { SelectBuscableComponent, OpcionBuscable } from '../../../shared/compone
 import { ToastService } from '../../../shared/services/toast.service';
 import { PreferenciasGridService } from '../../../shared/services/preferencias-grid.service';
 import { Producto } from '../../inventario/productos/producto.model';
-import { Bodega } from '../../inventario/bodegas/bodega.model';
 import { Cliente } from '../clientes/cliente.model';
 import { ClienteService } from '../clientes/cliente.service';
 import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { ClienteAltaRapidaComponent, ClienteSeleccionado } from '../../clientes/alta-rapida/cliente-alta-rapida.component';
-import { MetodoPago, METODOS_PAGO, Venta } from '../venta/venta.model';
-import { TurnoCajaService } from '../turno/turno-caja.service';
+import { Venta } from '../venta/venta.model';
+import { VentaConsultaComponent } from '../venta/venta-consulta.component';
+import { CargaVentaPedidoTiendaService } from '../carga-venta-pedido-tienda.service';
+import { DirectorioUsuariosService } from '../../../core/services/directorio-usuarios.service';
+import { fechaLocalISO, formatearFechaDia, formatearFechaHoraComercial } from '../../../shared/utils/dia-comercial.util';
 import { formatMoneda, redondear } from '../ventas.util';
 import { Cotizacion, CotizacionItem } from './cotizacion.model';
 import { CotizacionService, LineaCotizacionEntrada } from './cotizacion.service';
@@ -32,15 +35,15 @@ interface LineaUI {
 /**
  * Cotizaciones — una propuesta de precio para el cliente que NO toca
  * inventario ni caja (ver cotizacion.model.ts); cuando el cliente acepta,
- * "Convertir a venta" la vuelve una Venta real con el mismo VentaService
- * que usa Cobro. Mismo criterio de "catálogo con modal de alta + detalle"
+ * "Cargar a venta" la abre en Cobro (018), donde se revisa y se cobra como
+ * cualquier venta. Mismo criterio de "catálogo con modal de alta + detalle"
  * que el resto de las pantallas de Ventas, pero el alta aquí arma varias
  * líneas (como un mini-Cobro) en vez de un solo formulario plano.
  */
 @Component({
   selector: 'app-cotizaciones',
   standalone: true,
-  imports: [ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent, SelectBuscableComponent, ClienteAltaRapidaComponent],
+  imports: [ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent, SelectBuscableComponent, ClienteAltaRapidaComponent, VentaConsultaComponent],
   templateUrl: './cotizaciones.component.html',
   styleUrl: './cotizaciones.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -54,16 +57,19 @@ export class CotizacionesComponent implements OnInit, OnDestroy {
   private readonly auth = inject(AuthService);
   private readonly fb = inject(FormBuilder);
   private readonly clienteService = inject(ClienteService);
-  private readonly turnoCajaService = inject(TurnoCajaService);
+  private readonly cargaVenta = inject(CargaVentaPedidoTiendaService);
+  private readonly directorio = inject(DirectorioUsuariosService);
+  private readonly router = inject(Router);
+  private readonly ruta = inject(ActivatedRoute);
   private readonly cotizacionService = inject(CotizacionService);
   protected readonly toast = inject(ToastService);
   protected readonly preferenciasGrid = inject(PreferenciasGridService);
   protected readonly formatMoneda = formatMoneda;
-  protected readonly metodosPago = METODOS_PAGO;
+  protected readonly fechaDia = formatearFechaDia;
+  protected readonly fechaHora = formatearFechaHoraComercial;
 
   protected readonly cargando = signal(true);
   protected readonly cotizaciones = signal<Cotizacion[]>([]);
-  protected readonly bodegas = signal<Bodega[]>([]);
 
   // Fase 4 (2026-11): Cliente y Producto son catálogos sin límite de
   // crecimiento (a diferencia de Bodega, chico y acotado -- mismo criterio
@@ -342,33 +348,24 @@ export class CotizacionesComponent implements OnInit, OnDestroy {
   protected readonly cargandoDetalle = signal(false);
   protected readonly cotizacionACancelar = signal<Cotizacion | null>(null);
 
-  protected readonly modalConvertirAbierto = signal(false);
-  protected readonly bodegaConversionId = signal<number | null>(null);
-  protected readonly convirtiendo = signal(false);
-
-  protected readonly conversionForm = this.fb.nonNullable.group({
-    metodoPago: ['Efectivo' as MetodoPago, Validators.required],
-  });
-
-  protected readonly requiereBodegaConversion = computed(() => this.itemsDetalle().some((i) => i.productoId !== null));
+  protected readonly usuarioConversion = signal('');
+  protected readonly ventaEnConsulta = signal<number | null>(null);
+  protected readonly cargandoAVenta = signal(false);
+  /** 018: cotización vencida que espera confirmación antes de cargarse. */
+  protected readonly vencidaPorCargar = signal<Cotizacion | null>(null);
 
   async ngOnInit(): Promise<void> {
     document.documentElement.setAttribute('data-wide', 'grid'); // ancho completo
-    await this.cargarCatalogos();
     // Mandato 90.5: el listado ya no se consulta al entrar (SAURIX-CAT-001
     // v1.1) — grid vacío hasta "Buscar"/Enter.
     this.cargando.set(false);
-  }
-
-  /** Bodega: catálogo chico y acotado (no crece con el negocio, a
-   *  diferencia de Cliente/Producto -- mismo criterio que
-   *  OrdenesCompraComponent.cargarCatalogos()) -- se carga UNA sola vez,
-   *  nunca hace falta recargarlo después de guardar/cancelar/convertir
-   *  una cotización. */
-  private async cargarCatalogos(): Promise<void> {
-    const bodegas = await firstValueFrom(this.data.list<Bodega>('Bodega'));
-    this.bodegas.set(bodegas.filter((b) => b.activo !== false));
-    this.bodegaConversionId.set(this.bodegas()[0]?.id ?? null);
+    // 018: enlace desde el detalle de una venta («Ver cotización»).
+    const id = Number(this.ruta.snapshot.queryParamMap.get('cotizacion'));
+    if (id > 0) {
+      const cotizacion = await firstValueFrom(this.data.getById<Cotizacion>('Cotizacion', id)).catch(() => null);
+      if (cotizacion) await this.verDetalle(cotizacion);
+      else this.toast.advertencia('No se encontró esa cotización, o no tienes acceso a ella.');
+    }
   }
 
   protected readonly paginaActual = signal(1);
@@ -480,23 +477,35 @@ export class CotizacionesComponent implements OnInit, OnDestroy {
     this.cargarListado();
   }
 
-  async verDetalle(cotizacion: Cotizacion): Promise<void> {
-    this.cotizacionDetalle.set(cotizacion);
-    this.cargandoDetalle.set(true);
-    await this.asegurarClientesConocidos([cotizacion.clienteId]);
-    const items = await firstValueFrom(this.data.list<CotizacionItem>('CotizacionItem', { cotizacionId: cotizacion.id }));
-    this.itemsDetalle.set(items);
+  private secuenciaDetalle = 0;
 
-    if (cotizacion.estado === 'Convertida' && cotizacion.ventaConvertidaId !== null) {
-      const ventas = await firstValueFrom(this.data.list<Venta>('Venta', { id: cotizacion.ventaConvertidaId }));
-      this.ventaConvertidaDetalle.set(ventas[0] ?? null);
-    } else {
-      this.ventaConvertidaDetalle.set(null);
+  async verDetalle(cotizacion: Cotizacion): Promise<void> {
+    const miSecuencia = ++this.secuenciaDetalle;
+    this.cotizacionDetalle.set(cotizacion);
+    this.itemsDetalle.set([]);
+    this.ventaConvertidaDetalle.set(null);
+    this.usuarioConversion.set('');
+    this.cargandoDetalle.set(true);
+    try {
+      const [items, venta] = await Promise.all([
+        firstValueFrom(this.data.list<CotizacionItem>('CotizacionItem', { cotizacionId: cotizacion.id })),
+        cotizacion.ventaConvertidaId !== null ? firstValueFrom(this.data.getById<Venta>('Venta', cotizacion.ventaConvertidaId)).catch(() => null) : null,
+        this.asegurarClientesConocidos([cotizacion.clienteId]),
+      ]);
+      if (miSecuencia !== this.secuenciaDetalle) return; // ya se abrió otra
+      this.itemsDetalle.set(items);
+      this.ventaConvertidaDetalle.set(venta);
+      if (venta?.creadoPor) {
+        const nombre = await this.directorio.listar({ ids: [venta.creadoPor] }).then((r) => r[0]?.nombre ?? '').catch(() => '');
+        if (miSecuencia === this.secuenciaDetalle) this.usuarioConversion.set(nombre);
+      }
+    } finally {
+      if (miSecuencia === this.secuenciaDetalle) this.cargandoDetalle.set(false);
     }
-    this.cargandoDetalle.set(false);
   }
 
   cerrarDetalle(): void {
+    this.secuenciaDetalle++;
     this.cotizacionDetalle.set(null);
     this.itemsDetalle.set([]);
     this.ventaConvertidaDetalle.set(null);
@@ -511,62 +520,55 @@ export class CotizacionesComponent implements OnInit, OnDestroy {
     if (!cotizacion) return;
 
     const actualizada = await this.cotizacionService.cancelar(cotizacion);
-    this.toast.exito(`Cotización ${cotizacion.folio} cancelada.`);
+    if (actualizada.estado === 'Cancelada') this.toast.exito(`Cotización ${cotizacion.folio} cancelada.`);
+    else {
+      // 018: mientras tanto se convirtió en venta: se muestra como quedó, sin tocarla.
+      this.cotizacionACancelar.set(null);
+      this.toast.advertencia(`La cotización ${cotizacion.folio} ya no estaba vigente; no se canceló.`);
+      await this.verDetalle(actualizada);
+      await this.cargarListado();
+      return;
+    }
     this.cotizacionACancelar.set(null);
     this.cotizacionDetalle.set(actualizada);
     await this.cargarListado();
   }
 
-  /** Mandato 91.2.3 (D-37): clave de operación de la conversión abierta. */
-  private claveConversion: string | null = null;
-
-  async abrirConvertir(): Promise<void> {
-    const usuario = this.auth.usuarioActual();
-    if (!usuario) return;
-
-    // Mandato 86 (Fase A): el turno se abre siempre en silencio, nunca null.
-    await this.turnoCajaService.turnoAbiertoOCrear(usuario.id);
-    this.conversionForm.reset({ metodoPago: 'Efectivo' });
-    this.claveConversion = nuevaClaveOperacion(); // D-37: una clave por apertura del diálogo (misma en reintentos)
-    this.modalConvertirAbierto.set(true);
-  }
-
-  cerrarConvertir(): void {
-    this.modalConvertirAbierto.set(false);
-  }
-
-  async confirmarConvertir(): Promise<void> {
-    const cotizacion = this.cotizacionDetalle();
-    const usuario = this.auth.usuarioActual();
-    if (!cotizacion || !usuario) return;
-
-    if (this.requiereBodegaConversion() && this.bodegaConversionId() === null) {
-      this.toast.advertencia('Elige la bodega de la que se descuenta existencia.');
-      return;
-    }
-    if (this.conversionForm.invalid) {
-      this.conversionForm.markAllAsTouched();
-      return;
-    }
-
-    this.convirtiendo.set(true);
+  /** 018: igual que en Pedidos web, abre Cobro con todo cargado. Aquí no se escribe nada: la cotización sigue vigente hasta que
+   *  la venta se registra, y el servidor hace las dos cosas en una sola transacción. */
+  protected async cargarAVenta(cotizacion: Cotizacion, aceptaVencida = false): Promise<void> {
+    if (this.cargandoAVenta()) return; // doble clic
+    this.cargandoAVenta.set(true);
     try {
-      const turno = await this.turnoCajaService.turnoAbiertoOCrear(usuario.id);
-
-      const valor = this.conversionForm.getRawValue();
-      const venta = await this.cotizacionService.convertirAVenta(cotizacion, this.itemsDetalle(), {
-        turnoCajaId: turno.id,
-        bodegaId: this.bodegaConversionId(),
-        pago: { metodoPago: valor.metodoPago, monto: cotizacion.total, montoRecibido: null, cambio: null },
-        claveOperacion: this.claveConversion,
-      });
-
-      this.toast.exito(`Cotización convertida en venta ${venta.folio}.`);
-      this.modalConvertirAbierto.set(false);
-      await this.verDetalle({ ...cotizacion, estado: 'Convertida', ventaConvertidaId: venta.id });
-      await this.cargarListado();
+      const actual = await firstValueFrom(this.data.getById<Cotizacion>('Cotizacion', cotizacion.id)); // pudo cambiar en otra caja
+      if (actual.estado !== 'Vigente') {
+        await this.verDetalle(actual);
+        const folio = this.ventaConvertidaDetalle()?.folio;
+        this.toast.advertencia(folio ? `Esta cotización ya fue convertida en la venta ${folio}.` : `La cotización ${actual.folio} ya no está vigente (${actual.estado}).`);
+        void this.cargarListado();
+        return;
+      }
+      if (!aceptaVencida && actual.fechaVigencia && actual.fechaVigencia < fechaLocalISO()) {
+        this.vencidaPorCargar.set(actual);
+        return;
+      }
+      const items = await firstValueFrom(this.data.list<CotizacionItem>('CotizacionItem', { cotizacionId: actual.id }));
+      if (items.length === 0) {
+        this.toast.advertencia('Esta cotización no tiene renglones que cargar.');
+        return;
+      }
+      this.cargaVenta.fijar({ cotizacion: actual, items });
+      if (!(await this.router.navigateByUrl('/ventas/cobro'))) this.cargaVenta.tomar(); // no se pudo abrir Cobro: no queda pendiente
+    } catch {
+      this.toast.error('No se pudo cargar la cotización. Revisa tu conexión e inténtalo de nuevo; no se registró nada.');
     } finally {
-      this.convirtiendo.set(false);
+      this.cargandoAVenta.set(false);
     }
+  }
+
+  protected confirmarVencida(): void {
+    const cotizacion = this.vencidaPorCargar();
+    this.vencidaPorCargar.set(null);
+    if (cotizacion) void this.cargarAVenta(cotizacion, true);
   }
 }

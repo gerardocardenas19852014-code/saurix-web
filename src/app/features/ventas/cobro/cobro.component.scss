@@ -100,6 +100,25 @@
   display: none;
 }
 
+/* 018: cotización de origen. Colores del tema (los mismos de los avisos de Saurix). */
+.pos-origen {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--client);
+  border-radius: 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+
+  strong { font-size: 14.5px; }
+  ul { margin: 4px 0 0; padding-left: 18px; color: var(--danger-texto); }
+  &.pos-origen-bloqueado { border-left-color: var(--danger); }
+}
+
 .pos-ticket-config {
   display: flex;
   flex-direction: column;
@@ -143,7 +162,8 @@
   flex: 0 0 auto;
 }
 .pos-ticket-item-descuento input {
-  width: 36px;
+  width: 46px; /* 018: cabe «28.47» completo */
+  appearance: textfield;
   padding: 2px 4px;
   font-size: 11.5px;
   text-align: right;

@@ -46,27 +46,15 @@ import { TurnoCajaService } from '../turno/turno-caja.service';
 import { CANALES_SUGERIDOS, folioSugeridoDespuesDe, folioSugeridoVenta, nuevaClaveOperacion, RechazoVentaError, ResultadoInciertoError, VentaService } from '../venta/venta.service';
 import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { MetodoPago, METODOS_PAGO, Venta } from '../venta/venta.model';
-import { CargaVentaPedidoTienda, CargaVentaPedidoTiendaService } from '../carga-venta-pedido-tienda.service';
+import { CargaVenta, CargaVentaCotizacion, CargaVentaPedidoTienda, CargaVentaPedidoTiendaService } from '../carga-venta-pedido-tienda.service';
+import { BorradorCobro, BorradorCobroService, ItemCarrito, OrigenCotizacion, PagoUI } from '../borrador-cobro.service';
+import { Cotizacion } from '../cotizacion/cotizacion.model';
+import { VentaConsultaComponent } from '../venta/venta-consulta.component';
+import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
+import { DirectorioUsuariosService } from '../../../core/services/directorio-usuarios.service';
+import { fechaLocalISO, formatearFechaDia } from '../../../shared/utils/dia-comercial.util';
 import { PedidoTiendaService } from '../pedidos-tienda/pedido-tienda.service';
 import { AyudaComponent } from '../../../shared/components/ayuda/ayuda.component';
-
-/** Un renglón del carrito, antes de convertirse en VentaItem (ver venta.model.ts).
- *  `productoId: null` = renglón de "Venta simple". */
-interface ItemCarrito {
-  productoId: number | null;
-  descripcion: string;
-  cantidad: number;
-  precioUnitario: number;
-  descuentoPct: number;
-  bodegaId: number | null;
-}
-
-interface PagoUI {
-  metodoPago: MetodoPago;
-  monto: number;
-  montoRecibido: number | null;
-  cambio: number | null;
-}
 
 /** Copia "congelada" de un renglón/pago ya cobrado, para poder imprimir el
  *  ticket en el panel de "Venta registrada" sin depender de que el
@@ -92,6 +80,9 @@ const TAMANO_PAGINA_PRODUCTOS = 20;
  *  se ha visto un producto con más de un puñado de bodegas o listas) para
  *  no tener que leer bodegas()/listasPrecio() antes de poder pedir esto. */
 const TOPE_FILAS_POR_PRODUCTO = 20;
+
+/** 018: lo que Cobro usa de un producto que llega en un pedido o una cotización. Sin la foto (puede pesar cientos de KB) ni el costo. */
+const COLUMNAS_PRODUCTO_CARGA = ['id', 'nombre', 'codigo', 'categoriaProductoId', 'unidadMedidaId', 'precioUnitario', 'existencia', 'manejaLotes', 'activo'];
 
 /**
  * Pantalla principal de Ventas — "Cobro": pensada para móvil/touch, con
@@ -125,7 +116,7 @@ const TOPE_FILAS_POR_PRODUCTO = 20;
 @Component({
   selector: 'app-cobro',
   standalone: true,
-  imports: [AyudaComponent, NgTemplateOutlet, ReactiveFormsModule, SelectBuscableComponent, ClienteFormModalComponent, ClienteAltaRapidaComponent, EscaneoCodigoComponent],
+  imports: [AyudaComponent, NgTemplateOutlet, ReactiveFormsModule, SelectBuscableComponent, ClienteFormModalComponent, ClienteAltaRapidaComponent, EscaneoCodigoComponent, VentaConsultaComponent, ConfirmDialogComponent],
   templateUrl: './cobro.component.html',
   styleUrl: './cobro.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -136,6 +127,9 @@ export class CobroComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     capturaEnCurso.set(false);
+    // 018: la venta en captura no se pierde al cambiar de ventana. Con un cobro en vuelo no se guarda: su resultado es incierto.
+    const dueno = this.duenoBorrador();
+    if (dueno && this.carrito().length > 0 && !this.procesandoVenta()) this.borradorCobro.guardar(dueno, this.armarBorrador());
     document.documentElement.removeAttribute('data-wide');
     if (this.debounceBusquedaProductos) clearTimeout(this.debounceBusquedaProductos);
     const pedidoOrigenId = this.pedidoTiendaOrigenId();
@@ -157,6 +151,8 @@ export class CobroComponent implements OnInit, OnDestroy {
   private readonly ventaService = inject(VentaService);
   private readonly cargaVentaPedidoTienda = inject(CargaVentaPedidoTiendaService);
   private readonly pedidoTiendaService = inject(PedidoTiendaService);
+  private readonly borradorCobro = inject(BorradorCobroService);
+  private readonly directorio = inject(DirectorioUsuariosService);
   protected readonly lealtadService = inject(ProgramaLealtadService);
   private readonly escaneoGlobal = inject(EscaneoGlobalService);
   /** Función de limpieza que regresa escaneoGlobal.activar() -- ver
@@ -243,6 +239,29 @@ export class CobroComponent implements OnInit, OnDestroy {
    *  vacía por completo antes de cobrar, para no vincular por error una
    *  venta que ya no tiene nada que ver con ese pedido. */
   protected readonly pedidoTiendaOrigenId = signal<number | null>(null);
+  /** 018: cotización de la que viene el ticket. Al cobrar, el servidor registra la venta y la marca «Convertida» en la misma
+   *  transacción; mientras tanto la cotización sigue vigente y no se toca. */
+  protected readonly cotizacionOrigen = signal<OrigenCotizacion | null>(null);
+  /** 018: carga que espera respuesta porque ya había una venta en captura. */
+  protected readonly cargaPorConfirmar = signal<CargaVenta | null>(null);
+  protected readonly ventaEnConsulta = signal<number | null>(null);
+
+  /** 018: existencia insuficiente en la bodega elegida, sumando los renglones del mismo producto. Se recalcula al cambiar la
+   *  bodega, las cantidades o la existencia. Solo avisa: la regla la aplica el servidor al cobrar, como en cualquier venta. */
+  protected readonly faltantesCotizacion = computed<string[]>(() => {
+    if (!this.cotizacionOrigen()) return [];
+    const pedidas = new Map<number, number>();
+    for (const i of this.carrito()) if (i.productoId !== null && i.bodegaId !== null) pedidas.set(i.productoId, redondear((pedidas.get(i.productoId) ?? 0) + i.cantidad));
+    const avisos: string[] = [];
+    for (const [id, cantidad] of pedidas) {
+      const producto = this.productosConocidos.get(id);
+      const disponible = producto ? this.existenciaDisponible(producto) : null;
+      if (producto && disponible !== null && disponible < cantidad) {
+        avisos.push(`El producto ${producto.nombre} tiene ${Math.max(0, disponible)} ${disponible === 1 ? 'pieza disponible' : 'piezas disponibles'} y la cotización solicita ${cantidad}.`);
+      }
+    }
+    return avisos;
+  });
 
   protected readonly modalVentaSimpleAbierto = signal(false);
   protected readonly modalClienteAbierto = signal(false);
@@ -444,7 +463,10 @@ export class CobroComponent implements OnInit, OnDestroy {
     // para precargar el carrito (bodegaVentaId). Si no hay nada pendiente,
     // tomar() regresa null y no pasa nada.
     const carga = this.cargaVentaPedidoTienda.tomar();
-    if (carga) await this.cargarDesdePedidoTienda(carga);
+    const dueno = this.duenoBorrador();
+    const borrador = dueno ? this.borradorCobro.tomar(dueno) : null; // 018: venta que quedó en captura al salir
+    if (borrador) await this.recuperarBorrador(borrador, !!carga);
+    if (carga) await this.recibirCarga(carga);
 
     // Cambio 3 (prompt maestro Ventas→Cobro 2026-11): escaneo con pistola
     // SIN necesitar seleccionar ningún campo. Se apaga solo (ver
@@ -594,6 +616,8 @@ export class CobroComponent implements OnInit, OnDestroy {
    *  nunca cambiaba qué productos estaban en la página ya traída. */
   protected cambiarBodegaVenta(id: number): void {
     this.bodegaVentaId.set(id);
+    // 018: la bodega se elige aquí (antes, en la ventana de conversión): lo cotizado se surte de la que esté seleccionada.
+    if (this.cotizacionOrigen()) this.carrito.update((l) => l.map((i) => (i.deCotizacion && i.bodegaId !== null ? { ...i, bodegaId: id } : i)));
     this.buscarProductos(true);
   }
 
@@ -777,11 +801,160 @@ export class CobroComponent implements OnInit, OnDestroy {
       const nombre = pedido.nombreCliente ?? pedido.nombreMostrarEn;
       const etiquetaOrigen = pedido.origen === 'menu_qr' ? 'Menú QR' : 'Tienda en línea';
       const canal = [etiquetaOrigen, pedido.folio, nombre].filter(Boolean).join(' — ');
-      await this.cargarDesdePedidoTienda({ pedidoId: pedido.id, canal, lineas });
+      await this.recibirCarga({ pedidoId: pedido.id, canal, lineas });
     } catch (e) {
       this.toast.error('No se pudo cargar la orden escaneada: ' + (e instanceof Error ? e.message : 'error desconocido'));
       this.pedidoTiendaService.liberar(pedido.id).catch(() => {});
     }
+  }
+
+  // ── 018 · Venta en captura y carga de cotizaciones ─────────────────────
+  private duenoBorrador(): string | null {
+    const u = this.auth.usuarioActual();
+    return u ? `${u.id}:${u.empresaId ?? ''}` : null;
+  }
+
+  private armarBorrador(): BorradorCobro {
+    return {
+      carrito: this.carrito(), pagos: this.pagos(), cliente: this.clienteSeleccionado(), canal: this.canalVenta(), puntos: this.puntosACanjear(),
+      listaPrecioId: this.listaPrecioId(), bodegaId: this.bodegaVentaId(), pedidoId: this.pedidoTiendaOrigenId(), cotizacion: this.cotizacionOrigen(),
+      clave: this.claveOperacionCobro,
+    };
+  }
+
+  /** Repone la venta que quedó en captura al salir de Cobro, tal como estaba. */
+  private async recuperarBorrador(b: BorradorCobro, enSilencio: boolean): Promise<void> {
+    if (b.pedidoId !== null && !(await this.pedidoTiendaService.reclamar(b.pedidoId).catch(() => false))) {
+      this.toast.advertencia('El pedido web que tenías en captura ya lo atiende otra caja o cambió de estado.');
+      return;
+    }
+    await this.asegurarProductos(b.carrito.map((i) => i.productoId));
+    if (b.cliente) {
+      this.clientesConocidos.set(b.cliente.id, b.cliente);
+      this.clienteId.set(b.cliente.id);
+      this.clienteSeleccionado.set(b.cliente);
+    }
+    if (b.bodegaId !== null && b.bodegaId !== this.bodegaVentaId() && this.bodegas().some((x) => x.id === b.bodegaId)) {
+      this.bodegaVentaId.set(b.bodegaId);
+      void this.buscarProductos(true);
+    }
+    this.listaPrecioId.set(b.listaPrecioId);
+    this.canalVenta.set(b.canal);
+    this.puntosACanjear.set(b.puntos);
+    this.pedidoTiendaOrigenId.set(b.pedidoId);
+    this.cotizacionOrigen.set(b.cotizacion);
+    this.carrito.set(b.carrito);
+    this.pagos.set(b.pagos);
+    this.claveOperacionCobro = b.clave;
+    if (b.cotizacion) await this.revisarCotizacionOrigen();
+    if (!enSilencio) this.toast.info('Recuperamos la venta que tenías en captura.');
+  }
+
+  /** Única entrada de «Cargar a venta» y del QR de una orden: nunca borra ni mezcla una venta en captura sin preguntar. */
+  private async recibirCarga(carga: CargaVenta): Promise<void> {
+    if ('cotizacion' in carga && this.cotizacionOrigen()?.id === carga.cotizacion.id && this.carrito().length > 0) {
+      this.toast.info(`La cotización ${carga.cotizacion.folio} ya está cargada en este ticket.`);
+      return;
+    }
+    if (this.carrito().length > 0) {
+      this.cargaPorConfirmar.set(carga);
+      return;
+    }
+    await this.cargarOrigen(carga);
+  }
+
+  private async cargarOrigen(carga: CargaVenta): Promise<void> {
+    try {
+      if ('cotizacion' in carga) await this.cargarDesdeCotizacion(carga);
+      else await this.cargarDesdePedidoTienda(carga);
+    } catch {
+      this.restablecerTicket();
+      this.toast.error('No se pudo cargar a Cobro. Vuelve a intentarlo; no se registró nada.');
+    }
+  }
+
+  protected readonly textoCargaPorConfirmar = computed(() => {
+    const c = this.cargaPorConfirmar();
+    return !c ? '' : 'cotizacion' in c ? `la cotización ${c.cotizacion.folio}` : 'el pedido web';
+  });
+
+  protected async reemplazarCaptura(): Promise<void> {
+    const carga = this.cargaPorConfirmar();
+    this.cargaPorConfirmar.set(null);
+    if (!carga) return;
+    this.restablecerTicket();
+    await this.cargarOrigen(carga);
+  }
+
+  protected conservarCaptura(): void {
+    const carga = this.cargaPorConfirmar();
+    this.cargaPorConfirmar.set(null);
+    if (carga && 'pedidoId' in carga) this.pedidoTiendaService.liberar(carga.pedidoId).catch(() => {});
+  }
+
+  /** Productos, existencia y precios que falten por conocer, en grupos de 50: una cotización puede traer hasta 500 renglones
+   *  y cada respuesta del servidor tiene un tope de 1,000 filas. */
+  private async asegurarProductos(ids: (number | null)[]): Promise<void> {
+    const faltan = [...new Set(ids.filter((id): id is number => id !== null))].filter((id) => !this.productosConocidos.has(id));
+    const grupos: number[][] = [];
+    for (let i = 0; i < faltan.length; i += 50) grupos.push(faltan.slice(i, i + 50));
+    await Promise.all(
+      grupos.map(async (g) => {
+        const r = await firstValueFrom(this.data.listarPagina<Producto>('Producto', { id: g }, 0, g.length, undefined, { columnas: COLUMNAS_PRODUCTO_CARGA, conteo: 'ninguno' }));
+        for (const p of r.filas) this.productosConocidos.set(p.id, p);
+        await this.cargarExistenciaYPrecioPara(r.filas.map((p) => p.id));
+      }),
+    );
+  }
+
+  /** Carga la cotización tal como se guardó: mismos precios, cantidades y descuentos, sin recalcular ni aplicar promociones.
+   *  No escribe nada en el servidor. */
+  private async cargarDesdeCotizacion({ cotizacion, items }: CargaVentaCotizacion): Promise<void> {
+    const [cliente, vendedor] = await Promise.all([
+      firstValueFrom(this.data.getById<Cliente>('Cliente', cotizacion.clienteId)),
+      this.directorio.listar({ ids: [cotizacion.vendedorUsuarioId] }).then((r) => r[0]?.nombre ?? null).catch(() => null),
+      this.asegurarProductos(items.map((i) => i.productoId)),
+    ]);
+    this.clientesConocidos.set(cliente.id, cliente);
+    this.elegirCliente(cliente.id);
+    this.canalVenta.set('Cotización');
+
+    const avisos: string[] = [];
+    if (cotizacion.fechaVigencia && cotizacion.fechaVigencia < fechaLocalISO()) avisos.push(`La cotización venció el ${formatearFechaDia(cotizacion.fechaVigencia)}.`);
+    if (cliente.activo === false) avisos.push(`El cliente ${cliente.nombre} está inactivo.`);
+    const lineas: ItemCarrito[] = items.map((i) => {
+      const producto = i.productoId !== null ? this.productosConocidos.get(i.productoId) : undefined;
+      if (i.productoId !== null && !producto) avisos.push(`${i.descripcion}: ya no se encuentra en Inventario.`);
+      else if (producto && producto.activo === false) avisos.push(`${i.descripcion}: el producto está inactivo.`);
+      else if (producto && aCentavos(this.precioProducto(producto)) !== aCentavos(i.precioUnitario)) {
+        avisos.push(`${i.descripcion}: hoy cuesta ${formatMoneda(this.precioProducto(producto))}; se respeta el precio cotizado de ${formatMoneda(i.precioUnitario)}.`);
+      }
+      return {
+        productoId: i.productoId, descripcion: i.descripcion, cantidad: i.cantidad, precioUnitario: i.precioUnitario, descuentoPct: i.descuentoPct,
+        bodegaId: producto && producto.existencia !== null ? this.bodegaVentaId() : null, deCotizacion: true,
+      };
+    });
+    this.cotizacionOrigen.set({
+      id: cotizacion.id, folio: cotizacion.folio, cliente: cliente.nombre, total: cotizacion.total, notas: cotizacion.notas,
+      vendedorId: cotizacion.vendedorUsuarioId, vendedor, avisos: [...new Set(avisos)], convertidaEn: null,
+    });
+    this.carrito.set(lineas);
+    if (this.faltantesCotizacion().length > 0 || avisos.length > 0) this.toast.advertencia(`Cotización ${cotizacion.folio} cargada. Revisa los avisos del ticket antes de cobrar.`);
+    else this.toast.exito(`Cotización ${cotizacion.folio} cargada. Revisa y cobra normalmente.`);
+  }
+
+  /** ¿La cotización del ticket sigue disponible? Se consulta al recuperar una captura y cuando el servidor rechaza el cobro. */
+  private async revisarCotizacionOrigen(): Promise<boolean> {
+    const origen = this.cotizacionOrigen();
+    if (!origen) return true;
+    const actual = await firstValueFrom(this.data.getById<Cotizacion>('Cotizacion', origen.id)).catch(() => null);
+    if (!actual || actual.estado === 'Vigente') return true;
+    if (actual.ventaConvertidaId !== null) {
+      const venta = await firstValueFrom(this.data.getById<Venta>('Venta', actual.ventaConvertidaId)).catch(() => null);
+      this.cotizacionOrigen.set({ ...origen, convertidaEn: { id: actual.ventaConvertidaId, folio: venta?.folio ?? '' } });
+      this.modalPagoAbierto.set(false);
+    }
+    return false;
   }
 
   /** Ver el comentario grande de pedidoTiendaOrigenId arriba. Nunca
@@ -801,16 +974,7 @@ export class CobroComponent implements OnInit, OnDestroy {
     this.pedidoTiendaOrigenId.set(carga.pedidoId);
     this.canalVenta.set(carga.canal);
 
-    const idsFaltantes = [
-      ...new Set(carga.lineas.map((l) => l.productoId).filter((id): id is number => id !== null)),
-    ].filter((id) => !this.productosConocidos.has(id));
-    if (idsFaltantes.length > 0) {
-      const resultado = await firstValueFrom(
-        this.data.listarPagina<Producto>('Producto', { id: idsFaltantes }, 0, idsFaltantes.length),
-      );
-      for (const p of resultado.filas) this.productosConocidos.set(p.id, p);
-      await this.cargarExistenciaYPrecioPara(resultado.filas.map((p) => p.id));
-    }
+    await this.asegurarProductos(carga.lineas.map((l) => l.productoId));
 
     const advertencias: string[] = [];
     const nuevasLineas: ItemCarrito[] = carga.lineas.map((linea) => {
@@ -953,6 +1117,7 @@ export class CobroComponent implements OnInit, OnDestroy {
    *  caducidad automática del reclamo — best-effort, no bloquea. */
   private limpiarOrigenSiCarritoVacio(): void {
     if (this.carrito().length === 0) {
+      this.cotizacionOrigen.set(null);
       const pedidoOrigenId = this.pedidoTiendaOrigenId();
       this.pedidoTiendaOrigenId.set(null);
       if (pedidoOrigenId !== null) this.pedidoTiendaService.liberar(pedidoOrigenId).catch(() => {});
@@ -1128,6 +1293,7 @@ export class CobroComponent implements OnInit, OnDestroy {
       this.toast.advertencia('Agrega al menos un producto o una venta simple.');
       return;
     }
+    if (this.cotizacionOrigen()?.convertidaEn) return; // 018: ya se vendió; el ticket muestra la venta
     this.pagos.set([]);
     this.pagoForm.reset({ metodoPago: 'Efectivo', monto: this.totalConPuntos(), montoRecibido: null });
     this.modalPagoAbierto.set(true);
@@ -1251,7 +1417,7 @@ export class CobroComponent implements OnInit, OnDestroy {
     // intento; la equivalencia real la valida el servidor y rechaza CLAVE_REUTILIZADA si difiere).
     let claveOperacion: string | null = null;
     if (FUNCIONES_SERVIDOR.ventaIdempotente) {
-      const huella = JSON.stringify([turno.id, clienteId, this.pedidoTiendaOrigenId(), this.canalVenta(), this.puntosACanjear(), this.carrito(), this.pagos()]);
+      const huella = JSON.stringify([turno.id, clienteId, this.pedidoTiendaOrigenId(), this.cotizacionOrigen()?.id ?? null, this.canalVenta(), this.puntosACanjear(), this.carrito(), this.pagos()]);
       if (this.claveOperacionCobro?.huella !== huella) this.claveOperacionCobro = { clave: nuevaClaveOperacion(), huella };
       claveOperacion = this.claveOperacionCobro.clave;
     }
@@ -1301,11 +1467,15 @@ export class CobroComponent implements OnInit, OnDestroy {
         // quedan intactos para que el cajero pueda ver el error y decidir.
         this.pedidoTiendaOrigenId.set(null);
       } else {
+        // 018: con cotización de origen, la venta y la marca «Convertida» van en la MISMA transacción del servidor, que rechaza
+        // una segunda conversión. La venta conserva al vendedor que cotizó (comisiones), igual que la conversión anterior.
+        const cotizacion = this.cotizacionOrigen();
         venta = await this.ventaService.registrar({
           turnoCajaId: turno.id,
           clienteId,
-          vendedorUsuarioId: usuario.id,
-          notas: null,
+          vendedorUsuarioId: cotizacion?.vendedorId ?? usuario.id,
+          notas: cotizacion ? [`Convertida de cotización ${cotizacion.folio}`, cotizacion.notas?.trim()].filter(Boolean).join(' · ') : null,
+          cotizacionId: cotizacion?.id ?? null,
           canal: this.canalVenta(),
           lineas: lineasVenta,
           pagos: pagosVenta,
@@ -1370,6 +1540,12 @@ export class CobroComponent implements OnInit, OnDestroy {
       }
       // 91.4.3.12: un rechazo del servidor (o cualquier otro error) se muestra al cajero; antes solo
       // quedaba en la consola. El carrito, los pagos y la clave de operación se conservan para corregir.
+      // 018: otra caja (o un intento anterior cuya respuesta se perdió) ya convirtió esta cotización: se muestra esa venta.
+      if (this.cotizacionOrigen() && !(await this.revisarCotizacionOrigen())) {
+        const folio = this.cotizacionOrigen()?.convertidaEn?.folio;
+        this.toast.advertencia(folio ? `Esta cotización ya fue convertida en la venta ${folio}. No se registró otra venta.` : 'Esta cotización ya no está vigente. No se registró la venta.');
+        return;
+      }
       this.toast.error(error instanceof Error ? error.message : 'No se pudo registrar la venta.');
       if (error instanceof RechazoVentaError && error.codigo === 'EXISTENCIA_INSUFICIENTE') {
         await this.refrescarExistencias(idsVendidos);

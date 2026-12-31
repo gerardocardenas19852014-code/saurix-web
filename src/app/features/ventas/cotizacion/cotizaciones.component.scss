@@ -25,3 +25,6 @@
 // Mandato 91.4 — selector de cliente + botón de alta rápida.
 .cot-cliente-fila { display: flex; gap: 6px; align-items: center; }
 .cot-cliente-fila > app-select-buscable { flex: 1 1 auto; min-width: 0; }
+
+/* 018: venta en la que se convirtió la cotización. */
+.cotizacion-venta { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-bottom: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; }

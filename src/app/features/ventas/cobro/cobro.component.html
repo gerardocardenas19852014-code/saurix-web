@@ -118,6 +118,27 @@
 }
 
 <ng-template #ticketContenido>
+      @if (cotizacionOrigen(); as origen) {
+        <!-- 018: el vendedor siempre ve que trabaja con una cotización registrada. -->
+        <div class="pos-origen" [class.pos-origen-bloqueado]="origen.convertidaEn" role="status">
+          <strong>📄 Cotización {{ origen.folio }}</strong>
+          <span>Cliente: {{ origen.cliente }}@if (origen.vendedor) { · Vendedor: {{ origen.vendedor }} }</span>
+          @if (origen.convertidaEn; as venta) {
+            <span>Esta cotización ya fue convertida en la venta {{ venta.folio }}. Este ticket no se puede cobrar.</span>
+            <button type="button" class="btn-secondary small" (click)="ventaEnConsulta.set(venta.id)">Ver venta</button>
+          } @else {
+            <span>Total cotizado: {{ formatMoneda(origen.total) }}@if (totalCarrito() !== origen.total) { · El ticket cambió: {{ formatMoneda(totalCarrito()) }} }</span>
+            @if (origen.notas) { <span>Notas: {{ origen.notas }}</span> }
+            @let avisos = faltantesCotizacion().concat(origen.avisos);
+            @if (avisos.length > 0) {
+              <ul>
+                @for (a of avisos.slice(0, 6); track a) { <li>{{ a }}</li> }
+                @if (avisos.length > 6) { <li>Y {{ avisos.length - 6 }} avisos más.</li> }
+              </ul>
+            }
+          }
+        </div>
+      }
       <div class="pos-ticket-config">
         <label>
           Cliente
@@ -202,7 +223,7 @@
                 type="number"
                 min="0"
                 max="100"
-                step="1"
+                step="0.01"
                 [value]="item.descuentoPct"
                 (change)="actualizarDescuento($index, $any($event.target).value)"
               />%
@@ -235,7 +256,7 @@
           </span>
         } @else {
           <button type="button" class="btn-secondary" (click)="cancelarVentaActual()">Descartar ticket</button>
-          <button type="button" class="btn-primary" (click)="abrirPago()">Cobrar</button>
+          <button type="button" class="btn-primary" [disabled]="!!cotizacionOrigen()?.convertidaEn" (click)="abrirPago()">Cobrar</button>
         }
       </div>
 </ng-template>
@@ -447,4 +468,19 @@
       </div>
     </div>
   </div>
+}
+
+<!-- 018: nunca se reemplaza una venta en captura sin preguntar. -->
+<app-confirm-dialog
+  [visible]="cargaPorConfirmar() !== null"
+  titulo="Venta en captura"
+  [mensaje]="'Ya tienes una venta en captura. ¿Deseas reemplazarla por ' + textoCargaPorConfirmar() + '?'"
+  [textoConfirmar]="textoCargaPorConfirmar().startsWith('la') ? 'Reemplazar por cotización' : 'Reemplazar por pedido'"
+  textoCancelar="Conservar venta actual"
+  (confirmar)="reemplazarCaptura()"
+  (cancelar)="conservarCaptura()"
+/>
+
+@if (ventaEnConsulta(); as id) {
+  <app-venta-consulta [ventaId]="id" textoCerrar="Volver a Cobro" (cerrar)="ventaEnConsulta.set(null)" />
 }

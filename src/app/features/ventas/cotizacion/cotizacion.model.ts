@@ -4,7 +4,7 @@ export type EstadoCotizacion = 'Vigente' | 'Convertida' | 'Cancelada';
  * Una cotización — MISMA forma que Venta (ver venta.model.ts) pero SIN
  * turnoCajaId ni efecto en inventario/caja: generarla no descuenta
  * existencia ni mueve dinero, es solo una propuesta de precio para el
- * cliente. Se convierte en una Venta real (ver CotizacionService.convertirAVenta())
+ * cliente. Se convierte en una Venta real («Cargar a venta» en Cobro, 018)
  * cuando el cliente acepta — ahí sí se descuenta existencia y se cobra,
  * usando el mismo VentaService que usa Cobro.
  */
@@ -22,7 +22,7 @@ export interface Cotizacion {
   estado: EstadoCotizacion;
   notas: string | null;
   /** La Venta que resultó de convertir esta cotización — null mientras
-   *  sigue Vigente/Cancelada. Ver CotizacionService.convertirAVenta(). */
+   *  sigue Vigente/Cancelada. La asigna el servidor al registrar la venta. */
   ventaConvertidaId: number | null;
   activo: boolean;
 }

@@ -2,14 +2,17 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { formatMoneda, redondear } from '../ventas.util';
 import { DevolucionItem } from '../devolucion/devolucion.model';
 import { Venta, VentaItem, VentaPago } from './venta.model';
+import { VentaOrigenComponent } from './venta-origen.component';
 
 /** Renglones, totales y pagos de una venta. La usan el detalle de Historial y «Ver venta» de los reportes: solo muestra. */
 @Component({
   selector: 'app-venta-resumen',
   standalone: true,
+  imports: [VentaOrigenComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let v = venta();
+    <app-venta-origen [venta]="v" />
     <div class="pos-ticket-lineas" style="margin-bottom: 14px;">
       @for (item of items(); track item.id) {
         <div class="pos-ticket-item">

@@ -7,6 +7,8 @@
 Preparada el 31 de diciembre de 2026. Requiere el SQL de esta versión.
 
 - **Tienda: tarjetas de producto (017).** Nombre completo, descripción con «Ver más», precio con la unidad de Inventario y subtotal. Las tarjetas de cada fila quedan alineadas. También en lista, en «Los favoritos» y en «Tu pedido».
+- **Cotizaciones: «Cargar a venta» (018).** Abre Cobro con el cliente, los renglones, los precios y los descuentos cotizados; la cotización se marca convertida solo al registrar la venta. Cobro muestra de qué cotización viene, avisa existencia insuficiente, precio distinto, producto inactivo o cotización vencida, e impide convertirla dos veces. La venta y la cotización se enlazan entre sí.
+- **Cobro.** La venta en captura se conserva al cambiar de ventana y nunca se reemplaza sin preguntar.
 
 ## v1.0.4 — 31 de diciembre de 2026
 

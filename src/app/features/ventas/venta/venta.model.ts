@@ -42,6 +42,8 @@ export interface Venta {
    *  CANALES_SUGERIDOS en venta.service.ts para el autocompletado. */
   canal: string | null;
   activo: boolean;
+  /** Usuario que registró la venta (lo asigna el servidor). */
+  creadoPor?: number | null;
 }
 
 /**

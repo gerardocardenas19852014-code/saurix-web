@@ -26,7 +26,7 @@ import { Venta, VentaItem, VentaPago } from './venta.model';
         } @else {
           <p class="empty" role="status">{{ error() ? 'No se pudo abrir la venta, o no tienes acceso a ella.' : 'Cargando…' }}</p>
         }
-        <div class="modal-actions"><button type="button" class="btn-secondary" data-cerrar-venta (click)="cerrar.emit()">Volver al reporte</button></div>
+        <div class="modal-actions"><button type="button" class="btn-secondary" data-cerrar-venta (click)="cerrar.emit()">{{ textoCerrar() }}</button></div>
       </div>
     </div>
   `,
@@ -34,6 +34,7 @@ import { Venta, VentaItem, VentaPago } from './venta.model';
 export class VentaConsultaComponent implements OnInit {
   private readonly data = inject(DataClientService);
   readonly ventaId = input.required<number>();
+  readonly textoCerrar = input('Volver al reporte');
   readonly cerrar = output<void>();
   protected readonly venta = signal<Venta | null>(null);
   protected readonly items = signal<VentaItem[]>([]);
