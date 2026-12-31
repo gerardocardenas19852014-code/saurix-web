@@ -167,7 +167,7 @@
  * gruposProductos() en catalogo-tienda.component.ts) — separa visualmente
  * el catálogo en vez de una sola rejilla plana. */
 .tienda-categoria {
-  margin-bottom: 44px;
+  margin-bottom: 26px;
 
   &:last-child {
     margin-bottom: 0;
@@ -208,151 +208,26 @@
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.15);
 }
 
+/* ── 017 · Tarjetas de producto ──────────────────────────────────────
+ * Orden: foto, etiquetas, nombre + descripción, precio y acciones. Con subgrid, las cinco franjas de cada tarjeta comparten
+ * las líneas de SU fila: fotos, nombres, precios y botones quedan alineados y cada fila crece por separado, sin medir nada
+ * con JavaScript. El separador entre filas es el margen inferior de la tarjeta. Sin subgrid (navegadores de antes de 2023)
+ * queda la columna flexible: misma altura, con precio y botón al fondo. */
 .tienda-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
   gap: 20px;
 
-  // Ajuste visual móvil (nov 2026): antes se forzaba 1 columna aquí — con
-  // la tarjeta más compacta de abajo (aspect-ratio de foto más bajo,
-  // cuerpo con menos padding) sí caben 2 columnas cómodas en la mayoría
-  // de los celulares actuales. minmax(150px,…) es el único número mágico:
-  // auto-fill ya resuelve solo si de verdad caben 2 (se probó por cálculo
-  // a 320/360/390/412/430px, ver addendum del mandato) — en un celular
-  // angosto de verdad (320px) el propio grid cae a 1 columna solo, sin
-  // necesidad de otro breakpoint aparte.
   @media (max-width: 639px) {
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 14px;
-  }
-
-  /* Lista: una sola columna de renglones compactos (foto chica a la
-   * izquierda, nombre/precio a la derecha) en vez de tarjetas — mismo
-   * contenido, nomás más denso para hojear muchos productos rápido. Pisa
-   * las reglas de .tienda-tarjeta-* de abajo por especificidad de
-   * descendiente, sin tocarlas (la cuadrícula las sigue usando tal cual). */
-  &-lista {
-    grid-template-columns: 1fr;
-    gap: 8px;
-
-    .tienda-tarjeta {
-      flex-direction: row;
-      align-items: center;
-    }
-
-    .tienda-tarjeta-foto-contenedor {
-      width: 64px;
-      height: 64px;
-      flex-shrink: 0;
-      border-radius: 8px;
-      overflow: hidden;
-    }
-
-    .tienda-tarjeta-foto {
-      width: 100%;
-      height: 100%;
-      aspect-ratio: auto;
-      object-fit: contain;
-
-      &-vacia {
-        font-size: 1.4rem;
-      }
-    }
-
-    // En lista la foto es chica — el botón "+" también, para no taparla.
-    .tienda-tarjeta-foto-ampliar {
-      width: 18px;
-      height: 18px;
-      top: 2px;
-      right: 2px;
-      font-size: 0.65rem;
-    }
-
-    .tienda-tarjeta-cuerpo {
-      flex-direction: row;
-      align-items: center;
-      padding: 8px 12px;
-      gap: 10px;
-
-      // En lista, nombre+precio (.tienda-tarjeta-nombre-precio) ocupa el
-      // mismo lugar/ancho que antes ocupaba el <strong> solo — sin la guía
-      // punteada (no cabe en un renglón angosto) y con el nombre truncado,
-      // no el precio.
-      .tienda-tarjeta-nombre-precio {
-        flex-shrink: 0;
-        max-width: 55%;
-        gap: 6px;
-
-        strong {
-          min-width: 0;
-          overflow: hidden;
-          text-overflow: ellipsis;
-          white-space: nowrap;
-        }
-      }
-
-      .tienda-tarjeta-guia {
-        display: none;
-      }
-
-      p {
-        flex: 1;
-        min-width: 0;
-        margin: 0;
-        -webkit-line-clamp: 1;
-      }
-    }
-
-    .tienda-tarjeta-pie {
-      margin-top: 0;
-      margin-left: auto;
-      flex-shrink: 0;
-    }
-
-    .tienda-tarjeta-agregar {
-      width: auto;
-      white-space: nowrap;
-      padding: 8px 14px;
-      font-size: 0.9rem;
-    }
-
-    .tienda-tarjeta-stepper {
-      width: auto;
-      min-width: 150px;
-    }
-
-    /* En celular angosto (iPhone, ~390px) el renglón "foto + nombre +
-     * descripción + botón" ya no cabe en una sola línea y el botón
-     * terminaba recortado contra el borde de la tarjeta (.tienda-tarjeta
-     * tiene overflow:hidden). En vez de forzar que quepa todo angosto, el
-     * botón de acción baja a su propio renglón, de ancho completo —
-     * mismo criterio que ya se usa en .tienda-grid (2 columnas en
-     * cuadrícula a este mismo breakpoint). */
-    @media (max-width: 480px) {
-      .tienda-tarjeta-cuerpo {
-        flex-wrap: wrap;
-      }
-
-      .tienda-tarjeta-pie {
-        margin-left: 0;
-        width: 100%;
-        margin-top: 6px;
-      }
-
-      .tienda-tarjeta-agregar {
-        width: 100%;
-        white-space: normal;
-      }
-
-      .tienda-tarjeta-stepper {
-        width: 100%;
-        min-width: 0;
-      }
-    }
+    gap: 12px;
   }
 }
 
 .tienda-tarjeta {
+  --tienda-gris: #4b5563;
+  position: relative;
+  min-width: 0;
   border: 1px solid var(--b);
   border-radius: 16px;
   overflow: hidden;
@@ -360,97 +235,103 @@
   display: flex;
   flex-direction: column;
   box-shadow: 0 3px 16px rgba(0, 0, 0, 0.09);
-  transition: box-shadow 0.2s ease, transform 0.2s ease;
+  transition: box-shadow 0.2s ease;
 
-  &:hover {
-    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.16);
-    transform: translateY(-3px);
-  }
+  @media (prefers-color-scheme: dark) { --tienda-gris: #c3c9d3; }
 
-  &-agotada {
-    opacity: 0.55;
+  &:hover { box-shadow: 0 10px 26px rgba(0, 0, 0, 0.15); }
+  &-agotada .tienda-tarjeta-foto { opacity: 0.55; }
+}
+
+.tienda-tarjeta-cuerpo {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 14px 16px 16px;
+}
+
+@supports (grid-template-rows: subgrid) {
+  .tienda-grid:not(.tienda-grid-lista),
+  .tienda-favoritos-fila {
+    row-gap: 0;
+
+    .tienda-tarjeta { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; grid-row: span 5; margin-bottom: 20px; }
+    .tienda-tarjeta-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; grid-row: 2 / span 4; }
+    .tienda-tarjeta-insignias { grid-row: 1; }
+    .tienda-tarjeta-info { grid-row: 2; }
+    .tienda-tarjeta-precio { grid-row: 3; }
+    .tienda-tarjeta-pie { grid-row: 4; }
   }
 }
 
 .tienda-tarjeta-insignias {
   display: flex;
   flex-wrap: wrap;
+  align-content: flex-start;
   gap: 6px;
-  margin-bottom: 6px;
+  margin-bottom: 9px;
 }
 
 .tienda-insignia {
-  display: inline-block;
-  font-size: 0.72rem;
-  font-weight: 600;
-  padding: 2px 8px;
+  --icono: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.3;
+  padding: 4px 9px;
   border-radius: 999px;
   white-space: nowrap;
 
-  &-nuevo {
-    background: #dcfce7;
-    color: #15803d;
-  }
+  &::before { content: ''; width: 13px; height: 13px; background: currentColor; mask: var(--icono) center / contain no-repeat; }
 
-  &-pocas {
-    background: #fef3c7;
-    color: #b45309;
-  }
+  &-nuevo { background: #dcfce7; color: #166534; --icono: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M11 1l2.6 8.4L22 12l-8.4 2.6L11 23l-2.6-8.4L0 12l8.4-2.6z'/%3E%3C/svg%3E"); }
+  &-pocas { background: #fef3c7; color: #92400e; --icono: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M14 1L4 14h6l-1 9 11-14h-7z'/%3E%3C/svg%3E"); }
+  &-destacado { background: #fee2e2; color: #991b1b; --icono: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.5l3.2 6.9 7.3.9-5.4 5.1 1.4 7.4-6.5-3.7-6.5 3.7 1.4-7.4L1.500 9.300l7.300-.9z'/%3E%3C/svg%3E"); }
+  &-agotado { background: #e5e7eb; color: #374151; --icono: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1a11 11 0 100 22 11 11 0 000-22zm6 12.500H6v-3h12z'/%3E%3C/svg%3E"); }
 }
 
 .tienda-tarjeta-foto-contenedor {
   position: relative;
   overflow: hidden;
-}
-.tienda-tarjeta-foto-contenedor,
-.tienda-tarjeta-foto {
   width: 100%;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 1.08;
+  background: var(--f);
+
+  /* Una sola tarjeta por renglón: foto más baja, para que no ocupe toda la pantalla del celular. */
+  @media (max-width: 341px) { aspect-ratio: 16 / 10; }
 }
 
-// Botón invisible que envuelve toda la foto (antes solo la "+" chica de la
-// esquina abría la imagen en grande) — reset de estilos de <button> para
-// que se vea exactamente igual que antes, nomás ahora clicable completo.
+/* Toda la foto es el botón de ampliar. */
 .tienda-tarjeta-foto-boton {
   display: block;
   width: 100%;
   height: 100%;
   padding: 0;
-  margin: 0;
   border: none;
   background: none;
   cursor: pointer;
-  text-align: inherit;
-  font: inherit;
-  color: inherit;
+
+  &:focus-visible { outline: 3px solid var(--p); outline-offset: -3px; }
 }
 
+/* "contain": la foto siempre se ve completa, con su proporción y centrada; el fondo neutro rellena lo que sobra. */
 .tienda-tarjeta-foto {
-  // "contain" (no "cover"): las fotos de los productos no siempre tienen
-  // la misma proporción (hay bolis angostos y alargados, otros más
-  // cuadrados) — con "cover" se veían recortadas/con espacios en blanco
-  // raros según la forma de cada foto; con "contain" siempre se ve la
-  // foto completa, nomás con el fondo rellenando lo que sobra.
+  display: block;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
-  background: var(--f);
   transition: transform 0.35s ease;
 
-  &-vacia {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 2rem;
-  }
+  &-vacia { display: flex; align-items: center; justify-content: center; font-size: 2.2rem; }
 }
 
-.tienda-tarjeta:hover .tienda-tarjeta-foto {
-  transform: scale(1.06);
-}
+.tienda-tarjeta:hover img.tienda-tarjeta-foto { transform: scale(1.04); }
 
+/* Lupa: solo avisa que la foto se puede ampliar. */
 .tienda-tarjeta-foto-ampliar {
-  /* Lupa sobre la esquina de la foto — solo visual (el botón real es toda
-   * la foto, .tienda-tarjeta-foto-boton de arriba), nomás avisa que se
-   * puede ampliar, semitransparente para no estorbar la imagen. */
   position: absolute;
   top: 6px;
   right: 6px;
@@ -458,7 +339,6 @@
   height: 26px;
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.55);
-  color: #fff;
   font-size: 0.85rem;
   line-height: 1;
   pointer-events: none;
@@ -467,179 +347,130 @@
   justify-content: center;
 }
 
-.tienda-tarjeta-cuerpo {
-  padding: 16px 18px 18px;
+.tienda-tarjeta-info { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; padding-bottom: 14px; }
+
+.tienda-tarjeta-nombre {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.28;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+
+.tienda-tarjeta-precio {
   display: flex;
-  flex-direction: column;
-  gap: 7px;
-  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  margin: 0;
+  padding-bottom: 10px;
+  overflow-wrap: anywhere;
 
-  strong {
-    font-size: 0.95rem;
-  }
-
-  p {
-    margin: 0;
-    font-size: 0.85rem;
-    color: var(--t);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    display: -webkit-box;
-    -webkit-line-clamp: 3;
-    -webkit-box-orient: vertical;
-  }
+  strong { font-size: 1.3rem; font-weight: 700; line-height: 1.25; color: var(--store-primary-texto); }
+  span { font-size: 0.88rem; color: var(--tienda-gris); }
 }
 
-.tienda-tarjeta-pie {
-  margin-top: auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
+.tienda-tarjeta-pie { min-width: 0; }
 
-.tienda-tarjeta-agotado-badge {
-  font-size: 0.75rem;
-  color: var(--t);
-}
+.tienda-tarjeta-acciones { display: flex; flex-direction: column; gap: 8px; }
 
-.tienda-tarjeta-acciones {
-  /* Agregar y Quitar (cuando aplica) uno debajo del otro, nunca lado a lado
-   * — así nunca compiten por ancho ni terminan con alturas distintas entre
-   * sí (antes, lado a lado, "Agregar • $25.00" se envolvía a 2 líneas en
-   * tarjetas angostas y el 🗑 se quedaba chico junto a él). */
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: 100%;
-}
-
-/* «Agregar» y «Quitar»: el mismo botón, uno del color de la tienda y otro en rojo. */
 .tienda-tarjeta-agregar,
 .tienda-tarjeta-quitar {
   width: 100%;
+  min-height: 44px;
   border: none;
+  border-radius: 10px;
+  padding: 8px 12px;
   background: var(--p);
   color: var(--x);
-  border-radius: 8px;
-  padding: 10px 12px;
-  font-size: 0.9rem;
-  font-weight: 600;
+  font: inherit;
+  font-size: 0.98rem;
+  font-weight: 700;
   cursor: pointer;
+  transition: filter 0.15s ease, transform 0.1s ease;
+
+  &:hover { filter: brightness(0.93); }
+  &:active { filter: brightness(0.85); transform: scale(0.98); }
+  &:focus-visible { outline: 3px solid var(--store-primary-texto); outline-offset: 2px; }
+  &:disabled { background: var(--f); color: var(--tienda-gris); cursor: default; filter: none; transform: none; }
 }
 
-.tienda-tarjeta-quitar {
-  background: var(--e);
-  color: #fff;
-  padding: 8px 12px;
-  font-size: 0.85rem;
+/* Blanco o negro, el que se lea sobre el color de la tienda. */
+@supports (color: oklch(from red l c h)) {
+  .tienda-tarjeta-agregar:not(:disabled) { color: oklch(from var(--p) clamp(0, (0.62 - l) * 1000, 1) 0 0); }
 }
 
-.tienda-tarjeta-stepper {
-  /* −/🗑 + cantidad + "+" agrupados a la izquierda, precio grande y en su
-   * propio color a la derecha — mismo criterio visual que un carrito de
-   * tienda en línea (icono de borrar / número / sumar / precio con
-   * centavos chicos), en vez del botón +/- con todo adentro de antes.
-   * Solo aparece para productos SIN variantes, ver el comentario en
-   * cambiarCantidadProducto() del componente. */
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  width: 100%;
-}
+.tienda-tarjeta-quitar { background: #b91c1c; color: #fff; font-size: 0.88rem; }
 
-.tienda-tarjeta-stepper-grupo {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
+/* − cantidad + a la izquierda y subtotal a la derecha; si no caben juntos, el subtotal baja a su propia línea. */
+.tienda-tarjeta-stepper { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+
+.tienda-tarjeta-stepper-grupo { display: flex; align-items: center; gap: 6px; }
 
 .tienda-tarjeta-stepper-boton,
 .tienda-tarjeta-stepper-cantidad {
-  height: 38px;
-  border-radius: 8px;
+  min-width: 42px;
+  height: 44px;
+  border-radius: 10px;
   border: 1px solid var(--b);
   display: flex;
   align-items: center;
   justify-content: center;
   font-weight: 700;
-  font-size: 0.95rem;
+  font-size: 1rem;
 }
 
-.tienda-tarjeta-stepper-cantidad {
-  min-width: 30px;
-  padding: 0 6px;
-}
+.tienda-tarjeta-stepper-cantidad { padding: 0 6px; }
 
 .tienda-tarjeta-stepper-boton {
-  width: 38px;
   flex-shrink: 0;
+  padding: 0;
   background: var(--c);
-  color: var(--q);
-  font-size: 1.2rem;
+  color: var(--store-primary-texto);
+  font-size: 1.25rem;
   line-height: 1;
   cursor: pointer;
+
+  &:hover { background: var(--f); }
+  &:active { transform: scale(0.95); }
+  &:focus-visible { outline: 3px solid var(--store-primary-texto); outline-offset: 1px; }
 }
 
-.tienda-tarjeta-stepper-precio {
-  flex-shrink: 0;
+.tienda-tarjeta-subtotal {
+  margin-left: auto;
   font-weight: 700;
-  font-size: 1.1rem;
-  color: var(--q);
-  white-space: nowrap;
+  font-size: 1.15rem;
+  color: var(--store-primary-texto);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
 
-  sup {
-    font-size: 0.6em;
-    font-weight: 600;
+/* Lista: foto chica, texto completo y, a la derecha, precio y acciones. En celular, estos dos bajan a su propio renglón. */
+.tienda-grid-lista {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+
+  .tienda-tarjeta { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: start; gap: 12px; padding: 10px 12px; }
+  .tienda-tarjeta-foto-contenedor { width: 72px; aspect-ratio: 1; border-radius: 10px; }
+  .tienda-tarjeta-foto-vacia { font-size: 1.5rem; }
+  .tienda-tarjeta-foto-ampliar { width: 18px; height: 18px; top: 2px; right: 2px; font-size: 0.62rem; }
+  .tienda-tarjeta-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) auto 196px; column-gap: 16px; align-items: center; align-self: center; padding: 0; }
+  .tienda-tarjeta-insignias { grid-column: 1; margin-bottom: 4px; }
+  .tienda-tarjeta-info { grid-column: 1; padding: 0; gap: 3px; }
+  .tienda-tarjeta-precio { grid-column: 2; grid-row: 1 / span 2; max-width: 150px; justify-content: flex-end; padding: 0; text-align: right; }
+  .tienda-tarjeta-pie { grid-column: 3; grid-row: 1 / span 2; }
+
+  @media (max-width: 767px) {
+    .tienda-tarjeta-cuerpo { grid-template-columns: minmax(0, 1fr); }
+    .tienda-tarjeta-precio, .tienda-tarjeta-pie { grid-column: 1; grid-row: auto; }
+    .tienda-tarjeta-precio { max-width: none; justify-content: flex-start; padding: 6px 0; text-align: left; }
   }
 }
 
 .tienda-pie-portal {
   text-align: center;
   margin-top: 24px;
-}
-
-// Nombre + precio en la misma línea con una "guía punteada" entre los dos,
-// como un letrero de menú clásico ("Ensalada César ......... $85.00") — en
-// vez del precio hasta abajo, donde ya no hay ningún botón que lo acompañe.
-.tienda-tarjeta-nombre-precio {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  // min-width:0 — sin esto, un flex item no se achica más allá de su
-  // contenido aunque el padre sea angosto, y el precio terminaba cortado
-  // por el overflow:hidden de .tienda-tarjeta (ver .tienda-tarjeta-guia).
-  min-width: 0;
-
-  // El nombre se trunca con "…" si no cabe (antes no se achicaba nunca:
-  // con nombres largos el precio se salía de la tarjeta y se veía
-  // cortado a la mitad). El precio SIEMPRE se ve completo.
-  strong {
-    flex-shrink: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 1.05rem;
-    letter-spacing: 0.01em;
-  }
-}
-
-.tienda-tarjeta-guia {
-  flex: 1;
-  min-width: 0;
-  border-bottom: 2px dotted var(--borde, #d1d5db);
-  margin-bottom: 4px;
-}
-
-.tienda-tarjeta-precio-visual {
-  flex-shrink: 0;
-  font-weight: 700;
-  font-size: 1.05rem;
-  color: var(--p);
-  white-space: nowrap;
 }
 
 // ── Horario, métodos de pago, volver a pedir, mínimo, resumen ──
@@ -708,10 +539,6 @@
 // lugar donde normalmente va "Agregar"/el stepper, pero sin ningún control:
 // cada grupo de opciones se lista como referencia (p.ej. "Tamaño: Chico,
 // Mediano +$10.00, Grande +$20.00").
-.tienda-tarjeta-pie-visual {
-  align-items: flex-start;
-}
-
 .tienda-tarjeta-visual-opciones {
   display: flex;
   flex-direction: column;
@@ -737,46 +564,32 @@
   }
 }
 
-// Celular y tablet: tarjeta, título de categoría y foto más compactos. Va al final para ganar por orden.
+// Celular y tableta: tarjeta y título de categoría más compactos. Va al final para ganar por orden.
 @media (max-width: 1023px) {
-  .tienda-tarjeta-foto-contenedor,
-  .tienda-tarjeta-foto {
-    // Antes 4/3 en todos lados — en celular, con tarjetas/placeholder
-    // ocupando casi 1 pantalla completa (mandato: "1 imagen = casi 1
-    // pantalla"), una proporción más horizontal baja la altura ~17% sin
-    // recortar nada (sigue siendo object-fit:contain).
-    aspect-ratio: 16 / 10;
-  }
-
-  .tienda-tarjeta-foto-vacia {
-    font-size: 1.5rem;
-  }
-
-  .tienda-tarjeta-cuerpo {
-    padding: 10px 12px 12px;
-    gap: 5px;
-
-    p {
-      -webkit-line-clamp: 2;
-    }
-  }
-
-  .tienda-categoria {
-    margin-bottom: 26px;
-  }
+  .tienda-categoria { margin-bottom: 26px; }
 
   .tienda-categoria-titulo {
     margin: 0 0 12px;
     gap: 8px;
 
     &::before,
-    &::after {
-      max-width: 28px;
-    }
+    &::after { max-width: 28px; }
   }
 
-  .tienda-categoria-titulo-texto {
-    font-size: 0.82rem;
-    padding: 5px 14px;
+  .tienda-categoria-titulo-texto { font-size: 0.82rem; padding: 5px 14px; }
+}
+
+@media (max-width: 639px) {
+  .tienda-grid:not(.tienda-grid-lista) {
+    .tienda-tarjeta { margin-bottom: 12px; }
+    .tienda-tarjeta-cuerpo { padding: 10px 11px 12px; }
+    .tienda-tarjeta-insignias { gap: 4px; }
+    .tienda-insignia { gap: 3px; padding: 3px 6px; font-size: 0.68rem; }
+    .tienda-insignia::before { width: 11px; height: 11px; }
+    .tienda-tarjeta-nombre { font-size: 0.98rem; }
+    .tienda-tarjeta-precio strong { font-size: 1.15rem; }
+    .tienda-tarjeta-stepper-grupo { flex: 1 1 100%; gap: 5px; }
+    .tienda-tarjeta-stepper-cantidad { flex: 1; min-width: 34px; }
+    .tienda-tarjeta-stepper-boton { min-width: 40px; }
   }
 }

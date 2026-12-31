@@ -41,6 +41,8 @@ export interface ProductoTienda {
   nombre: string;
   descripcion: string | null;
   precio: number;
+  /** 017: nombre de la unidad de medida de Inventario («Pieza», «Kilo»). Falta si el servidor aún no la entrega. */
+  unidad?: string | null;
   /** URL pública (Supabase Storage, bucket "catalogo-publico") para la
    *  tarjeta de catálogo/carrusel de destacados/miniatura del carrito —
    *  null = sin foto (se muestra el placeholder 📦). Antes era base64

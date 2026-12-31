@@ -8,7 +8,7 @@
  */
 export const VERSION_APP = {
   nombre: 'Saurix',
-  version: '1.0.4',
+  version: '1.0.5',
   /** Lanzamiento comercial, fijado por el propietario: no es la fecha de compilación ni la del dispositivo. */
   lanzamiento: '2027-01-01',
   /** Última actualización del código de esta versión. */

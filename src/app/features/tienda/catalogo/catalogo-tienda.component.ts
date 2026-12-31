@@ -5,6 +5,7 @@ import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Va
 import { Meta, Title } from '@angular/platform-browser';
 import QRCode from 'qrcode';
 import { TiendaPublicaService } from '../tienda-publica.service';
+import { DescripcionProductoComponent } from './descripcion-producto.component';
 import {
   CategoriaTienda,
   ConfiguracionTienda,
@@ -62,7 +63,7 @@ function calcularIconoMetodoPago(metodo: string): string {
 @Component({
   selector: 'app-catalogo-tienda',
   standalone: true,
-  imports: [RouterLink, ReactiveFormsModule, DecimalPipe, NgTemplateOutlet],
+  imports: [RouterLink, ReactiveFormsModule, DecimalPipe, NgTemplateOutlet, DescripcionProductoComponent],
   templateUrl: './catalogo-tienda.component.html',
   styleUrls: ['./catalogo-tienda.component.scss', './ventanas-tienda.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -1262,13 +1263,10 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
     this.cambiarCantidadLinea(claveLinea, delta);
   }
 
-  /** Centavos de un monto, como texto de 2 dígitos (p.ej. 11459.4 → "40")
-   *  — para el precio del stepper del catálogo, que muestra los centavos
-   *  chicos en superíndice (mismo estilo que un precio de tienda en
-   *  línea). Con Math.round() para no arrastrar errores de punto flotante
-   *  (11459.4 * 100 puede dar 1145939.9999...). */
-  protected centavos(monto: number): string {
-    return (Math.round(monto * 100) % 100).toString().padStart(2, '0');
+  /** 017: «Pieza» → «pieza». Las abreviaturas de hasta tres letras (KG, mL, m²) se dejan como se capturaron en Inventario. */
+  protected textoUnidad(unidad: string | null | undefined): string {
+    const u = unidad?.trim() ?? '';
+    return u.length > 3 ? u.toLocaleLowerCase('es-MX') : u;
   }
 
   /** Botón "+" sobre la foto del producto (catálogo) — abre la imagen en

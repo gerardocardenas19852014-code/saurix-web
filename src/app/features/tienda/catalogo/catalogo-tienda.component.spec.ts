@@ -179,3 +179,31 @@ describe('Entrega y ubicación (016)', () => {
     i.elegirModalidadEntrega('recoleccion'); await estable(); await siguiente(); expect(i.pasoModal()).toBe('revisar');
   });
 });
+
+describe('Tarjetas de producto (017)', () => {
+  beforeEach(() => { sessionStorage.clear(); localStorage.clear(); Element.prototype.scrollIntoView = () => undefined; });
+  const LARGO = 'Papel higiénico institucional jumbo de doble hoja 250 metros paquete con 12 rollos';
+  const con = async (extra: object) => {
+    const c = await crear();
+    c.servicio.catalogoPagina.mockResolvedValue({ productos: [{ ...producto(1, LARGO, 1250), ...extra }], hayMas: false, cursor: null, total: 1 });
+    escribir(c.el, 'p'); c.el.querySelector('form.tienda-buscador')!.dispatchEvent(new Event('submit')); await c.estable();
+    return { ...c, tarjeta: () => c.el.querySelector('.tienda-categoria .tienda-tarjeta')! };
+  };
+  const plano = (e: Element | null) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
+
+  it('nombre completo, precio con la unidad de Inventario y subtotal al agregar', async () => {
+    const { tarjeta, estable } = await con({ unidad: 'Caja', descripcion: ' ' });
+    expect(plano(tarjeta().querySelector('h3'))).toBe(LARGO);
+    expect(plano(tarjeta().querySelector('.tienda-tarjeta-precio'))).toBe('$1,250.00 por caja');
+    expect(tarjeta().querySelector('app-descripcion-producto')).toBeNull();
+    tarjeta().querySelector<HTMLButtonElement>('.tienda-tarjeta-agregar')!.click(); await estable();
+    tarjeta().querySelectorAll<HTMLButtonElement>('.tienda-tarjeta-stepper-boton')[1].click(); await estable();
+    expect(plano(tarjeta().querySelector('.tienda-tarjeta-subtotal'))).toBe('$2,500.00');
+  });
+
+  it('las abreviaturas se respetan y sin unidad solo se ve el precio', async () => {
+    expect(plano((await con({ unidad: 'KG' })).tarjeta().querySelector('.tienda-tarjeta-precio'))).toBe('$1,250.00 por KG');
+    TestBed.resetTestingModule();
+    expect(plano((await con({})).tarjeta().querySelector('.tienda-tarjeta-precio'))).toBe('$1,250.00');
+  });
+});

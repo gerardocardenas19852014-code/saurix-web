@@ -209,52 +209,36 @@
               <img class="tienda-tarjeta-foto" [src]="foto" [alt]="producto.nombre" loading="lazy" decoding="async" (error)="fotoFallida(foto)" />
               <span class="tienda-tarjeta-foto-ampliar" aria-hidden="true">🔍</span>
             </button>
-            @if (producto.destacado) {
-              <span class="tienda-tarjeta-badge-destacado">Destacado</span>
-            }
           } @else {
             <div class="tienda-tarjeta-foto tienda-tarjeta-foto-vacia">📦</div>
-            @if (producto.destacado) {
-              <span class="tienda-tarjeta-badge-destacado">Destacado</span>
-            }
           }
         </div>
         <div class="tienda-tarjeta-cuerpo">
-          @if (producto.disponible && (esNuevo(producto.fechaCreacion) || producto.pocasExistencias)) {
+          @let nuevo = producto.disponible && esNuevo(producto.fechaCreacion);
+          @let pocas = producto.disponible && producto.pocasExistencias;
+          @if (nuevo || pocas || producto.destacado || !producto.disponible) {
             <div class="tienda-tarjeta-insignias">
-              @if (esNuevo(producto.fechaCreacion)) {
-                <span class="tienda-insignia tienda-insignia-nuevo">🆕 Nuevo</span>
-              }
-              @if (producto.pocasExistencias) {
-                <span class="tienda-insignia tienda-insignia-pocas">⚡ Pocas piezas</span>
-              }
+              @if (!producto.disponible) { <span class="tienda-insignia tienda-insignia-agotado">Agotado</span> }
+              @if (producto.destacado) { <span class="tienda-insignia tienda-insignia-destacado">Destacado</span> }
+              @if (nuevo) { <span class="tienda-insignia tienda-insignia-nuevo">Nuevo</span> }
+              @if (pocas) { <span class="tienda-insignia tienda-insignia-pocas">Pocas piezas</span> }
             </div>
           }
-          <!-- Nombre + precio con guía punteada, estilo "carta de
-               restaurante" — se muestra SIEMPRE (acepte o no pedidos
-               esta tienda, al usuario le gustó este estilo para las
-               2). Si el producto tiene variantes, es el precio base;
-               el costo de cada variante se lista abajo (modo visual)
-               o se ve al elegir (modo con pedidos). -->
-          <div class="tienda-tarjeta-nombre-precio">
-            <strong>{{ producto.nombre }}</strong>
-            <span class="tienda-tarjeta-guia" aria-hidden="true"></span>
-            <span class="tienda-tarjeta-precio-visual">${{ producto.precio.toFixed(2) }}</span>
+          <!-- 017: nombre completo, sin límite de líneas; el precio va en su propio renglón con la unidad de Inventario. -->
+          <div class="tienda-tarjeta-info">
+            <h3 class="tienda-tarjeta-nombre">{{ producto.nombre }}</h3>
+            @if (producto.descripcion?.trim(); as descripcion) {
+              <app-descripcion-producto [texto]="descripcion" [producto]="producto.nombre" />
+            }
           </div>
-          @if (producto.descripcion) {
-            <p>{{ producto.descripcion }}</p>
-          }
+          <p class="tienda-tarjeta-precio">
+            <strong>${{ producto.precio | number: '1.2-2' }}</strong>
+            @if (textoUnidad(producto.unidad); as unidad) { <span> por {{ unidad }}</span> }
+          </p>
           <div class="tienda-tarjeta-pie" [class.tienda-tarjeta-pie-visual]="modoVisual()">
             @if (modoVisual()) {
-              <!-- El precio ya se muestra arriba junto al nombre — aquí
-                   solo queda, si el producto tiene variantes, la lista
-                   de opciones y su costo adicional (de otro modo el
-                   cliente no se entera de que existen, ver el modal
-                   "Elegir" que en este modo no se ofrece), o el aviso
-                   de agotado. -->
-              @if (!producto.disponible) {
-                <span class="tienda-tarjeta-agotado-badge">Agotado</span>
-              } @else if (producto.opciones.length > 0) {
+              <!-- Menú visual: si el producto tiene variantes se listan con su costo adicional; no hay botones. -->
+              @if (producto.disponible && producto.opciones.length > 0) {
                 <div class="tienda-tarjeta-visual-opciones">
                   @for (grupoOpc of producto.opciones; track grupoOpc.id) {
                     <p class="tienda-tarjeta-visual-grupo">
@@ -269,13 +253,9 @@
                 </div>
               }
             } @else if (!producto.disponible) {
-              <!-- El precio ya se muestra arriba junto al nombre. -->
-              <span class="tienda-tarjeta-agotado-badge">Agotado</span>
+              <button type="button" class="tienda-tarjeta-agregar" disabled>No disponible</button>
             } @else if (producto.opciones.length === 0 && cantidadesEnCarrito()[producto.id]; as cantidad) {
-              <!-- Producto simple (sin variantes) ya en el carrito: +/-
-                   con el precio (cantidad × precio) en el centro, en vez
-                   de Agregar + Quitar apilados — ocupa el mismo ancho
-                   pero con botones más grandes para tocar en celular. -->
+              <!-- Producto simple ya en el pedido: − cantidad + a la izquierda y subtotal a la derecha. -->
               <div class="tienda-tarjeta-stepper">
                 <div class="tienda-tarjeta-stepper-grupo">
                   <!-- En 1, bajar uno más lo saca del carrito — el icono
@@ -284,12 +264,12 @@
                   <button
                     type="button"
                     class="tienda-tarjeta-stepper-boton"
-                    [attr.aria-label]="(cantidad === 1 ? 'Quitar' : 'Restar uno de') + ' ' + producto.nombre"
+                    [attr.aria-label]="(cantidad <= 1 ? 'Quitar' : 'Restar uno de') + ' ' + producto.nombre"
                     (click)="cambiarCantidadProducto(producto, -1)"
                   >
-                    {{ cantidad === 1 ? '🗑' : '−' }}
+                    {{ cantidad <= 1 ? '🗑' : '−' }}
                   </button>
-                  <span class="tienda-tarjeta-stepper-cantidad">{{ cantidad }}</span>
+                  <span class="tienda-tarjeta-stepper-cantidad">{{ cantidad | number: '1.0-3' }}</span>
                   <button
                     type="button"
                     class="tienda-tarjeta-stepper-boton"
@@ -299,14 +279,10 @@
                     +
                   </button>
                 </div>
-                <span class="tienda-tarjeta-stepper-precio">
-                  ${{ cantidad * producto.precio | number: '1.0-0' }}<sup>{{ centavos(cantidad * producto.precio) }}</sup>
-                </span>
+                <span class="tienda-tarjeta-subtotal">${{ cantidad * producto.precio | number: '1.2-2' }}</span>
               </div>
             } @else {
               <div class="tienda-tarjeta-acciones">
-                <!-- Sin precio en el botón (ya se ve arriba junto al
-                     nombre) — nomás la acción. -->
                 <button type="button" class="tienda-tarjeta-agregar" [attr.aria-label]="(producto.opciones.length ? 'Elegir opciones de ' : 'Agregar ') + producto.nombre" (click)="agregar(producto)">
                   {{ producto.opciones.length > 0 ? 'Elegir opciones' : '+ Agregar' }}
                 </button>
@@ -346,9 +322,7 @@
         <h2 class="tienda-favoritos-titulo">👑 Los favoritos</h2>
         <div class="tienda-favoritos-fila">
           @for (producto of productosDestacados(); track producto.id) {
-            <div class="tienda-favoritos-item">
-              <ng-container *ngTemplateOutlet="tarjetaProducto; context: { $implicit: producto }"></ng-container>
-            </div>
+            <ng-container *ngTemplateOutlet="tarjetaProducto; context: { $implicit: producto }"></ng-container>
           }
         </div>
       </section>
@@ -522,12 +496,14 @@
               <span class="tienda-carrito-linea-opcion">${{ subtotalLinea(linea) / linea.cantidad | number: '1.2-2' }} c/u</span>
             </div>
             <button type="button" class="tienda-carrito-linea-quitar" title="Quitar" [attr.aria-label]="'Quitar ' + linea.nombreProducto" (click)="quitarLinea(linea.claveLinea)">🗑</button>
+            <div class="tienda-carrito-linea-pie">
             <div class="tienda-carrito-linea-acciones">
               <button type="button" [attr.aria-label]="'Restar uno de ' + linea.nombreProducto" (click)="cambiarCantidadLinea(linea.claveLinea, -1)">−</button>
               <span>{{ linea.cantidad }}</span>
               <button type="button" [attr.aria-label]="'Agregar uno de ' + linea.nombreProducto" (click)="cambiarCantidadLinea(linea.claveLinea, 1)">+</button>
             </div>
             <span class="tienda-carrito-linea-subtotal">${{ subtotalLinea(linea) | number: '1.2-2' }}</span>
+            </div>
           </div>
         }
       </div>

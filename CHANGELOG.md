@@ -2,9 +2,15 @@
 
 **Regla.** Cada paquete que se publica es una versión y sube solo el tercer número, sin tope (v1.0.9 → v1.0.10). El primero y el segundo cambian únicamente con autorización del propietario. La versión visible sale de `src/app/core/version.ts`; no depende de Angular, npm, el commit ni el service worker. Antes de publicar: subir el número ahí, poner la fecha de actualización y anotar aquí los cambios.
 
-## v1.0.4 — pendiente de publicación
+## v1.0.5 — pendiente de publicación
 
 Preparada el 31 de diciembre de 2026. Requiere el SQL de esta versión.
+
+- **Tienda: tarjetas de producto (017).** Nombre completo, descripción con «Ver más», precio con la unidad de Inventario y subtotal. Las tarjetas de cada fila quedan alineadas. También en lista, en «Los favoritos» y en «Tu pedido».
+
+## v1.0.4 — 31 de diciembre de 2026
+
+Requiere el SQL de esta versión.
 
 - **Pedidos web e historial de conteos.** El filtro de fechas usa el día de la empresa; antes, lo hecho después de las 6:00 p.m. aparecía hasta el día siguiente.
 - **Bitácora.** Mismo ajuste en Desde y Hasta.
