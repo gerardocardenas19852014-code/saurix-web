@@ -50,7 +50,7 @@ const PAGINA = 20;
                 <tr><td colspan="5"><div class="confirmar" role="group" aria-label="Confirmar">
                   <p>{{ c.que === 'archivos' ? 'Se eliminarán para siempre ' + e.recuperables + ' archivos (' + b(e.recuperable_bytes) + '). No se pueden recuperar.' : 'Se quitará la capacidad asignada a esta empresa. No afecta a ninguna empresa vigente ni a sus archivos.' }}</p>
                   <label>Escribe <b>{{ palabra(c) }}</b> para confirmar <input type="text" autocomplete="off" [value]="texto()" (input)="texto.set($any($event.target).value)" /></label>
-                  <div class="acciones"><button type="button" class="btn-secondary small" (click)="confirmar.set(null)">Cancelar</button><button type="button" class="btn-danger" [disabled]="ocupado() || texto().trim() !== palabra(c)" (click)="ejecutar(c)">{{ ocupado() ? 'Procesando…' : c.que === 'archivos' ? 'Eliminar archivos' : 'Quitar capacidad' }}</button></div>
+                  <div class="acciones"><button type="button" class="btn-secondary small" (click)="confirmar.set(null)">Cancelar</button><button type="button" class="btn-danger" [disabled]="ocupado() || !coincide(c)" (click)="ejecutar(c)">{{ ocupado() ? 'Procesando…' : c.que === 'archivos' ? 'Eliminar archivos' : 'Quitar capacidad' }}</button></div>
                 </div></td></tr>
               }}
               @if (abierta() === e.empresa_id) {
@@ -97,6 +97,8 @@ export class EmpresasEliminadasComponent implements OnInit {
   ngOnInit(): void { void this.leer(); void this.leerBitacora(0); }
   protected nombre(e: Resto): string { return e.nombre ?? `Empresa ${e.empresa_id} (eliminada antes de llevar registro)`; }
   protected palabra(c: { empresa: Resto }): string { return `empresa ${c.empresa.empresa_id}`; }
+  /** Acepta mayúsculas y espacios de más: «Empresa  9» confirma igual que «empresa 9». */
+  protected coincide(c: { empresa: Resto }): boolean { return this.texto().trim().replace(/\s+/g, ' ').toLowerCase() === this.palabra(c); }
 
   protected async leer(): Promise<void> {
     this.error.set('');
@@ -110,7 +112,7 @@ export class EmpresasEliminadasComponent implements OnInit {
   }
   protected pedir(que: 'archivos' | 'cuota', empresa: Resto): void { this.texto.set(''); this.confirmar.set({ que, empresa }); }
   protected async ejecutar(c: { que: 'archivos' | 'cuota'; empresa: Resto }): Promise<void> {
-    if (this.ocupado() || this.texto().trim() !== this.palabra(c)) return;
+    if (this.ocupado() || !this.coincide(c)) return;
     this.ocupado.set(true);
     try {
       if (c.que === 'archivos') { const n = await retirarArchivos(this.sb, c.empresa.empresa_id); this.toast.exito(`Se eliminaron ${n} archivos.`); }

@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { BitacoraRegistro, BitacoraService } from '../../services/bitacora.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { exportarCsv } from '../../utils/csv.util';
+import { fechaLocalISO } from '../../utils/dia-comercial.util';
 
 @Component({
   selector: 'app-bitacora',
@@ -55,7 +56,7 @@ export class BitacoraComponent {
   });
 
   private hoyISO(): string {
-    return new Date().toISOString().slice(0, 10);
+    return fechaLocalISO();
   }
 
   abrir(): void {
@@ -66,7 +67,7 @@ export class BitacoraComponent {
     const hoy = this.hoyISO();
     const desde = new Date();
     desde.setDate(desde.getDate() - BitacoraComponent.DIAS_VENTANA_DEFECTO);
-    this.filtroDesde.set(desde.toISOString().slice(0, 10));
+    this.filtroDesde.set(fechaLocalISO(desde));
     this.filtroHasta.set(hoy);
     this.cargar();
   }

@@ -67,6 +67,19 @@ export function inicioMesLocalISO(fecha: Date = new Date(), zona: string = zonaC
   return fechaLocalISO(fecha, zona).slice(0, 8) + '01';
 }
 
+/** Instante UTC (ISO) en que empieza el día comercial «YYYY-MM-DD», más `sumarDias`: para acotar columnas con hora.
+ *  2026-12-30 en México → 2026-12-30T06:00:00.000Z. */
+export function inicioDiaComercialUTC(dia: string, sumarDias = 0, zona: string = zonaComercial()): string {
+  const [a, m, d] = dia.split('-').map(Number);
+  const pared = Date.UTC(a, m - 1, d + sumarDias);
+  const formato = new Intl.DateTimeFormat('en-US', { timeZone: zona, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
+  const desfase = (t: number): number => {
+    const p = Object.fromEntries(formato.formatToParts(new Date(t)).map((x) => [x.type, Number(x.value)]));
+    return Date.UTC(p['year'], p['month'] - 1, p['day'], p['hour'], p['minute'], p['second']) - t;
+  };
+  return new Date(pared - desfase(pared - desfase(pared))).toISOString();
+}
+
 /** ¿El error de PostgREST indica que la función todavía no existe en el servidor? (para caer a la versión anterior). */
 export function funcionNoDisponible(error: { code?: string } | null | undefined): boolean {
   return error?.code === 'PGRST202' || error?.code === '42883';

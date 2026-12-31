@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { EMPTY, Observable, catchError } from 'rxjs';
 import { DataClientService, FiltroRango } from '../../core/services/data-client.service';
+import { inicioDiaComercialUTC } from '../utils/dia-comercial.util';
 
 export interface BitacoraCambio {
   campo: string;
@@ -50,8 +51,8 @@ export class BitacoraService {
    */
   listar(modulo: string, desde?: string, hasta?: string): Observable<BitacoraRegistro[]> {
     const rangoFecha: FiltroRango = {};
-    if (desde) rangoFecha.gte = `${desde}T00:00:00`;
-    if (hasta) rangoFecha.lte = `${hasta}T23:59:59`;
+    if (desde) rangoFecha.gte = inicioDiaComercialUTC(desde); // día de la empresa, no UTC
+    if (hasta) rangoFecha.lte = new Date(Date.parse(inicioDiaComercialUTC(hasta, 1)) - 1).toISOString();
     const filtro: Record<string, unknown> = { modulo };
     if (rangoFecha.gte !== undefined || rangoFecha.lte !== undefined) filtro['fecha'] = rangoFecha;
 

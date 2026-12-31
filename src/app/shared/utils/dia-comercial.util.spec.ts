@@ -4,7 +4,7 @@ import {
   formatearFechaDia,
   formatearFechaHoraComercial,
   funcionNoDisponible,
-  inicioMesLocalISO,
+  inicioDiaComercialUTC, inicioMesLocalISO,
   zonaComercial,
 } from './dia-comercial.util';
 
@@ -41,6 +41,15 @@ describe('Día comercial por zona de la empresa', () => {
     establecerZonaComercial('America/Mexico_City');
     expect(inicioMesLocalISO(new Date('2027-01-01T05:00:00Z'))).toBe('2026-12-01');
     expect(inicioMesLocalISO(new Date('2027-01-01T06:00:00Z'))).toBe('2027-01-01');
+  });
+
+  it('inicio del día comercial en UTC, con y sin horario de verano', () => {
+    establecerZonaComercial('America/Mexico_City');
+    expect(inicioDiaComercialUTC('2026-12-30')).toBe('2026-12-30T06:00:00.000Z');
+    expect(inicioDiaComercialUTC('2026-12-31', 1)).toBe('2027-01-01T06:00:00.000Z');
+    expect(inicioDiaComercialUTC('2026-07-01', 0, 'America/Tijuana')).toBe('2026-07-01T07:00:00.000Z');
+    expect(inicioDiaComercialUTC('2026-03-08', 1, 'America/Tijuana')).toBe('2026-03-09T07:00:00.000Z');
+    expect(inicioDiaComercialUTC('2026-11-01', 0, 'America/Tijuana')).toBe('2026-11-01T07:00:00.000Z');
   });
 
   it('detecta función inexistente para caer a la versión anterior', () => {

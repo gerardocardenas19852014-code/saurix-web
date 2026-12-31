@@ -1461,7 +1461,7 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
 
     if (modalidad === 'recoleccion') {
       return [
-        `\ud83c\udfea PASAR\u00c1 A RECOGER \u2014 ${nombreEmpresa}`,
+        `PASAR\u00c1 A RECOGER \u2014 ${nombreEmpresa}`,
         '',
         `Cliente: ${nombreCliente}`,
         `Tel\u00e9fono: ${telefonoCliente}`,
@@ -1482,7 +1482,7 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
 
     if (modalidad === 'plataforma' && variante === 'cliente') {
       return [
-        `\ud83d\ude97 RECOGE REPARTIDOR DEL CLIENTE \u2014 ${nombreEmpresa}`,
+        `RECOGE REPARTIDOR DEL CLIENTE \u2014 ${nombreEmpresa}`,
         '',
         `Cliente: ${nombreCliente}`,
         `Tel\u00e9fono: ${telefonoCliente}`,
@@ -1502,7 +1502,7 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
 
     if (modalidad === 'plataforma' && variante === 'negocio') {
       return [
-        '\ud83d\ude97 ENV\u00cdO POR PLATAFORMA \u2014 COTIZAR',
+        'ENV\u00cdO POR PLATAFORMA \u2014 COTIZAR',
         '',
         `Cliente: ${nombreCliente}`,
         `Tel\u00e9fono: ${telefonoCliente}`,
@@ -1518,14 +1518,14 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
         'Referencias:',
         notas.trim() || 'Sin referencias.',
         '',
-        '\u26a0\ufe0f Costo del repartidor pendiente de cotizar y confirmar con el cliente.',
+        'IMPORTANTE: costo del repartidor pendiente de cotizar y confirmar con el cliente.',
       ].join('\n');
     }
 
     if (modalidad === 'envio_propio') {
       const envio = this.envioInfo();
       return [
-        `\ud83d\udef5 ENV\u00cdO DEL NEGOCIO \u2014 ${nombreEmpresa}`,
+        `ENV\u00cdO DEL NEGOCIO \u2014 ${nombreEmpresa}`,
         '',
         `Cliente: ${nombreCliente}`,
         `Tel\u00e9fono: ${telefonoCliente}`,
@@ -1534,7 +1534,7 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
         lineas,
         '',
         `Subtotal: $${this.totalCarrito().toFixed(2)}`,
-        `Env\u00edo: $${(envio?.costo ?? 0).toFixed(2)}${envio?.fueraDeZona ? ' \u26a0\ufe0f fuera del radio de entrega habitual' : ''}`,
+        `Env\u00edo: $${(envio?.costo ?? 0).toFixed(2)}${envio?.fueraDeZona ? ' (fuera del radio de entrega habitual)' : ''}`,
         `TOTAL: $${this.totalConEntrega().toFixed(2)}`,
         '',
         'Ubicaci\u00f3n:',
@@ -1550,7 +1550,7 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
     const envio = this.envioInfo();
     const totalesPartes = [
       envio
-        ? `Env\u00edo estimado (${envio.km.toFixed(1)} km): $${envio.costo.toFixed(2)}${envio.fueraDeZona ? ' \u26a0\ufe0f fuera del radio de entrega habitual' : ''}`
+        ? `Env\u00edo estimado (${envio.km.toFixed(1)} km): $${envio.costo.toFixed(2)}${envio.fueraDeZona ? ' (fuera del radio de entrega habitual)' : ''}`
         : '',
       `TOTAL: $${(envio ? this.totalConEnvio() : this.totalCarrito()).toFixed(2)}`,
     ].filter(Boolean);
