@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Saurix cambió de dirección</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <script>
+    // Envía a la dirección vigente conservando ruta, parámetros y ancla (tiendas, mesas de los QR, enlaces de WhatsApp y favoritos).
+    (function () {
+      var NUEVO = 'https://saurix.pages.dev', VIEJO = '/saurix-web';
+      if (!/\.github\.io$/.test(location.hostname)) return; // fuera de GitHub Pages no hace nada: no puede formar un ciclo
+      var ruta = location.pathname.indexOf(VIEJO) === 0 ? location.pathname.slice(VIEJO.length) : location.pathname;
+      ruta = '/' + ruta.replace(/^\/+/, '').replace(/(^|\/)(index|404)\.html$/, '$1');
+      // Un acceso temporal solo viaja a la ventana que lo usa; en cualquier otra ruta se descarta.
+      var ancla = /(access|refresh)_token=/.test(location.hash) && ruta !== '/restablecer' ? '' : location.hash;
+      window.destino = NUEVO + ruta + location.search + ancla;
+      location.replace(window.destino); // sin dejar la dirección anterior en el historial
+    })();
+  </script>
+  <style>body{margin:0;min-height:100vh;display:grid;place-content:center;gap:16px;padding:24px;box-sizing:border-box;text-align:center;font:17px/1.5 system-ui,sans-serif;background:#f0f6f5;color:#0d1b2a}h1{margin:0;font-size:26px}p{margin:0}a{color:#046a3c;font-weight:700}</style>
+</head>
+<body>
+  <h1>Saurix cambió de dirección</h1>
+  <p>Te estamos llevando a la nueva. Si no avanza, abre <a id="ir" href="https://saurix.pages.dev/">saurix.pages.dev</a>.</p>
+  <script>if (window.destino) document.getElementById('ir').href = window.destino;</script>
+</body>
+</html>

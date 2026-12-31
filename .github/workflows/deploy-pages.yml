@@ -1,9 +1,13 @@
-name: Deploy Angular to GitHub Pages
+# El sitio vigente es https://saurix.pages.dev (Cloudflare Pages). GitHub Pages solo publica la página de cambio de dirección.
+name: Redirección de GitHub Pages
 
 on:
   push:
     branches:
       - main
+    paths:
+      - redireccion-github-pages/**
+      - .github/workflows/deploy-pages.yml
   workflow_dispatch:
 
 permissions:
@@ -22,31 +26,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install dependencies
-        # --legacy-peer-deps: evita un bug real de npm 10.x (arborist
-        # revienta con "Cannot read properties of null (reading
-        # 'edgesOut')") al resolver el peer-set de vitest/msw/typescript
-        # en este árbol de dependencias — confirmado reproduciendo el
-        # build de este workflow en un entorno limpio. El lockfile ya
-        # viene resuelto en consecuencia (ver package-lock.json).
-        run: npm ci --legacy-peer-deps
-
-      - name: Build Angular app
-        run: npm run build -- --base-href /saurix-web/
-
-      - name: Prepare GitHub Pages fallback
-        run: cp dist/saurix-web/browser/index.html dist/saurix-web/browser/404.html
-
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: dist/saurix-web/browser
+          path: redireccion-github-pages
 
   deploy:
     needs: build
