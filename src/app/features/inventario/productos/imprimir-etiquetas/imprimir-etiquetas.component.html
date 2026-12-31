@@ -38,7 +38,8 @@
         type="search"
         placeholder="Buscar por nombre o código…"
         [value]="busqueda()"
-        (input)="onBuscarInput($any($event.target).value)"
+        (input)="busqueda.set($any($event.target).value)"
+        (keydown.enter)="$event.preventDefault(); aplicarBusqueda()"
       />
       <div class="etiquetas-filtro-categoria">
         <app-select-buscable
@@ -46,9 +47,10 @@
           [value]="categoriaId()"
           placeholder="Filtrar por categoría…"
           [permiteLimpiar]="true"
-          (valueChange)="onCambiarCategoria($event)"
+          (valueChange)="categoriaId.set(+($event ?? 0) || 0)"
         />
       </div>
+      <button type="button" class="btn-primary small" [disabled]="cargando()" (click)="aplicarBusqueda()">🔍 Buscar</button>
     </div>
 
     <div class="etiquetas-herramientas-seleccion">

@@ -185,8 +185,8 @@ export class ShellComponent implements OnDestroy {
    *  activa (Ctrl/Cmd+K queda reservado para la futura paleta de comandos,
    *  tarea aparte). Todas las pantallas con un buscador principal usan
    *  <input type="search"> — es la convención ya existente en toda la app
-   *  (Movimientos, Kanban, Dashboard, Backlog, catálogos vía
-   *  CatalogoSimpleComponent, Usuarios, WikiDocs, etc.) — así que no hace
+   *  (Movimientos, Kanban, Dashboard, Backlog, catálogos,
+   *  Usuarios, WikiDocs, etc.) — así que no hace
    *  falta tocar cada pantalla una por una: se busca el primer
    *  input[type="search"] visible, priorizando uno que no esté dentro de
    *  un modal abierto. Si el foco ya está en otro campo de texto (el

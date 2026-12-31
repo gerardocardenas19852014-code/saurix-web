@@ -198,6 +198,7 @@
   [visible]="usuarioAResetearPassword() !== null"
   titulo="Resetear contraseña"
   [mensaje]="'¿Generar una contraseña temporal para ' + (usuarioAResetearPassword()?.nombreUsuario ?? '') + '? Deberá cambiarla en su próximo inicio de sesión.'"
+  textoConfirmar="Resetear"
   (confirmar)="confirmarResetearPassword()"
   (cancelar)="usuarioAResetearPassword.set(null)"
 />

@@ -146,7 +146,9 @@ export class ImprimirEtiquetasComponent {
   protected readonly totalFiltrado = signal(0);
   protected readonly totalPaginas = computed(() => Math.max(1, Math.ceil(this.totalFiltrado() / TAMANO_PAGINA)));
 
-  private debounceHandle: ReturnType<typeof setTimeout> | null = null;
+  /** Lo último que se buscó. Escribir o elegir categoría no consulta: paginar y «Seleccionar los N filtrados» usan esto, no lo que se está
+   *  capturando (regla de Saurix: se busca con el botón o con Enter). */
+  private aplicado: FiltroCongelado = { texto: '', categoriaId: 0 };
   private secuenciaBusqueda = 0;
 
   /** Caché de toda fila vista en esta sesión del modal (cualquier página,
@@ -160,17 +162,8 @@ export class ImprimirEtiquetasComponent {
     this.buscar();
   }
 
-  protected onBuscarInput(texto: string): void {
-    this.busqueda.set(texto);
-    if (this.debounceHandle) clearTimeout(this.debounceHandle);
-    this.debounceHandle = setTimeout(() => {
-      this.pagina.set(1);
-      this.buscar();
-    }, 300);
-  }
-
-  protected onCambiarCategoria(id: number | string | null): void {
-    this.categoriaId.set(Number(id) || 0);
+  protected aplicarBusqueda(): void {
+    this.aplicado = { texto: this.busqueda().trim(), categoriaId: this.categoriaId() };
     this.pagina.set(1);
     this.buscar();
   }
@@ -197,9 +190,9 @@ export class ImprimirEtiquetasComponent {
     const miSecuencia = ++this.secuenciaBusqueda;
     this.cargando.set(true);
     const desde = (this.pagina() - 1) * TAMANO_PAGINA;
-    const texto = this.busqueda().trim();
+    const { texto, categoriaId } = this.aplicado;
     const filtro: Record<string, unknown> = { activo: true };
-    if (this.categoriaId()) filtro['categoriaProductoId'] = this.categoriaId();
+    if (categoriaId) filtro['categoriaProductoId'] = categoriaId;
     if (texto) filtro[FILTRO_BUSQUEDA] = { columnas: ['nombre', 'codigo'], texto };
 
     this.data.listarPagina<Producto>('Producto', filtro, desde, TAMANO_PAGINA, { columna: 'nombre' }).subscribe({
@@ -331,7 +324,7 @@ export class ImprimirEtiquetasComponent {
   seleccionarTodosLosResultados(): void {
     if (this.totalFiltrado() === 0) return;
     this.modoSeleccion.set('todos-filtrados');
-    this.filtroCongelado.set({ texto: this.busqueda().trim(), categoriaId: this.categoriaId() });
+    this.filtroCongelado.set({ ...this.aplicado });
     this.totalCongelado.set(this.totalFiltrado());
     this.idsIncluidos.set(new Set());
     this.idsExcluidos.set(new Set());

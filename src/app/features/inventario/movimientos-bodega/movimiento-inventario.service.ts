@@ -1,8 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
-import { DataClientService } from '../../../core/services/data-client.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
-import { ExistenciaBodega } from './existencia-bodega.model';
 
 export interface RegistroMovimiento {
   productoId: number;
@@ -30,39 +27,14 @@ export interface RegistroMovimiento {
  * sistema de notificaciones), un patrón de leer-calcular-escribir en el
  * cliente sería una condición de carrera: dos escrituras concurrentes
  * podrían pisarse y perder un movimiento. Por eso aquí se usa una función
- * RPC (inventario.fn_registrar_movimiento_inventario / fn_enviar_en_transito
+ * RPC (inventario.fn_registrar_movimiento_inventario
  * / fn_confirmar_recepcion_transito) que hace todo el movimiento en una
  * sola transacción atómica de Postgres — probado en vivo con dos sesiones
  * concurrentes reales sin pérdida de actualizaciones.
  */
 @Injectable({ providedIn: 'root' })
 export class MovimientoInventarioService {
-  private readonly data = inject(DataClientService);
   private readonly sb = inject(SupabaseService).cliente;
-
-  /** Existencia actual de un producto en una bodega — 0 si no hay registro. */
-  async existenciaEnBodega(productoId: number, bodegaId: number): Promise<number> {
-    const existencias = await firstValueFrom(this.data.list<ExistenciaBodega>('ExistenciaBodega', { productoId, bodegaId }));
-    return existencias[0]?.existencia ?? 0;
-  }
-
-  /**
-   * 037 — movimiento individual por la misma función que el masivo: una sola transacción, existencia validada en el servidor y
-   * una clave que evita registrarlo dos veces si se perdió la respuesta o se presionó dos veces.
-   */
-  async registrarConClave(tipo: 'entrada' | 'traspaso' | 'salida', registro: RegistroMovimiento, enTransito: boolean, clave: string): Promise<{ repetido: boolean }> {
-    const { data, error } = await this.sb.schema('inventario').rpc('fn_movimiento_masivo_registrar', {
-      p_tipo: tipo,
-      p_bodega_origen_id: registro.bodegaOrigenId,
-      p_bodega_destino_id: registro.bodegaDestinoId,
-      p_en_transito: enTransito,
-      p_nota: registro.nota,
-      p_lineas: [{ producto_id: registro.productoId, cantidad: registro.cantidad }],
-      p_operacion_id: clave,
-    });
-    if (error) throw error;
-    return { repetido: (data as { duplicada?: boolean } | null)?.duplicada === true };
-  }
 
   /** 037 — guarda SOLO la ubicación física. La existencia no viaja: nunca puede pisar una venta hecha mientras tanto. */
   async guardarUbicacion(existenciaId: number, ubicacion: string | null): Promise<void> {
@@ -86,28 +58,7 @@ export class MovimientoInventarioService {
   }
 
   /**
-   * Primera mitad de un Traspaso "en tránsito" (ver
-   * MovimientoInventario.enTransito): resta de bodegaOrigenId igual que
-   * registrar(), pero NO suma a bodegaDestinoId todavía — eso se hace
-   * aparte en confirmarRecepcionTransito(), cuando de verdad llega la
-   * mercancía. Se agrega como método NUEVO (no se tocó registrar()) para
-   * no arriesgar el flujo normal de Traspaso/Entrada/Salida que ya
-   * funciona en todas las pantallas que lo usan.
-   */
-  async enviarEnTransito(registro: RegistroMovimiento): Promise<void> {
-    const { productoId, bodegaOrigenId, bodegaDestinoId, cantidad, nota } = registro;
-    const { error } = await this.sb.schema('inventario').rpc('fn_enviar_en_transito', {
-      p_producto_id: productoId,
-      p_bodega_origen_id: bodegaOrigenId,
-      p_bodega_destino_id: bodegaDestinoId,
-      p_cantidad: cantidad,
-      p_nota: nota,
-    });
-    if (error) throw error;
-  }
-
-  /**
-   * Segunda mitad de un Traspaso "en tránsito" (ver enviarEnTransito()):
+   * Segunda mitad de un Traspaso "en tránsito" (ver fn_movimiento_masivo_registrar):
    * suma a bodegaDestinoId lo que ya se había restado de origen, y marca
    * el movimiento como recibido. No vuelve a tocar bodegaOrigenId — ya se
    * restó cuando se envió.

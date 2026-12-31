@@ -193,6 +193,8 @@
   [visible]="pedidoADescartar() !== null"
   titulo="Descartar pedido"
   [mensaje]="'¿Descartar el pedido de ' + (pedidoADescartar()?.nombreCliente ?? pedidoADescartar()?.nombreMostrarEn ?? 'este cliente') + '?'"
+  textoConfirmar="Descartar"
+  textoCancelar="Volver"
   (confirmar)="confirmarDescartar()"
   (cancelar)="pedidoADescartar.set(null)"
 />

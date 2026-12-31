@@ -33,7 +33,7 @@ export interface MovimientoInventario {
   costoUnitario?: number | null;
   /** true mientras un Traspaso está "en tránsito": ya se restó de
    *  bodegaOrigenId, pero TODAVÍA NO se suma a bodegaDestinoId — ver
-   *  MovimientoInventarioService.enviarEnTransito()/confirmarRecepcionTransito().
+   *  inventario.fn_movimiento_masivo_registrar()/confirmarRecepcionTransito().
    *  undefined/false en cualquier otro movimiento, y también en un
    *  Traspaso normal (el que no se marcó "en tránsito" al capturarlo, que
    *  sigue sumando al destino de inmediato como siempre — registrar() no

@@ -2,9 +2,19 @@
 
 **Regla.** Cada paquete que se publica es una versión y sube solo el tercer número, sin tope (v1.0.9 → v1.0.10). El primero y el segundo cambian únicamente con autorización del propietario. La versión visible sale de `src/app/core/version.ts`; no depende de Angular, npm, el commit ni el service worker. Antes de publicar: subir el número ahí, poner la fecha de actualización y anotar aquí los cambios.
 
-## v1.0.6 — pendiente de publicación
+## v1.0.7 — pendiente de publicación
 
-Preparada el 31 de diciembre de 2026. Sin SQL.
+Preparada el 31 de diciembre de 2026. Requiere el SQL de esta versión solo para la mejora de velocidad de Cobro.
+
+- **Confirmaciones.** El botón dice lo que hace: «Resetear», «Cancelar cotización» y «Descartar»; antes los tres decían «Eliminar».
+- **Imprimir etiquetas.** Busca con el botón Buscar o Enter; ya no consulta mientras se escribe. Lo que se escribe sin buscar no cambia la paginación ni «Seleccionar los filtrados».
+- **Cobro.** Abre y busca más rápido con catálogos grandes; mismos productos, orden y permisos.
+- **Lotes y caducidad.** La ventana aclara que vender en Cobro no descuenta el lote.
+- **Limpieza.** Se retiraron la ventana «Nuevo movimiento», que ya no tenía botón (se usa Movimiento masivo), y dos componentes sin uso.
+
+## v1.0.6 — 31 de diciembre de 2026
+
+Sin SQL.
 
 - **Celular y tableta (019).** Imprimir etiquetas rediseñada para celular: tarjetas compactas, «Seleccionar esta página», paginación separada y pie con el resumen y las acciones. Las etiquetas impresas no cambian.
 - **Cobro en celular.** Un producto con un código largo sin espacios dejaba la lista en blanco; corregido.

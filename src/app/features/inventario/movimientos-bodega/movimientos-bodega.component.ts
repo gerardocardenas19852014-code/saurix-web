@@ -1,14 +1,11 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
-import { Subscription, firstValueFrom } from 'rxjs';
+import { firstValueFrom } from 'rxjs';
 import { DataClientService } from '../../../core/services/data-client.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { PreferenciasGridService } from '../../../shared/services/preferencias-grid.service';
 import { ToastService } from '../../../shared/services/toast.service';
 import { SelectBuscableComponent, OpcionBuscable } from '../../../shared/components/select-buscable/select-buscable.component';
-import { EscaneoCodigoComponent } from '../../../shared/components/escaneo-codigo/escaneo-codigo.component';
-import { Producto } from '../productos/producto.model';
 import { Bodega } from '../bodegas/bodega.model';
 import { ExistenciaBodega } from './existencia-bodega.model';
 import { MovimientoInventarioService } from './movimiento-inventario.service';
@@ -17,8 +14,7 @@ import { exportarCsv } from '../../../shared/utils/csv.util';
 import { exportarTablaPdf } from '../../../shared/utils/pdf-tabla.util';
 import { formatearFechaDia, rpcDiaComercial } from '../../../shared/utils/dia-comercial.util';
 import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
-import { MotivosService, mensajeMotivo } from '../../../shared/motivos/motivos.service';
-import { MotivoElegido, SelectorMotivoComponent, faltaMotivo } from '../../../shared/motivos/selector-motivo.component';
+import { mensajeMotivo } from '../../../shared/motivos/motivos.service';
 
 type TipoMovimiento = 'entrada' | 'traspaso' | 'salida';
 type TabMovimientosBodega = 'existencia' | 'historial' | 'transito';
@@ -81,7 +77,7 @@ export interface ResultadoAperturaMovimiento {
 }
 
 /** Pura (sin inyección de dependencias, sin señales) — decide si
- *  abrirMovimientoMasivo()/nuevoMovimiento() puede proceder según el
+ *  abrirMovimientoMasivo() puede proceder según el
  *  estado del catálogo de bodegas. Separada de la clase a propósito para
  *  poder probarla con pruebas unitarias simples (ver
  *  movimientos-bodega.component.spec.ts).
@@ -133,14 +129,14 @@ export function evaluarAperturaMovimiento(
  * bodega"; Historial y En tránsito
  * cargan hasta que se visita esa pestaña por primera vez (igual que
  * Rotación en valor-stock.component.ts). El selector de Producto (filtro
- * de Historial y el campo del modal "Nuevo movimiento") es un autocomplete
+ * de Historial) es un autocomplete
  * remoto con debounce (ver buscarProductosAutocomplete() y el modo remoto
  * nuevo de SelectBuscableComponent) — nunca descarga el catálogo completo.
  */
 @Component({
   selector: 'app-movimientos-bodega',
   standalone: true,
-  imports: [ReactiveFormsModule, SelectBuscableComponent, EscaneoCodigoComponent, DatePipe, MovimientoMasivoComponent, SelectorMotivoComponent],
+  imports: [SelectBuscableComponent, DatePipe, MovimientoMasivoComponent],
   templateUrl: './movimientos-bodega.component.html',
   styleUrl: './movimientos-bodega.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -148,7 +144,6 @@ export function evaluarAperturaMovimiento(
 export class MovimientosBodegaComponent implements OnInit, OnDestroy {
   private readonly data = inject(DataClientService);
   protected readonly toast = inject(ToastService);
-  private readonly fb = inject(FormBuilder);
   private readonly movimientoService = inject(MovimientoInventarioService);
   protected readonly preferenciasGrid = inject(PreferenciasGridService);
 
@@ -161,8 +156,8 @@ export class MovimientosBodegaComponent implements OnInit, OnDestroy {
     this.bodegasActivas().map((b) => ({ valor: b.id, etiqueta: b.nombre })),
   );
   // CORRECCIÓN (hallazgo QA nov-2026, "Movimiento masivo: mensaje
-  // incorrecto durante la carga"): antes abrirMovimientoMasivo()/
-  // nuevoMovimiento() decidían "Antes crea al menos una Bodega activa"
+  // incorrecto durante la carga"): antes abrirMovimientoMasivo()
+  // decidía "Antes crea al menos una Bodega activa"
   // viendo solo bodegasActivas().length === 0 — y esa condición es
   // indistinguible entre "ya consultamos y de verdad no hay ninguna" y
   // "todavía no responde la consulta de ngOnInit → cargarBodegas()" (el
@@ -180,8 +175,8 @@ export class MovimientosBodegaComponent implements OnInit, OnDestroy {
 
   // ── "Movimiento masivo" (requerimiento nuevo, nov-2026) — pantalla ancha
   // integrada en el módulo (NUNCA un modal), alterna con el contenido de
-  // las pestañas de arriba sin afectar en nada el modal "Nuevo movimiento"
-  // existente (mismas guardas de entrada que nuevoMovimiento()). ───────────
+  // las pestañas de arriba. Es la única captura de movimientos: también sirve
+  // para un solo producto. ─────────────────────────────────────────────────
   protected readonly vistaMasiva = signal(false);
 
   async abrirMovimientoMasivo(): Promise<void> {
@@ -193,7 +188,7 @@ export class MovimientosBodegaComponent implements OnInit, OnDestroy {
     this.vistaMasiva.set(true);
   }
 
-  /** Guarda común de abrirMovimientoMasivo()/nuevoMovimiento() — ver
+  /** Guarda de abrirMovimientoMasivo() — ver
    *  comentario de estadoBodegas(). Mientras la carga esté en curso no
    *  dice nada (el botón ya está deshabilitado en la plantilla; esto es
    *  una segunda defensa por si se dispara igual, p.ej. desde el teclado)
@@ -244,8 +239,7 @@ export class MovimientosBodegaComponent implements OnInit, OnDestroy {
   }
 
   // ── Autocomplete remoto de Producto (requerimiento 7) — usado por el
-  // filtro "Producto" de Historial y por el campo "Producto" del modal
-  // "Nuevo movimiento". Referencia estable (campo de clase) para pasarla
+  // filtro "Producto" de Historial. Referencia estable (campo de clase) para pasarla
   // como [busquedaRemota] sin recrear la función en cada detección de
   // cambios — llama a fn_productos_autocomplete. ──────────────────────────
   protected readonly buscarProductosAutocomplete = async (texto: string): Promise<OpcionBuscable[]> => {
@@ -638,51 +632,6 @@ export class MovimientosBodegaComponent implements OnInit, OnDestroy {
     this.cargarTransito();
   }
 
-  // ── Modal "Nuevo movimiento" (reglas de negocio SIN CAMBIOS — ver
-  // MovimientoInventarioService) ───────────────────────────────────────────
-  protected readonly modalAbierto = signal(false);
-  /** 021 — motivo de la salida manual. */
-  protected readonly conMotivos = FUNCIONES_SERVIDOR.motivosOperacion;
-  protected readonly motivo = signal<MotivoElegido>({ motivoId: null, observacion: '' });
-  private readonly motivos = inject(MotivosService);
-  private claveSalida: string = crypto.randomUUID();
-  private operacion = { huella: '', clave: '' };
-  protected readonly guardando = signal(false);
-  /** Etiqueta a mostrar en el campo remoto de Producto cuando se precarga
-   *  un valor programáticamente (seleccionarPorCodigo())
-   *  — en modo remoto, SelectBuscableComponent no tiene el catálogo
-   *  completo para resolver la etiqueta de un id por sí solo. */
-  protected readonly productoPreseleccionadoEtiqueta = signal<string | null>(null);
-  /** Existencia disponible en la bodega de origen elegida, para el producto
-   *  elegido — se recalcula con un query puntual (ver actualizarDisponibleOrigen()),
-   *  nunca desde una colección completa cargada en memoria. */
-  protected readonly disponibleOrigen = signal<number | null>(null);
-
-  protected readonly form = this.fb.nonNullable.group({
-    tipo: ['traspaso' as TipoMovimiento, Validators.required],
-    productoId: [0, [Validators.required, Validators.min(1)]],
-    bodegaOrigenId: [0],
-    bodegaDestinoId: [0],
-    cantidad: [1, [Validators.required, Validators.min(1)]],
-    nota: [''],
-    enTransito: [false],
-  });
-
-  private readonly formSubscription: Subscription;
-
-  constructor() {
-    this.formSubscription = this.form.valueChanges.subscribe(() => this.actualizarDisponibleOrigen());
-  }
-
-  private actualizarDisponibleOrigen(): void {
-    const { tipo, productoId, bodegaOrigenId } = this.form.getRawValue();
-    if ((tipo !== 'traspaso' && tipo !== 'salida') || !productoId || !bodegaOrigenId) {
-      this.disponibleOrigen.set(null);
-      return;
-    }
-    this.movimientoService.existenciaEnBodega(productoId, bodegaOrigenId).then((valor) => this.disponibleOrigen.set(valor));
-  }
-
   ngOnInit(): void {
     document.documentElement.setAttribute('data-wide', 'grid'); // ancho completo
     this.cargarBodegas();
@@ -693,7 +642,6 @@ export class MovimientosBodegaComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     document.documentElement.removeAttribute('data-wide');
-    this.formSubscription.unsubscribe();
   }
 
   private async cargarBodegas(): Promise<void> {
@@ -723,137 +671,6 @@ export class MovimientosBodegaComponent implements OnInit, OnDestroy {
   private async hayProductosFisicosActivos(): Promise<boolean> {
     const { data, error } = await this.sb.schema('inventario').rpc('fn_productos_autocomplete', { p_busqueda: null, p_limite: 1 });
     return !error && ((data as unknown[]) ?? []).length > 0;
-  }
-
-  /** Busca el producto cuyo código coincida (exacto, sin distinguir
-   *  mayúsculas) con lo escaneado/capturado en app-escaneo-codigo y lo
-   *  selecciona en el formulario — el usuario sigue siendo quien revisa el
-   *  resto del formulario antes de guardar. Solo busca entre productos físicos
-   *  activos. Consulta puntual por código (índice existente), nunca el
-   *  catálogo completo. */
-  async seleccionarPorCodigo(codigo: string): Promise<void> {
-    const limpio = codigo.trim();
-    if (!limpio) return;
-    const { filas } = await firstValueFrom(this.data.listarPagina<Producto>('Producto', { codigo: limpio, activo: true }, 0, 5));
-    const encontrado = filas.find((p) => (p.codigo ?? '').trim().toLowerCase() === limpio.toLowerCase());
-    if (!encontrado) {
-      this.toast.advertencia(`No se encontró ningún producto activo con el código "${codigo}".`);
-      return;
-    }
-    this.form.patchValue({ productoId: encontrado.id });
-    this.productoPreseleccionadoEtiqueta.set(encontrado.codigo ? `${encontrado.codigo} — ${encontrado.nombre}` : encontrado.nombre);
-    this.toast.exito(`Producto seleccionado: ${encontrado.nombre}.`);
-  }
-
-  async nuevoMovimiento(tipo: TipoMovimiento = 'traspaso'): Promise<void> {
-    if (!this.validarBodegasListasParaAbrir()) return;
-    if (!(await this.hayProductosFisicosActivos())) {
-      this.toast.advertencia('No hay productos físicos activos — da de alta alguno en Productos y servicios.');
-      return;
-    }
-    this.form.reset({ tipo, productoId: 0, bodegaOrigenId: 0, bodegaDestinoId: 0, cantidad: 1, nota: '', enTransito: false });
-    this.productoPreseleccionadoEtiqueta.set(null);
-    this.disponibleOrigen.set(null);
-    this.motivo.set({ motivoId: null, observacion: '' }); this.claveSalida = crypto.randomUUID();
-    this.modalAbierto.set(true);
-  }
-
-  async guardar(): Promise<void> {
-    if (this.guardando()) return; // doble clic o Enter repetido
-    if (this.form.invalid) {
-      this.form.markAllAsTouched();
-      return;
-    }
-
-    const valor = this.form.getRawValue();
-
-    if (valor.tipo === 'entrada') {
-      if (!valor.bodegaDestinoId) {
-        this.toast.advertencia('Elige la bodega de destino.');
-        return;
-      }
-    } else {
-      // Traspaso o Salida/Ajuste: ambos restan de una bodega de origen.
-      if (!valor.bodegaOrigenId) {
-        this.toast.advertencia('Elige la bodega de origen.');
-        return;
-      }
-      if (valor.tipo === 'traspaso') {
-        if (!valor.bodegaDestinoId) {
-          this.toast.advertencia('Elige la bodega de destino.');
-          return;
-        }
-        if (valor.bodegaOrigenId === valor.bodegaDestinoId) {
-          this.toast.advertencia('La bodega de origen y destino no pueden ser la misma.');
-          return;
-        }
-      }
-      if (valor.tipo === 'salida' && this.conMotivos) {
-        const falta = faltaMotivo(this.motivo(), this.motivos.activos('MotivoSalida'));
-        if (falta) { this.toast.advertencia(falta); return; }
-      }
-      const disponible = await this.movimientoService.existenciaEnBodega(valor.productoId, valor.bodegaOrigenId);
-      if (valor.cantidad > disponible) {
-        this.toast.advertencia(`Esa bodega solo tiene ${disponible} de existencia disponible para ese producto.`);
-        return;
-      }
-    }
-
-    const bodegaOrigenId = valor.tipo === 'traspaso' || valor.tipo === 'salida' ? valor.bodegaOrigenId : null;
-    const bodegaDestinoId = valor.tipo === 'salida' ? null : valor.bodegaDestinoId;
-    const enTransito = valor.tipo === 'traspaso' && valor.enTransito;
-
-    const registro = {
-      productoId: valor.productoId,
-      bodegaOrigenId,
-      bodegaDestinoId,
-      cantidad: valor.cantidad,
-      nota: valor.nota || null,
-    };
-
-    this.guardando.set(true);
-    if (valor.tipo === 'salida' && this.conMotivos) {
-      // Misma función que el movimiento masivo, con una sola línea: motivo validado en el servidor y clave que evita duplicados.
-      const { error } = await this.sb.schema('inventario').rpc('fn_movimiento_masivo_registrar', {
-        p_tipo: 'salida', p_bodega_origen_id: bodegaOrigenId, p_bodega_destino_id: null, p_en_transito: false, p_nota: valor.nota || null,
-        p_lineas: [{ producto_id: valor.productoId, cantidad: valor.cantidad }], p_operacion_id: this.claveSalida, p_motivo_id: this.motivo().motivoId, p_observacion: this.motivo().observacion.trim() || null,
-      });
-      this.guardando.set(false);
-      if (error) { this.toast.error(mensajeMotivo(error, 'No se pudo registrar la salida.')); return; }
-      this.toast.exito('Salida registrada.');
-      this.modalAbierto.set(false);
-      this.refrescarTrasGuardar();
-      return;
-    }
-    if (FUNCIONES_SERVIDOR.inventarioProtegido) {
-      // La clave se conserva mientras no cambien los datos: reintentar después de un corte nunca registra dos veces.
-      const huella = JSON.stringify([valor.tipo, enTransito, registro]);
-      if (this.operacion.huella !== huella) this.operacion = { huella, clave: crypto.randomUUID() };
-      try {
-        const { repetido } = await this.movimientoService.registrarConClave(valor.tipo, registro, enTransito, this.operacion.clave);
-        this.toast.exito(repetido ? 'Este movimiento ya estaba registrado; no se duplicó.' : enTransito ? 'Traspaso enviado — pendiente de confirmar recepción.' : 'Movimiento registrado.');
-      } catch (error) {
-        const e = error as { code?: string; message?: string };
-        this.toast.error(!e.code || /fetch|network|abort/i.test(e.message ?? '')
-          ? 'No hubo respuesta del servidor. Vuelve a presionar Guardar: si el movimiento ya se registró, no se duplica.'
-          : mensajeMotivo(error, 'No se pudo registrar el movimiento.').replace(/^Renglón 1 \((.*?)\): /, '$1: '));
-        return;
-      } finally {
-        this.guardando.set(false);
-      }
-      this.operacion = { huella: '', clave: '' };
-      this.modalAbierto.set(false);
-      this.refrescarTrasGuardar();
-      return;
-    }
-    // "Marcar como en tránsito" solo aplica a Traspaso — resta de origen
-    // ahora, pero el destino se abona después al confirmar la recepción.
-    // Cualquier otro caso sigue igual que siempre, con registrar().
-    await (enTransito ? this.movimientoService.enviarEnTransito(registro) : this.movimientoService.registrar(registro));
-    this.guardando.set(false);
-    this.toast.exito(enTransito ? 'Traspaso enviado — pendiente de confirmar recepción.' : 'Movimiento registrado.');
-    this.modalAbierto.set(false);
-    this.refrescarTrasGuardar();
   }
 
   /** Tras crear un movimiento: refresca solo la pestaña que se está viendo

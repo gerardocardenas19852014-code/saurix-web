@@ -241,6 +241,8 @@
   [visible]="cotizacionACancelar() !== null"
   titulo="Cancelar cotización"
   [mensaje]="'¿Cancelar la cotización ' + (cotizacionACancelar()?.folio ?? '') + '?'"
+  textoConfirmar="Cancelar cotización"
+  textoCancelar="Volver"
   (confirmar)="confirmarCancelar()"
   (cancelar)="cotizacionACancelar.set(null)"
 />
