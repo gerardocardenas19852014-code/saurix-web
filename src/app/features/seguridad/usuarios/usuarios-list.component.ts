@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { firstValueFrom } from 'rxjs';
+import { Observable, defer, firstValueFrom } from 'rxjs';
 import { ControlConsulta, huellaConsulta } from '../../../shared/utils/control-consulta';
 import {
   AbstractControl,
@@ -11,6 +11,7 @@ import {
   Validators,
 } from '@angular/forms';
 import { DataClientService, FiltroBusqueda, FILTRO_BUSQUEDA, OrdenPagina } from '../../../core/services/data-client.service';
+import { SupabaseService } from '../../../core/services/supabase.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { PermisosSeguridadService } from '../../../core/services/permisos-seguridad.service';
 import { ColumnaTabla, DataTableComponent } from '../../../shared/components/data-table/data-table.component';
@@ -22,6 +23,7 @@ import { ToastService } from '../../../shared/services/toast.service';
 import { ExportacionLotes } from '../../../shared/utils/exportacion-lotes';
 import { ProgresoExportacionComponent } from '../../../shared/components/progreso-exportacion/progreso-exportacion.component';
 import { evaluarFortaleza, generarPasswordTemporal, hashPassword } from '../../../shared/utils/password.util';
+import { formatearFechaHoraComercial, funcionNoDisponible } from '../../../shared/utils/dia-comercial.util';
 import { hoyIso } from '../../../shared/utils/vigencia.util';
 import { Usuario, nombreCompletoUsuario } from './usuario.model';
 import { Rol } from '../roles-permisos/rol-permiso.model';
@@ -52,6 +54,9 @@ const COLUMNAS_BUSQUEDA: (keyof Usuario & string)[] = [
  *  real de Usuarios (cientos, quizá unos pocos miles por empresa) esto
  *  normalmente termina en 1-2 vueltas. */
 const TAMANO_LOTE_EXPORTAR = 1000;
+
+/** 009 — último inicio de sesión correcto, en la hora de la empresa. */
+const textoAcceso = (iso: string | null | undefined): string => (iso ? formatearFechaHoraComercial(iso) : 'Sin acceso registrado');
 
 /** Si escribieron contraseña, debe coincidir con la confirmación. En blanco (edición sin cambio) no valida nada. */
 function passwordsCoincidenValidator(grupo: AbstractControl): ValidationErrors | null {
@@ -107,6 +112,7 @@ function estadoVigenciaInfo(usuario: Usuario): { texto: string; clase: string } 
 })
 export class UsuariosListComponent implements OnInit, OnDestroy {
   private readonly data = inject(DataClientService);
+  private readonly sb = inject(SupabaseService).cliente;
   protected readonly toast = inject(ToastService);
   private readonly fb = inject(FormBuilder);
   private readonly bitacora = inject(BitacoraService);
@@ -180,7 +186,7 @@ export class UsuariosListComponent implements OnInit, OnDestroy {
     {
       campo: 'ultimoAcceso',
       etiqueta: 'Último acceso',
-      formatear: (fila) => (fila.ultimoAcceso ? new Date(fila.ultimoAcceso).toLocaleString('es-MX') : 'Nunca'),
+      formatear: (fila) => textoAcceso(fila.ultimoAcceso),
     },
   ];
 
@@ -322,6 +328,22 @@ export class UsuariosListComponent implements OnInit, OnDestroy {
     return columna ? { columna, direccion: this.direccionOrden() } : undefined;
   }
 
+  /** 009 — la página de usuarios con su último acceso real, en una sola consulta (`seguridad.fn_usuarios_pagina`). Sin el
+   *  script 233 se lee la tabla, que no guarda los inicios de sesión: el dato sale «Sin acceso registrado». */
+  private pagina(filtro: Record<string, unknown>, desde: number, cantidad: number, orden?: OrdenPagina): Observable<{ filas: Usuario[]; total: number }> {
+    const anterior = () => firstValueFrom(this.data.listarPagina<Usuario>('Usuario', filtro, desde, cantidad, orden?.columna === 'ultimoAcceso' ? undefined : orden))
+      .then(({ filas, total }) => ({ total, filas: filas.map((u) => ({ ...u, ultimoAcceso: null })) }));
+    return defer(async () => {
+      const { data, error } = await this.sb.schema('seguridad').rpc('fn_usuarios_pagina', {
+        p_texto: (filtro[FILTRO_BUSQUEDA] as FiltroBusqueda | undefined)?.texto ?? null, p_activo: (filtro['activo'] as boolean | undefined) ?? null,
+        p_orden: orden?.columna ?? null, p_desc: orden?.direccion === 'desc', p_desde: desde, p_cantidad: cantidad,
+      });
+      if (error && funcionNoDisponible(error)) return anterior();
+      if (error) { this.toast.error('No se pudieron consultar los usuarios. Revisa tu conexión e inténtalo de nuevo.'); throw error; }
+      return data as { filas: Usuario[]; total: number };
+    });
+  }
+
   /** Carga SOLO la página actual, con los filtros/orden vigentes — nunca la
    *  tabla completa. Se usa tanto para la carga inicial como para cualquier
    *  cambio de búsqueda/filtro/orden/página. */
@@ -336,7 +358,7 @@ export class UsuariosListComponent implements OnInit, OnDestroy {
     this.cargando.set(true);
     const miSecuencia = ++this.secuencia;
 
-    this.data.listarPagina<Usuario>('Usuario', filtro, desde, tamanio, orden).subscribe({
+    this.pagina(filtro, desde, tamanio, orden).subscribe({
       next: ({ filas, total }) => {
         if (miSecuencia !== this.secuencia) return; // respuesta vieja, se descarta
         this.control.terminar(n);
@@ -575,7 +597,7 @@ export class UsuariosListComponent implements OnInit, OnDestroy {
         { clave: 'ultimoAccesoTexto', etiqueta: 'Último acceso' },
       ],
       obtenerLote: (desde, cantidad) =>
-        firstValueFrom(this.data.listarPagina<Usuario>('Usuario', filtro, desde, cantidad, orden)),
+        firstValueFrom(this.pagina(filtro, desde, cantidad, orden)),
       transformar: (u: Usuario) => ({
         nombreUsuario: u.nombreUsuario,
         nombreCompletoTexto: nombreCompletoUsuario(u),
@@ -583,7 +605,7 @@ export class UsuariosListComponent implements OnInit, OnDestroy {
         role: u.role,
         fechaInicioVigencia: u.fechaInicioVigencia ?? '',
         fechaFinVigencia: u.fechaFinVigencia ?? '',
-        ultimoAccesoTexto: u.ultimoAcceso ? new Date(u.ultimoAcceso).toLocaleString('es-MX') : 'Nunca',
+        ultimoAccesoTexto: textoAcceso(u.ultimoAcceso),
       }),
     });
     if (exportadas !== null) {

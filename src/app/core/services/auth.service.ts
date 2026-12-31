@@ -183,22 +183,19 @@ export class AuthService {
       throw error;
     }
 
-    const actualizado = await firstValueFrom(
-      this.data.modificacion<Usuario>('Usuario', { id: perfil.id, ultimoAcceso: new Date().toISOString() }),
-    );
     this.bitacora
       .registrar({
         modulo: MODULO_BITACORA,
         entidad: 'Usuario',
         accion: 'Inicio de sesión',
-        registroId: actualizado.id,
-        usuario: actualizado.nombreUsuario,
+        registroId: perfil.id,
+        usuario: perfil.nombreUsuario,
       })
       .subscribe({ error: () => undefined });
-    this.establecerSesion(actualizado);
+    this.establecerSesion(perfil); // 009: el último acceso lo registra el servicio de acceso, no el navegador
     await this.licencia.cargar();
     await cargarZonaComercial(this.sb); // 91.4.3.13 (D-ZONA): zona del día comercial de la empresa
-    return actualizado;
+    return perfil;
   }
 
   private async cargarPerfilSupabase(authUserId: string): Promise<Usuario> {
