@@ -54,6 +54,8 @@
        resto de los grids. -->
   <div class="grid-toolbar">
     <button type="button" class="btn-primary small" [disabled]="cargandoListado()" (click)="buscar()">🔍 Buscar</button>
+    <button type="button" class="btn-secondary small" (click)="exportarCsv()">⬇ Exportar CSV</button>
+    <button type="button" class="btn-secondary small" (click)="exportarPdf()">⬇ Exportar PDF</button>
 
     <div class="grid-filter">
       <select class="toolbar-select" [value]="filtroBodegaId()" (change)="filtroBodegaId.set(+$any($event.target).value)">
@@ -76,8 +78,6 @@
         Hasta
         <input type="date" [value]="filtroHasta()" (change)="filtroHasta.set($any($event.target).value)" />
       </label>
-      <button type="button" class="btn-secondary small" (click)="exportarCsv()">⬇ Exportar CSV</button>
-      <button type="button" class="btn-secondary small" (click)="exportarPdf()">⬇ Exportar PDF</button>
     </div>
   </div>
 
