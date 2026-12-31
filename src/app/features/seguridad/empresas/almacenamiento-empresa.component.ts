@@ -42,7 +42,7 @@ interface Reconciliacion {
         @if (!soloCapacidad()) {<app-indicador-almacenamiento [resumen]="r" [detalle]="true" titulo="Almacenamiento de documentos" />}
         <div class="edit-form ae-form">
           <label>
-            Capacidad asignada (MB)
+            Capacidad asignada (MiB)
             <input type="number" min="1" max="1048576" step="1" placeholder="Sin configurar" [ngModel]="capacidadMb()" (ngModelChange)="capacidadMb.set($event)" />
           </label>
           <div class="ae-acciones">
@@ -56,8 +56,8 @@ interface Reconciliacion {
         </div>
         @if (revision(); as v) {
           <div class="ae-revision" role="status">
-            <span>Contador: {{ b(v.contador_bytes) }} · Calculado: {{ b(v.calculado_bytes) }} · Storage: {{ b(v.storage_bytes) }} ({{ v.storage_objetos }} objetos)</span>
-            <span>Objetos sin documento: {{ v.objetos_sin_documento }} · Documentos sin archivo: {{ v.documentos_sin_objeto }}</span>
+            <span>Contador: {{ b(v.contador_bytes) }} · Calculado: {{ b(v.calculado_bytes) }} · Archivos: {{ b(v.storage_bytes) }} ({{ v.storage_objetos }})</span>
+            <span>Archivos sin documento: {{ v.objetos_sin_documento }} · Documentos sin archivo: {{ v.documentos_sin_objeto }}</span>
             @if (v.diferencia_bytes !== 0 && !v.corregido) {
               <button type="button" class="btn-secondary small" [disabled]="guardando()" (click)="reconciliar(true)">Corregir contador</button>
             } @else {
@@ -115,7 +115,7 @@ export class AlmacenamientoEmpresaComponent implements OnInit {
   protected async guardar(): Promise<void> {
     const mb = this.capacidadMb();
     if (mb !== null && (!Number.isInteger(Number(mb)) || mb < 1 || mb > 1048576)) {
-      this.toast.error('La capacidad debe estar entre 1 MB y 1 TB, o vacía para dejarla sin configurar.');
+      this.toast.error('La capacidad debe estar entre 1 MiB y 1 TiB, o vacía para dejarla sin configurar.');
       return;
     }
     this.guardando.set(true);

@@ -41,7 +41,7 @@ export function tipoDeArchivo(nombre: string, mime: string): TipoDocumento | nul
 
 export function tamanoLegible(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
-  return bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024).toLocaleString('es-MX')} KB` : `${(bytes / 1024 / 1024).toLocaleString('es-MX', { maximumFractionDigits: 1 })} MB`;
+  return bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024).toLocaleString('es-MX')} KiB` : `${(bytes / 1024 / 1024).toLocaleString('es-MX', { maximumFractionDigits: 1 })} MiB`;
 }
 
 type EtapaCarga = 'preparando' | 'cargando' | 'validando' | 'confirmando' | 'completado' | 'error';
@@ -322,7 +322,7 @@ export class DocumentosSeccionComponent implements OnDestroy {
     if (!f) return;
     // Revisión previa de cortesía: el servidor vuelve a validar el CONTENIDO real.
     if (f.size === 0) return this.errorArchivo.set('El archivo está vacío.');
-    if (f.size > TAMANO_MAXIMO_DOCUMENTO) return this.errorArchivo.set(`El archivo supera el máximo de ${this.tamanoMaximoMb} MB.`);
+    if (f.size > TAMANO_MAXIMO_DOCUMENTO) return this.errorArchivo.set(`El archivo supera el máximo de ${this.tamanoMaximoMb} MiB.`);
     if (!tipoDeArchivo(f.name, f.type)) return this.errorArchivo.set('Formato no permitido. Solo se aceptan PDF, JPG y PNG.');
     const disponible = this.almacenamiento()?.disponible_bytes;
     if (disponible !== null && disponible !== undefined && f.size > disponible) {

@@ -1,0 +1,127 @@
+@if (detalle(); as e) {
+  <div class="page-header"><div><span class="eyebrow">§ Seguridad › Almacenamiento y uso</span><h1>{{ e.nombre }}</h1></div><button type="button" class="btn-secondary small" (click)="volver()">← Todas las empresas</button></div>
+  <app-almacenamiento-uso [empresaId]="e.id" [administrar]="true" />
+}
+<div [hidden]="detalle() !== null">
+  <div class="page-header"><div><span class="eyebrow">§ Seguridad</span><h1>Almacenamiento y uso</h1></div></div>
+  <div role="tablist" aria-label="Almacenamiento y uso de todas las empresas" class="tab-bar">
+    @for (p of pestanas; track p.id) {<button type="button" role="tab" class="tab-btn" [class.is-active]="pestana() === p.id" [attr.aria-selected]="pestana() === p.id" (click)="pestana.set(p.id)">{{ p.titulo }}</button>}
+  </div>
+  @if (error()) {<p class="nota mal" role="alert">{{ error() }} <button type="button" class="btn-secondary small" (click)="leer()">Reintentar</button></p>}
+
+  @if (anterior()) {
+    <p class="nota">El panel de todas las empresas todavía no está disponible en el servidor. El consumo de cada una sigue en Seguridad › Empresas.</p>
+  } @else {
+    @switch (pestana()) {
+      @case ('limites') {@if (c(); as x) {<app-capacidad-limites [capacidad]="x" (cambio)="leer()" />}}
+      @case ('eliminadas') {<app-empresas-eliminadas />}
+      @case ('revisiones') {<app-revisiones />}
+    }
+    <div [hidden]="pestana() !== 'resumen'">
+      @if (g(); as x) {
+        @let doc = x.documentos;
+        <p class="nota medicion" role="status">
+          @if (x.ultima_medicion; as m) {Última medición: {{ fecha(m) }}} @else {Todavía no hay mediciones}
+          @if (x.sin_medir) { · {{ x.sin_medir }} {{ x.sin_medir === 1 ? 'empresa no tiene' : 'empresas no tienen' }} medición y no {{ x.sin_medir === 1 ? 'suma' : 'suman' }} en los consumos: abre su detalle y pulsa «Actualizar consumo»}
+        </p>
+        <dl class="datos tarjetas">
+          <div><dt>Empresas activas</dt><dd>{{ x.empresas.activas }}</dd></div>
+          <div><dt>Empresas inactivas</dt><dd>{{ x.empresas.inactivas }}</dd></div>
+          <div><dt>Empresas eliminadas <app-ayuda>Eliminadas de forma recuperable: conservan todos sus datos y se pueden reactivar.</app-ayuda></dt><dd>{{ x.empresas.eliminadas }}</dd></div>
+          <div><dt>Usuarios activos</dt><dd>{{ x.usuarios_activos.toLocaleString('es-MX') }}</dd></div>
+          <div><dt>Capacidad asignada <app-ayuda>Suma de lo que cada empresa puede guardar en documentos. 1 MiB = 1,048,576 bytes.</app-ayuda></dt><dd>{{ doc.capacidad === null ? 'Sin capacidad configurada' : b(doc.capacidad) }}@if (doc.sin_capacidad) {<small>{{ doc.sin_capacidad }} sin capacidad configurada</small>}</dd></div>
+          <div><dt>Utilizado</dt><dd>{{ b(doc.utilizado) }}<small>de la capacidad asignada</small></dd></div>
+          <div><dt>Disponible</dt><dd>{{ doc.disponible === null ? '—' : b(doc.disponible) }}</dd></div>
+          <div><dt>Reservado por cargas en curso</dt><dd>{{ b(x.reservado) }}</dd></div>
+          <div><dt>Base de datos</dt><dd>@if (c(); as y) {{{ d(y.base.usado) }}<small>{{ limiteBase() ? ((100 * y.base.usado) / limiteBase()!).toFixed(1) + '% del límite de ' + d(limiteBase()!) : 'Límite pendiente de verificación' }}</small>} @else {No disponible}</dd></div>
+          <div><dt>Crecimiento mensual de archivos</dt><dd>@if (x.crecimiento; as t) {{{ cambio(t.bytes) }}<small>{{ t.empresas }} {{ t.empresas === 1 ? 'empresa' : 'empresas' }} con historial</small>} @else {—<small>Historial insuficiente: se necesitan 28 días</small>}</dd></div>
+          <div [class.alerta]="alertas()"><dt>Empresas con alertas</dt><dd>{{ alertas() }}@if (alertas()) {<small>{{ doc.critico }} en crítico, {{ doc.advertencia }} en advertencia, {{ doc.preventivo }} en preventivo</small>} @else {<small>70% o más de su capacidad</small>}</dd></div>
+        </dl>
+
+        <div class="graficas">
+          <figure>
+            <figcaption><b>Archivos por empresa</b><span>Parte del total medido</span></figcaption>
+            @for (e of distribucion(); track e.nombre) {<div class="fila-barra"><span class="nombre" [title]="e.nombre">{{ e.nombre }}</span><div class="pista"><i [class]="e.partes[0].clase" [style.width.%]="e.partes[0].porcentaje"></i></div><span class="valor">{{ b(e.total) }} · {{ e.parte.toFixed(0) }}%</span></div>} @empty {<p class="vacio">Sin medición</p>}
+          </figure>
+          <figure>
+            <figcaption><b>Archivos por módulo</b><span>Todas las empresas medidas</span></figcaption>
+            @if (dona().length) {
+              <div class="con-dona">
+                <svg class="dona" viewBox="0 0 42 42" role="img" [attr.aria-label]="textoDona()">
+                  @for (r of dona(); track r.modulo) {<circle cx="21" cy="21" r="15.9155" fill="none" [attr.stroke]="r.color" stroke-width="6" [attr.stroke-dasharray]="trazo(r)" [attr.stroke-dashoffset]="25 - r.inicio"><title>{{ r.modulo }}: {{ b(r.bytes) }} ({{ r.porcentaje.toFixed(1) }}%)</title></circle>}
+                  <text x="21" y="20.6" text-anchor="middle" class="dona-n">{{ b(x.archivos) }}</text><text x="21" y="25" text-anchor="middle" class="dona-t">{{ x.archivos_n?.toLocaleString('es-MX') }} archivos</text>
+                </svg>
+                <ul class="leyenda">@for (r of dona(); track r.modulo) {<li><i class="punto" [style.background]="r.color"></i>{{ r.modulo }}<b>{{ r.porcentaje.toFixed(0) }}%</b></li>}</ul>
+              </div>
+            } @else {<p class="vacio">Sin medición</p>}
+          </figure>
+          <figure>
+            <figcaption><b>Empresas con mayor consumo</b><span class="leyenda-linea"><i class="punto s1"></i>Archivos <i class="punto s2"></i>Base de datos (estimado)</span></figcaption>
+            @for (e of mayores(); track e.nombre) {<div class="fila-barra" [title]="e.nombre + ': archivos ' + b(e.partes[0].valor) + ', base de datos ' + b(e.partes[1].valor)"><span class="nombre">{{ e.nombre }}</span><div class="pista">@for (p of e.partes; track p.clase) {<i [class]="p.clase" [style.width.%]="p.porcentaje"></i>}</div><span class="valor">{{ b(e.total) }}</span></div>} @empty {<p class="vacio">Sin medición</p>}
+          </figure>
+        </div>
+        <div class="graficas">
+          <figure class="ancha">
+            <figcaption><b>Crecimiento histórico</b><span>Última medición conocida de cada empresa al cierre de cada mes</span></figcaption>
+            <div class="historia">
+              @for (h of historia(); track h.titulo) {
+                <div><p class="nota">{{ h.titulo }}</p>
+                  @if (h.puntos.length > 1) {<div class="barras">@for (p of h.puntos; track p.mes) {<div class="columna" [title]="p.mes + ': ' + b(p.valor) + ', ' + p.empresas + ' empresas medidas'"><b>{{ b(p.valor) }}</b><span [class]="h.clase" [style.height.%]="p.alto"></span><small>{{ p.mes }}</small></div>}</div>}
+                  @else {<p class="vacio">Historial insuficiente: se necesitan mediciones de dos meses distintos.</p>}
+                </div>
+              }
+            </div>
+          </figure>
+        </div>
+        <div class="graficas">
+          @if (baseUso(); as u) {
+            <figure>
+              <figcaption><b>Consumo de la base de datos</b><span>{{ d(u.usado) }}{{ u.limite === null ? '' : ' de ' + d(u.limite) + ' (' + u.porcentaje!.toFixed(1) + '%)' }}</span></figcaption>
+              <div class="pista alta">@for (p of u.partes; track p.clase) {<i [class]="p.clase" [style.width.%]="p.ancho" [title]="p.nombre + ': ' + d(p.valor)"></i>}</div>
+              <ul class="leyenda">@for (p of u.partes; track p.clase) {<li><i class="punto {{ p.clase }}"></i>{{ p.nombre }}<b>{{ d(p.valor) }}</b></li>}@if (u.libre !== null) {<li><i class="punto libre"></i>Libre<b>{{ d(u.libre) }}</b></li>}</ul>
+            </figure>
+          }
+          @if (archivosUso(); as u) {
+            <figure>
+              <figcaption><b>Archivos y capacidad disponible</b><span>{{ d(u.usado) }} guardados</span></figcaption>
+              <div class="pista alta"><i class="s1" [style.width.%]="u.ancho"></i>@if (u.marca !== null) {<em [style.left.%]="u.marca" title="Capacidad operativa configurada"></em>}</div>
+              <ul class="leyenda"><li><i class="punto s1"></i>Archivos guardados<b>{{ d(u.usado) }}</b></li><li><i class="punto marca"></i>Capacidad operativa configurada<b>{{ u.tope === null ? 'Sin configurar' : d(u.tope) }}</b></li><li><i class="punto libre"></i>Límite del plan<b>{{ u.limite === null ? 'Pendiente de verificación' : d(u.limite) }}</b></li></ul>
+            </figure>
+          }
+        </div>
+        @if (x.restos.archivos || x.restos.cuotas || x.restos.recuperable_baja) {
+          <p class="nota aviso">Hay {{ x.restos.archivos }} archivos ({{ b(x.restos.bytes) }}) y {{ x.restos.cuotas }} {{ x.restos.cuotas === 1 ? 'capacidad' : 'capacidades' }} de empresas que ya no existen@if (x.restos.recuperable_baja) {, y {{ b(x.restos.recuperable_baja) }} de empresas eliminadas recuperables}. <button type="button" class="btn-secondary small" (click)="pestana.set('eliminadas')">Ver empresas eliminadas</button></p>
+        }
+      } @else if (!error()) {<p class="vacio">Cargando…</p>}
+
+      <section class="bloque lista">
+        <h3>Empresas</h3>
+        <div class="acciones">
+          <input type="search" class="buscar" placeholder="Buscar empresa…" aria-label="Buscar empresa" [value]="texto()" (input)="texto.set($any($event.target).value)" (keydown.enter)="$event.preventDefault(); buscar()" />
+          <select class="toolbar-select" aria-label="Estado de la empresa" [value]="situacion()" (change)="situacion.set($any($event.target).value)"><option value="">Todos los estados</option>@for (s of listaSituaciones; track s) {<option [value]="s">{{ situaciones[s] }}</option>}</select>
+          <select class="toolbar-select" aria-label="Estado de la capacidad" [value]="estado()" (change)="estado.set($any($event.target).value)"><option value="">Cualquier capacidad</option>@for (n of estados; track n) {<option [value]="n">{{ niveles[n].texto }}</option>}</select>
+          <button type="button" class="btn-primary small" [disabled]="cargando()" (click)="buscar()">Buscar</button>
+          <button type="button" class="btn-secondary small" (click)="limpiar()">Limpiar filtros</button>
+          <button type="button" class="btn-secondary small" [disabled]="!total() || cargando()" (click)="exportar('excel')">Excel</button>
+          <button type="button" class="btn-secondary small" [disabled]="!total() || cargando()" (click)="exportar('pdf')">PDF</button>
+        </div>
+        <div class="tabla fija"><table>
+          <thead><tr>@for (k of columnas; track k.orden) {<th [class.n]="k.numero" [attr.aria-sort]="orden() === k.orden ? (desc() ? 'descending' : 'ascending') : null"><button type="button" class="orden" (click)="ordenar(k.orden)">{{ k.titulo }}{{ orden() === k.orden ? (desc() ? ' ↓' : ' ↑') : '' }}</button></th>}<th>Capacidad</th><th>Acción</th></tr></thead>
+          <tbody>
+            @for (f of filas(); track f.id) {
+              <tr><td class="empresa">{{ f.nombre }}</td><td>{{ situaciones[f.situacion] }}</td><td class="n">{{ f.usuarios }}</td><td class="n">{{ f.licencia ?? 'Sin límite' }}</td><td class="n">{{ f.cuota === null ? '—' : b(f.cuota) }}</td>
+                <td class="n">{{ f.archivos === null ? 'Sin medición' : b(f.archivos) }}</td><td class="n">{{ f.base === null ? 'Sin medición' : b(f.base) }}</td><td class="n">{{ f.porcentaje === null ? '—' : f.porcentaje + '%' }}</td><td class="n">{{ f.crecimiento === null ? '—' : cambio(f.crecimiento) }}</td>
+                <td>{{ f.acceso ? fecha(f.acceso) : 'Sin acceso registrado' }}</td><td>{{ f.medicion ? fecha(f.medicion) : 'Sin medición' }}</td>
+                <td><span class="nivel {{ f.estado }}"><app-icono [nombre]="niveles[f.estado].icono" />{{ niveles[f.estado].texto }}</span></td>
+                <td><button type="button" class="btn-secondary small" [attr.aria-label]="'Ver detalle de ' + f.nombre" (click)="verDetalle(f)">Ver detalle</button></td></tr>
+            } @empty {<tr><td colspan="13" class="vacio">{{ cargando() ? 'Consultando…' : 'Ninguna empresa coincide.' }}</td></tr>}
+          </tbody>
+        </table></div>
+        @if (total() > pagina) {
+          <div class="paginas"><button type="button" class="btn-secondary small" [disabled]="!desde() || cargando()" (click)="leerEmpresas(desde() - pagina)">Anteriores</button><span>{{ desde() + 1 }}–{{ desde() + filas().length }} de {{ total() }}</span><button type="button" class="btn-secondary small" [disabled]="desde() + pagina >= total() || cargando()" (click)="leerEmpresas(desde() + pagina)">Siguientes</button></div>
+        }
+        <p class="nota">Capacidad y % son de documentos de clientes; archivos y base de datos son el consumo observado en la última medición. Niveles: menos de 70% normal, desde 70% preventivo, desde 85% advertencia y desde 95% crítico.</p>
+      </section>
+    </div>
+  }
+</div>

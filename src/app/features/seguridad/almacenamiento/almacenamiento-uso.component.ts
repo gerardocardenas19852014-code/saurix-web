@@ -10,12 +10,11 @@ import { formatearFechaHoraComercial, funcionNoDisponible } from '../../../share
 import { AlmacenamientoEmpresaComponent } from '../empresas/almacenamiento-empresa.component';
 import { nombreCompletoUsuario } from '../usuarios/usuario.model';
 import { ArchivosMayoresComponent } from './archivos-mayores.component';
-import { CapacidadGlobalComponent } from './capacidad-global.component';
 import { mensajeUso } from './mensaje-uso';
 import { DatosExportar, exportarUso } from './salidas-uso';
 import { Medida, NIVELES, Rebanada, UsoEmpresa, colorModulo, megas, mesesParaLlenar, nivelDe, porPeriodo, rebanadas, tendencia } from './uso.util';
 
-type Pestana = 'resumen' | 'archivos' | 'base' | 'usuarios' | 'historial' | 'global';
+type Pestana = 'resumen' | 'archivos' | 'base' | 'usuarios' | 'historial';
 const PESTANAS: { id: Pestana; titulo: string }[] = [
   { id: 'resumen', titulo: 'Resumen' }, { id: 'archivos', titulo: 'Archivos por módulo' }, { id: 'base', titulo: 'Base de datos' },
   { id: 'usuarios', titulo: 'Usuarios y actividad' }, { id: 'historial', titulo: 'Historial' },
@@ -23,13 +22,13 @@ const PESTANAS: { id: Pestana; titulo: string }[] = [
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
 /**
- * 004 — «Almacenamiento y uso»: pestaña de Seguridad › Empresas (administrador global) y ventana propia (administrador de la empresa o
- * quien tenga el permiso, solo su empresa). Una consulta al abrir; medir es siempre una acción manual. El servidor valida cada llamada.
+ * 015 — consumo de UNA empresa: pestaña de Seguridad › Empresas y «Ver detalle» del panel global (administrador global), y ventana propia
+ * (administrador de la empresa o quien tenga el permiso, solo su empresa). Lo global está en PanelGlobalComponent. Una consulta al abrir; medir es siempre una acción manual. El servidor valida cada llamada.
  */
 @Component({
   selector: 'app-almacenamiento-uso',
   standalone: true,
-  imports: [IconoComponent, AlmacenamientoEmpresaComponent, ArchivosMayoresComponent, CapacidadGlobalComponent],
+  imports: [IconoComponent, AlmacenamientoEmpresaComponent, ArchivosMayoresComponent],
   templateUrl: './almacenamiento-uso.component.html',
   styleUrl: './almacenamiento-uso.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -42,12 +41,12 @@ export class AlmacenamientoUsoComponent implements OnInit, OnDestroy {
 
   /** Sin valor (ventana propia): la empresa de la sesión. */
   readonly empresaId = input<number | null>(null);
-  /** Muestra los controles de capacidad; solo dentro de Seguridad › Empresas. */
+  /** Muestra los controles de capacidad; solo para el administrador global. */
   readonly administrar = input(false);
   protected readonly embebido = computed(() => this.empresaId() !== null);
   private empresa = 0;
 
-  protected readonly pestanas = computed(() => this.administrar() ? [...PESTANAS, { id: 'global' as Pestana, titulo: 'Capacidad global' }] : PESTANAS);
+  protected readonly pestanas = PESTANAS;
   protected readonly pestana = signal<Pestana>('resumen');
   protected readonly uso = signal<UsoEmpresa | null>(null);
   protected readonly error = signal('');
@@ -127,7 +126,7 @@ export class AlmacenamientoUsoComponent implements OnInit, OnDestroy {
   protected readonly documento = computed((): DatosExportar | null => {
     const u = this.uso(); if (!u) return null;
     const t = (campo: string, etiqueta: string, ancho = false): ColumnaReporte => ({ campo, etiqueta, ...(ancho ? { ancho: 34 } : {}) }); const n = (campo: string, etiqueta: string, formato: 'entero' | 'numero' | 'porcentaje' | 'fecha' | 'dia' = 'numero'): ColumnaReporte => ({ campo, etiqueta, formato });
-    const estimado = 'Los registros son exactos; el tamaño de la base de datos es estimado.'; const mb = '1 MB = 1,048,576 bytes.';
+    const estimado = 'Los registros son exactos; el tamaño de la base de datos es estimado.'; const mb = '1 MiB = 1,048,576 bytes.';
     switch (this.pestana()) {
       case 'resumen': {
         const d = u.documentos; const x = (concepto: string, valor: unknown, detalle = '') => ({ concepto, valor: valor === null || valor === undefined ? 'Información no disponible' : String(valor), detalle });
@@ -135,15 +134,15 @@ export class AlmacenamientoUsoComponent implements OnInit, OnDestroy {
           x('Capacidad asignada para documentos', d.cuota_bytes === null ? 'Sin capacidad configurada.' : bytesLegibles(d.cuota_bytes)), x('Usado', bytesLegibles(d.confirmado_bytes), `${d.documentos} documentos`), x('Reservado', bytesLegibles(d.reservado_bytes)),
           x('Disponible', d.disponible_bytes === null ? '—' : bytesLegibles(d.disponible_bytes)), x('Porcentaje usado', d.cuota_bytes === null ? '—' : `${d.porcentaje}%`, NIVELES[this.nivel()].texto),
           x('Archivos guardados', u.archivos && bytesLegibles(u.archivos.bytes), u.archivos ? `${u.archivos.cantidad} archivos · medido ${this.fecha(u.archivos.fecha)}` : ''), x('Base de datos (estimado)', u.base && bytesLegibles(u.base.bytes), u.base ? `${u.base.registros} registros · medido ${this.fecha(u.base.fecha)}` : ''),
-          x('Usuarios activos', u.usuarios.activos, u.usuarios.licencia === null ? 'Sin límite de licencia' : `${u.usuarios.licencia} en la licencia`), x('Último acceso', u.usuarios.ultima_actividad && this.fecha(u.usuarios.ultima_actividad))] };
+          x('Usuarios activos', u.usuarios.activos, u.usuarios.licencia === null ? 'Sin límite de licencia' : `${u.usuarios.licencia} en la licencia`), x('Último acceso', u.usuarios.ultima_actividad ? this.fecha(u.usuarios.ultima_actividad) : 'Sin acceso registrado')] };
       }
-      case 'archivos': return !u.archivos ? null : { vista: 'Archivos por módulo', archivo: 'uso_archivos', columnas: [t('modulo', 'Módulo'), t('tipo', 'Tipo', true), n('archivos', 'Archivos', 'entero'), n('mb', 'Tamaño (MB)'), n('porcentaje', '%', 'porcentaje'), n('fecha', 'Última actualización', 'fecha')],
+      case 'archivos': return !u.archivos ? null : { vista: 'Archivos por módulo', archivo: 'uso_archivos', columnas: [t('modulo', 'Módulo'), t('tipo', 'Tipo', true), n('archivos', 'Archivos', 'entero'), n('mb', 'Tamaño (MiB)'), n('porcentaje', '%', 'porcentaje'), n('fecha', 'Última actualización', 'fecha')],
         filas: this.enArchivos().map((f) => ({ ...f, mb: megas(f.bytes), porcentaje: (100 * f.bytes) / Math.max(1, u.archivos!.bytes) })), totales: { archivos: u.archivos.cantidad, mb: megas(u.archivos.bytes) },
         notas: [`Medido ${this.fecha(u.archivos.fecha)}. ${mb}`, ...this.enBase().map((f) => `Aparte, en la base de datos: ${f.tipo.toLowerCase()} (${f.archivos}), ${bytesLegibles(f.bytes)}.`)] };
-      case 'base': return !u.base ? null : { vista: 'Base de datos', archivo: 'uso_base_datos', columnas: [t('modulo', 'Módulo'), t('concepto', 'Concepto', true), n('registros', 'Registros', 'entero'), n('mb', 'Tamaño estimado (MB)'), n('porcentaje', '%', 'porcentaje')],
+      case 'base': return !u.base ? null : { vista: 'Base de datos', archivo: 'uso_base_datos', columnas: [t('modulo', 'Módulo'), t('concepto', 'Concepto', true), n('registros', 'Registros', 'entero'), n('mb', 'Tamaño estimado (MiB)'), n('porcentaje', '%', 'porcentaje')],
         filas: u.base.detalle.map((f) => ({ ...f, mb: megas(f.bytes), porcentaje: (100 * f.bytes) / Math.max(1, u.base!.bytes) })), totales: { registros: u.base.registros, mb: megas(u.base.bytes) }, notas: [`Medido ${this.fecha(u.base.fecha)}. ${estimado} ${mb}`] };
-      case 'usuarios': { const s = u.usuarios; return { vista: 'Usuarios y actividad', archivo: 'uso_usuarios', columnas: [t('concepto', 'Concepto', true), t('valor', 'Valor')], totales: {}, notas: ['Usuarios adicionales autorizados: Información no disponible.'], filas: ([['Incluidos en la licencia', s.licencia ?? 'Sin límite'], ['Registrados', s.registrados], ['Activos y vigentes', s.activos], ['Inactivos', s.inactivos], ['Fuera de vigencia', s.vencidos], ['Con actividad en 30 días', s.con_actividad], ['Nunca han entrado', s.nunca], ['Última actividad', s.ultima_actividad ? this.fecha(s.ultima_actividad) : 'Información no disponible.']] as [string, unknown][]).map(([concepto, valor]) => ({ concepto, valor: String(valor) })) }; }
-      case 'historial': return !this.filasHistorial().length ? null : { vista: `Historial ${this.periodo() === 'semana' ? 'semanal' : 'mensual'}`, archivo: 'uso_historial', columnas: [n('periodo', this.periodo() === 'semana' ? 'Semana del' : 'Mes del', 'dia'), n('dia', 'Medición', 'dia'), n('archivos', 'Archivos (MB)'), n('cambioArchivos', 'Variación (MB)'), n('base', 'Base de datos estimada (MB)'), n('cambioBase', 'Variación (MB)')], totales: {},
+      case 'usuarios': { const s = u.usuarios; return { vista: 'Usuarios y actividad', archivo: 'uso_usuarios', columnas: [t('concepto', 'Concepto', true), t('valor', 'Valor')], totales: {}, notas: ['Usuarios adicionales autorizados: Información no disponible.'], filas: ([['Incluidos en la licencia', s.licencia ?? 'Sin límite'], ['Registrados', s.registrados], ['Activos y vigentes', s.activos], ['Inactivos', s.inactivos], ['Fuera de vigencia', s.vencidos], ['Entraron en los últimos 30 días', s.con_actividad], ['Sin acceso registrado', s.nunca], ['Último acceso', s.ultima_actividad ? this.fecha(s.ultima_actividad) : 'Sin acceso registrado']] as [string, unknown][]).map(([concepto, valor]) => ({ concepto, valor: String(valor) })) }; }
+      case 'historial': return !this.filasHistorial().length ? null : { vista: `Historial ${this.periodo() === 'semana' ? 'semanal' : 'mensual'}`, archivo: 'uso_historial', columnas: [n('periodo', this.periodo() === 'semana' ? 'Semana del' : 'Mes del', 'dia'), n('dia', 'Medición', 'dia'), n('archivos', 'Archivos (MiB)'), n('cambioArchivos', 'Variación (MiB)'), n('base', 'Base de datos estimada (MiB)'), n('cambioBase', 'Variación (MiB)')], totales: {},
         filas: this.filasHistorial().map((f) => ({ periodo: f.periodo, dia: f.dia, archivos: megas(f.archivos), cambioArchivos: megas(f.cambioArchivos), base: megas(f.base), cambioBase: megas(f.cambioBase) })), notas: [mb, this.crecimiento() ? `Crecimiento de archivos: ${this.cambio(this.crecimiento()!.mensual)} al mes.` : 'Historial insuficiente para calcular la tendencia.'] };
       default: return null;
     }

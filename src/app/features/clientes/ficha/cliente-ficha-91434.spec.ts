@@ -113,7 +113,7 @@ describe('91.4.3.4 · documentos (130–144)', () => {
     expect(tipoDeArchivo('a.exe', 'application/pdf')).toBeNull(); // extensión falsa
     expect(tipoDeArchivo('a.svg', 'image/svg+xml')).toBeNull();
     expect(tamanoLegible(512)).toBe('512 B');
-    expect(tamanoLegible(10 * 1024 * 1024)).toBe('10 MB');
+    expect(tamanoLegible(10 * 1024 * 1024)).toBe('10 MiB');
   });
 
   const fila = (id: number, extra: Record<string, unknown> = {}) => ({

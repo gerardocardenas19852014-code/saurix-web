@@ -17,8 +17,8 @@ describe('91.4.3.5 · indicador de almacenamiento', () => {
   }
   it('normal: usado de capacidad, barra y detalle; sin avisos', async () => {
     const el = await pintar({}, true);
-    expect(el.textContent).toContain('125 MB de 500 MB (25%)');
-    expect(el.textContent).toContain('Disponible375 MB');
+    expect(el.textContent).toContain('125 MiB de 500 MiB (25%)');
+    expect(el.textContent).toContain('Disponible375 MiB');
     expect(el.querySelector('.ia-barra span')!.getAttribute('style')).toContain('25%');
     expect(el.querySelector('.ia-aviso')).toBeNull();
   });
@@ -33,7 +33,7 @@ describe('91.4.3.5 · indicador de almacenamiento', () => {
     expect(sinEspacio({ ...base, estado: 'advertencia' })).toBe(false);
     expect(sinEspacio({ ...base, estado: 'lleno' })).toBe(true);
     expect(sinEspacio({ ...base, estado: 'excedida' })).toBe(true);
-    expect(bytesLegibles(1536)).toBe('2 KB');
-    expect(bytesLegibles(2 * 1024 ** 3)).toBe('2 GB');
+    expect(bytesLegibles(1536)).toBe('2 KiB');
+    expect(bytesLegibles(2 * 1024 ** 3)).toBe('2 GiB');
   });
 });

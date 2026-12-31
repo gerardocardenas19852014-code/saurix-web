@@ -1,5 +1,5 @@
 @if (!embebido()) {
-  <div class="page-header"><div><span class="eyebrow">§ Seguridad</span><h1>Almacenamiento y uso</h1></div></div>
+  <div class="page-header"><div><span class="eyebrow">§ Seguridad</span><h1>Almacenamiento y uso</h1>@if (uso(); as x) {<p class="nota">{{ x.empresa.nombre }}</p>}</div></div>
 }
 @if (anterior()) {
   <!-- El servidor todavía no tiene el script 231: se conserva la pestaña anterior. -->
@@ -7,23 +7,19 @@
 } @else {
   <div class="cabeza">
     <div role="tablist" aria-label="Almacenamiento y uso" class="tab-bar pestanas">
-      @for (p of pestanas(); track p.id) {
+      @for (p of pestanas; track p.id) {
         <button type="button" role="tab" class="tab-btn" [class.is-active]="pestana() === p.id" [attr.aria-selected]="pestana() === p.id" (click)="pestana.set(p.id)">{{ p.titulo }}</button>
       }
     </div>
-    @if (pestana() !== 'global') {
-      <div class="acciones">
-        <button type="button" class="btn-primary small" [disabled]="midiendo() || !uso()" (click)="actualizar()">{{ midiendo() || 'Actualizar consumo' }}</button>
-        <button type="button" class="btn-secondary small" [disabled]="!documento()" (click)="exportar('excel')">Excel</button>
-        <button type="button" class="btn-secondary small" [disabled]="!documento()" (click)="exportar('pdf')">PDF</button>
-      </div>
-    }
+    <div class="acciones">
+      <button type="button" class="btn-primary small" [disabled]="midiendo() || !uso()" (click)="actualizar()">{{ midiendo() || 'Actualizar consumo' }}</button>
+      <button type="button" class="btn-secondary small" [disabled]="!documento()" (click)="exportar('excel')">Excel</button>
+      <button type="button" class="btn-secondary small" [disabled]="!documento()" (click)="exportar('pdf')">PDF</button>
+    </div>
   </div>
   @if (error()) {<p class="nota mal" role="alert">{{ error() }} <button type="button" class="btn-secondary small" (click)="leer()">Reintentar</button></p>}
 
-  @if (pestana() === 'global') {
-    <app-capacidad-global />
-  } @else if (uso()) {
+  @if (uso()) {
     @let u = uso()!; @let doc = u.documentos;
     <p class="nota medicion" role="status">
       @if (medido(); as m) {Última medición: {{ fecha(m) }}} @else {Todavía no hay una medición. Pulsa «Actualizar consumo» para calcular archivos y base de datos.}
@@ -55,7 +51,7 @@
             <div><dt>Base de datos (estimado)</dt><dd>@if (u.base; as d) {{{ b(d.bytes) }}<small>{{ d.registros.toLocaleString('es-MX') }} registros</small>} @else {Sin medición}</dd></div>
             <div><dt>Crecimiento mensual de archivos</dt><dd>@if (crecimiento(); as t) {{{ cambio(t.mensual) }}<small>promedio de {{ t.dias }} días</small>} @else {—<small>Historial insuficiente</small>}</dd></div>
             <div><dt>Usuarios activos</dt><dd>{{ u.usuarios.activos }}<small>{{ u.usuarios.licencia === null ? 'Sin límite de licencia' : 'de ' + u.usuarios.licencia + ' en la licencia' }}</small></dd></div>
-            <div><dt>Último acceso</dt><dd class="menor">{{ u.usuarios.ultima_actividad ? fecha(u.usuarios.ultima_actividad) : 'Información no disponible.' }}</dd></div>
+            <div><dt>Último acceso</dt><dd class="menor">{{ u.usuarios.ultima_actividad ? fecha(u.usuarios.ultima_actividad) : 'Sin acceso registrado' }}</dd></div>
           </dl>
         </section>
       }
@@ -114,12 +110,12 @@
             <div><dt>Activos y vigentes</dt><dd>{{ s.activos }}</dd></div>
             <div><dt>Inactivos</dt><dd>{{ s.inactivos }}</dd></div>
             <div><dt>Fuera de vigencia</dt><dd>{{ s.vencidos }}</dd></div>
-            <div><dt>Con actividad en 30 días</dt><dd>{{ s.con_actividad }}</dd></div>
-            <div><dt>Nunca han entrado</dt><dd>{{ s.nunca }}</dd></div>
-            <div><dt>Última actividad</dt><dd class="menor">{{ s.ultima_actividad ? fecha(s.ultima_actividad) : 'Información no disponible.' }}</dd></div>
+            <div><dt>Entraron en los últimos 30 días</dt><dd>{{ s.con_actividad }}</dd></div>
+            <div><dt>Sin acceso registrado</dt><dd>{{ s.nunca }}</dd></div>
+            <div><dt>Último acceso</dt><dd class="menor">{{ s.ultima_actividad ? fecha(s.ultima_actividad) : 'Sin acceso registrado' }}</dd></div>
           </dl>
           @if (s.licencia !== null && s.registrados > s.licencia) {<p class="nota mal">Hay {{ s.registrados - s.licencia }} usuarios más que los incluidos en la licencia.</p>}
-          <p class="nota">Usuarios adicionales autorizados: Información no disponible. La actividad se toma de los inicios de sesión.</p>
+          <p class="nota">Usuarios adicionales autorizados: Información no disponible. El último acceso es el último inicio de sesión correcto: no cuentan los intentos fallidos, las recargas ni la renovación automática de la sesión.</p>
         </section>
       }
       @case ('historial') {

@@ -21,10 +21,10 @@ export const SEGURIDAD_ROUTES: Routes = [
       import('./usuarios/usuarios-list.component').then((m) => m.UsuariosListComponent),
   },
   {
-    // 004: consumo de la propia empresa.
+    // 004 y 015: consumo de la propia empresa, o de todas para el administrador global.
     path: 'almacenamiento',
     canActivate: [permisoGuard('almacenamiento')],
-    loadComponent: () => import('./almacenamiento/almacenamiento-uso.component').then((m) => m.AlmacenamientoUsoComponent),
+    loadComponent: () => import('./almacenamiento/almacenamiento-ventana.component').then((m) => m.AlmacenamientoVentanaComponent),
   },
   // 025: el servidor solo deja escribir roles y permisos a administradores de la empresa.
   ...(FUNCIONES_SERVIDOR.rolesPermisos ? [{ path: 'roles', canActivate: [permisoGuard('admin')], loadComponent: () => import('./roles-permisos/roles-permisos.component').then((m) => m.RolesPermisosComponent) }] : []),

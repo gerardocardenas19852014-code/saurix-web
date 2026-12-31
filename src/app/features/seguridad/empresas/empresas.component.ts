@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { DataClientService, FILTRO_BUSQUEDA } from '../../../core/services/data-client.service';
 import { MODULOS_VENDIBLES } from '../../../core/services/licencia-modulos.service';
@@ -13,6 +13,7 @@ import type { ModoTienda } from '../../tienda/tienda.model';
 import { FUNCIONES_SERVIDOR } from '../../../core/config/funciones-servidor';
 import { AlmacenamientoUsoComponent } from '../almacenamiento/almacenamiento-uso.component';
 import { funcionNoDisponible, ZONAS_HORARIAS_MEXICO } from '../../../shared/utils/dia-comercial.util';
+import { EmpresaCicloComponent } from './empresa-ciclo.component';
 import { AyudaComponent } from '../../../shared/components/ayuda/ayuda.component';
 
 /** Nombre de cada día, en el mismo orden/índice que Date.getDay() en JS
@@ -105,6 +106,8 @@ export interface Empresa {
   /** Tope de usuarios activos para esta empresa; null/undefined = sin límite. */
   maxUsuarios?: number | null;
   fechaCreacion?: string;
+  /** 008 — con fecha: eliminada de forma recuperable. */
+  fechaBaja?: string | null;
   // ── Tienda pública (ver /tienda y /tienda/:clave) ──────────────────
   /** Texto corto para el portal/catálogo público; null = sin descripción. */
   descripcionPublica?: string | null;
@@ -193,7 +196,7 @@ export interface Empresa {
 @Component({
   selector: 'app-empresas',
   standalone: true,
-  imports: [AyudaComponent, ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent, AlmacenamientoUsoComponent],
+  imports: [AyudaComponent, ReactiveFormsModule, DataTableComponent, ConfirmDialogComponent, AlmacenamientoUsoComponent, EmpresaCicloComponent],
   templateUrl: './empresas.component.html',
   styleUrl: './empresas.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -218,17 +221,8 @@ export class EmpresasComponent implements OnInit, OnDestroy {
   protected readonly modalEmpresa = signal(false);
   /** Pestaña visible del modal de Editar/Nueva empresa — ver TabEmpresa. */
   protected readonly tabActivaEmpresa = signal<TabEmpresa>('general');
+  /** 008 — empresa cuya eliminación o reactivación se está atendiendo (ver EmpresaCicloComponent). */
   protected readonly aEliminar = signal<Empresa | null>(null);
-  /** Eliminar una empresa ahora SÍ borra todo lo suyo (ver eliminar_empresa()
-   *  en la migración 31) — por lo irreversible/destructivo que es, se pide
-   *  teclear la CLAVE de la empresa para habilitar el botón, en vez de un
-   *  simple sí/no (mismo criterio que confirmaciones de borrado masivo en
-   *  otras plataformas: GitHub, etc.). */
-  protected readonly textoConfirmacionEliminar = signal('');
-  protected readonly eliminando = signal(false);
-  protected readonly eliminarHabilitado = computed(
-    () => this.textoConfirmacionEliminar().trim().toLowerCase() === (this.aEliminar()?.clave ?? '').toLowerCase(),
-  );
   protected readonly empresaParaAdmin = signal<Empresa | null>(null);
   protected readonly empresaParaEntrar = signal<Empresa | null>(null);
   protected readonly guardando = signal(false);
@@ -243,9 +237,9 @@ export class EmpresasComponent implements OnInit, OnDestroy {
     { campo: 'nombre', etiqueta: 'Nombre' },
     {
       campo: 'activo',
-      etiqueta: 'Activa',
-      formatear: (f) => (f.activo ? 'Sí' : 'No'),
-      claseValor: (f) => (f.activo ? 'grid-badge-success' : 'grid-badge-muted'),
+      etiqueta: 'Estado',
+      formatear: (f) => (f.fechaBaja ? 'Eliminada' : f.activo ? 'Activa' : 'Inactiva'),
+      claseValor: (f) => (f.fechaBaja ? 'grid-badge-danger' : f.activo ? 'grid-badge-success' : 'grid-badge-muted'),
     },
     {
       campo: 'maxUsuarios',
@@ -422,9 +416,11 @@ export class EmpresasComponent implements OnInit, OnDestroy {
         columnas: ['id', 'clave', 'nombre', 'activo', 'maxUsuarios', 'fechaCreacion', 'catalogoPublicoActivo', 'modoTienda'],
       })
       .subscribe({
-        next: ({ filas, total }) => {
+        next: async ({ filas, total }) => {
           if (miSecuencia !== this.secuenciaEmpresas) return;
-          this.empresas.set(filas);
+          const bajas = filas.some((f) => !f.activo) ? await this.leerBajas(filas) : new Map<number, string>();
+          if (miSecuencia !== this.secuenciaEmpresas) return;
+          this.empresas.set(filas.map((f) => ({ ...f, fechaBaja: bajas.get(f.id) ?? null })));
           this.totalFiltrado.set(total);
           this.cargando.set(false);
         },
@@ -433,6 +429,12 @@ export class EmpresasComponent implements OnInit, OnDestroy {
           this.cargando.set(false);
         },
       });
+  }
+
+  /** 008 — cuáles de las inactivas de esta página están eliminadas (recuperables). Solo se pregunta si hay inactivas; sin el script 233 no hay ninguna. */
+  private async leerBajas(filas: Empresa[]): Promise<Map<number, string>> {
+    const { data } = await this.sb.schema('seguridad').from('empresa').select('id,fecha_baja').in('id', filas.filter((f) => !f.activo).map((f) => f.id)).not('fecha_baja', 'is', null);
+    return new Map(((data ?? []) as { id: number; fecha_baja: string }[]).map((x) => [x.id, x.fecha_baja]));
   }
 
   // ── Alta / edición ────────────────────────────────────────────────
@@ -667,40 +669,6 @@ export class EmpresasComponent implements OnInit, OnDestroy {
     });
   }
 
-  pedirEliminar(empresa: Empresa): void {
-    this.textoConfirmacionEliminar.set('');
-    this.aEliminar.set(empresa);
-  }
-
-  cancelarEliminar(): void {
-    this.aEliminar.set(null);
-    this.textoConfirmacionEliminar.set('');
-  }
-
-  /** Borra la empresa Y TODO LO SUYO (inventario, ventas, proyectos,
-   *  wikidocs, usuarios — cualquier tabla con
-   *  empresa_id) — ver seguridad.eliminar_empresa(), migración 31.
-   *  Irreversible; por eso eliminarHabilitado() exige teclear la clave
-   *  exacta antes de poder llamar esto (el botón ya viene deshabilitado
-   *  en el template, esta comprobación es solo por si acaso). */
-  async confirmarEliminar(): Promise<void> {
-    const empresa = this.aEliminar();
-    if (!empresa || !this.sb || !this.eliminarHabilitado()) return;
-    this.eliminando.set(true);
-    try {
-      const { error } = await this.sb.schema('seguridad').rpc('eliminar_empresa', { p_empresa: empresa.id });
-      if (error) {
-        this.toast.error(error.message);
-        return;
-      }
-      this.toast.exito(`Empresa "${empresa.nombre}" y todos sus datos fueron eliminados.`);
-      this.cancelarEliminar();
-      this.cargar();
-    } finally {
-      this.eliminando.set(false);
-    }
-  }
-
   // ── Primer admin ──────────────────────────────────────────────────
   pedirAdmin(empresa: Empresa): void {
     this.formAdmin.reset({ nombreUsuario: '', nombre: '', email: '', password: '' });
@@ -811,7 +779,7 @@ export class EmpresasComponent implements OnInit, OnDestroy {
   // ── Entrar como (modo soporte) ────────────────────────────────────
   pedirEntrar(empresa: Empresa): void {
     if (!empresa.activo) {
-      this.toast.advertencia('Activa la empresa antes de entrar a ella.');
+      this.toast.advertencia(empresa.fechaBaja ? 'La empresa está eliminada. Reactívala antes de entrar a ella.' : 'Activa la empresa antes de entrar a ella.');
       return;
     }
     this.empresaParaEntrar.set(empresa);

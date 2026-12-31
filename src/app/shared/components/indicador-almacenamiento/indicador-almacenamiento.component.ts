@@ -16,11 +16,13 @@ export interface ResumenAlmacenamiento {
   fecha_cuota: string | null;
 }
 
+/** 012 — unidades binarias con su nombre correcto: 1 MiB = 1,048,576 bytes (lo que Windows muestra como «MB»). Las cuotas se asignan así.
+ *  Los límites del proveedor son decimales y usan `bytesDecimales` (1 MB = 1,000,000 bytes). */
 export function bytesLegibles(b: number | null | undefined): string {
   if (b === null || b === undefined) return '—';
-  if (b < 1024 * 1024) return `${Math.ceil(b / 1024).toLocaleString('es-MX')} KB`;
-  if (b < 1024 * 1024 * 1024) return `${(b / 1024 / 1024).toLocaleString('es-MX', { maximumFractionDigits: 1 })} MB`;
-  return `${(b / 1024 / 1024 / 1024).toLocaleString('es-MX', { maximumFractionDigits: 2 })} GB`;
+  if (b < 1024 * 1024) return `${Math.ceil(b / 1024).toLocaleString('es-MX')} KiB`;
+  if (b < 1024 * 1024 * 1024) return `${(b / 1024 / 1024).toLocaleString('es-MX', { maximumFractionDigits: 1 })} MiB`;
+  return `${(b / 1024 / 1024 / 1024).toLocaleString('es-MX', { maximumFractionDigits: 2 })} GiB`;
 }
 
 /** true cuando el servidor ya no acepta nuevas cargas (consultar, descargar y eliminar siguen permitidos). */
