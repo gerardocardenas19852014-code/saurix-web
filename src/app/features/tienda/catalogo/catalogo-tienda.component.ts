@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, OnInit, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, Injector, OnDestroy, OnInit, afterNextRender, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
@@ -80,6 +80,7 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
   private readonly titleService = inject(Title);
   private readonly metaService = inject(Meta);
+  private readonly injector = inject(Injector);
 
   // Elementos de <head> que esta pantalla agrega para "Agregar a pantalla de
   // inicio" (ver actualizarAccesoDirecto()) — se quitan en ngOnDestroy() para
@@ -249,15 +250,14 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
    *  En recolección nunca se exige dirección ni GPS. */
   protected readonly faltaDireccionEntrega = computed(() => {
     if (!this.entregaADomicilio()) return false;
-    const u = this.ubicacion();
-    const ubicacionValida = !!u && Number.isFinite(u.lat) && Number.isFinite(u.lng) && Math.abs(u.lat) <= 90 && Math.abs(u.lng) <= 180;
-    return !ubicacionValida && this.textoDireccion().trim().length === 0;
+    return !this.ubicacion() && this.textoDireccion().trim().length === 0;
   });
 
-  /** 91.4.3.12 (H-11): la modalidad elegida entrega a domicilio (no es recolección). */
+  /** 91.4.3.12 (H-11): el negocio entrega a domicilio. 016: cuando el cliente manda a su propio repartidor, el pedido se
+   *  recoge en la sucursal, así que tampoco se pide dirección ni ubicación. */
   protected readonly entregaADomicilio = computed(() => {
     const m = this.modalidadEntrega();
-    return m === 'envio_propio' || m === 'plataforma' || (m === null && this.modalidadesDisponibles().length === 0);
+    return m === 'envio_propio' || (m === 'plataforma' && this.variantePlataforma() !== 'cliente') || (m === null && this.modalidadesDisponibles().length === 0);
   });
 
   // ── Ubicación por GPS (reemplaza un campo de dirección escrita a mano:
@@ -266,6 +266,9 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
   protected readonly ubicacion = signal<{ lat: number; lng: number } | null>(null);
   protected readonly obteniendoUbicacion = signal(false);
   protected readonly ubicacionError = signal<string | null>(null);
+  /** 016: cada solicitud lleva su número; al avanzar, cerrar, quitar o cambiar de modalidad deja de valer, para que una
+   *  respuesta tardía del GPS no cambie lo que el cliente ya decidió. */
+  private secuenciaUbicacion = 0;
 
   // ── Compartir (copiar link / código QR) ──────────────────────────────
   protected readonly modalCompartirAbierto = signal(false);
@@ -652,6 +655,9 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
   protected readonly totalConEntrega = computed(() => this.totalCarrito() + this.costoEntrega());
 
   protected elegirModalidadEntrega(modalidad: ModalidadEntregaTienda): void {
+    if (modalidad === this.modalidadEntrega()) return; // ya elegida: conserva la variante y lo capturado
+    this.cancelarUbicacion();
+    this.intentoEntrega.set(false);
     this.modalidadEntrega.set(modalidad);
     if (modalidad !== 'plataforma') {
       this.variantePlataforma.set(null);
@@ -670,8 +676,21 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
   }
 
   protected elegirVariantePlataforma(variante: VariantePlataformaTienda): void {
+    if (variante === this.variantePlataforma()) return;
+    this.cancelarUbicacion();
+    this.intentoEntrega.set(false);
     this.variantePlataforma.set(variante);
   }
+
+  /** 016: los avisos del paso Entrega aparecen al pulsar «Siguiente» y se quitan solos al resolverse. */
+  private readonly intentoEntrega = signal(false);
+  protected readonly avisoEntrega = computed<'modalidad' | 'variante' | 'direccion' | null>(() => {
+    if (!this.intentoEntrega()) return null;
+    const e = this.config()?.empresa;
+    if (!this.modalidadEntrega() && this.modalidadesDisponibles().length > 0) return 'modalidad';
+    if (this.modalidadEntrega() === 'plataforma' && !this.variantePlataforma() && e?.envioPlataformaNegocioSolicita && e.envioPlataformaClienteSolicita) return 'variante';
+    return this.faltaDireccionEntrega() ? 'direccion' : null;
+  });
 
   /** Compuerta del botón "Siguiente" del paso Entrega. */
   protected readonly puedeAvanzarEntrega = computed(() => {
@@ -1284,11 +1303,9 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
     const vigente = await this.carritoSigueVigente().finally(() => this.revisandoPedido.set(false));
     if (!vigente) return;
     this.avisoCarrito.set(null);
-    // Limpio para no arrastrar nota/ubicación de un pedido anterior ya
-    // enviado en esta misma visita.
-    this.formCliente.patchValue({ notas: '' });
-    this.ubicacion.set(null);
+    // 016: lo capturado se conserva si el cliente regresa al carrito y vuelve; se limpia al enviar (ver enviarPorWhatsapp()).
     this.ubicacionError.set(null);
+    this.intentoEntrega.set(false);
     this.pasoModal.set('datos');
     // Si solo hay UNA modalidad configurada (o ninguna), se autoselecciona
     // — el cliente nunca ve una pantalla de "elegir" con un solo botón (o
@@ -1296,7 +1313,7 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
     const disponibles = this.modalidadesDisponibles();
     if (disponibles.length === 1) {
       this.elegirModalidadEntrega(disponibles[0]);
-    } else {
+    } else if (!disponibles.includes(this.modalidadEntrega()!)) {
       this.modalidadEntrega.set(null);
       this.variantePlataforma.set(null);
     }
@@ -1310,6 +1327,7 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
   /** 91.4.3.12 (H-15): salida visible (y con Escape): cierra el formulario y regresa al carrito sin borrar lo capturado. */
   protected volverAlCarrito(): void {
     this.errorDatos.set(null);
+    this.cancelarUbicacion();
     this.modalEnviarAbierto.set(false);
   }
 
@@ -1344,11 +1362,29 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
   }
 
   protected siguientePasoEntrega(): void {
-    if (!this.puedeAvanzarEntrega()) return;
+    if (!this.puedeAvanzarEntrega()) {
+      this.intentoEntrega.set(true);
+      afterNextRender(() => this.irAPendienteEntrega(), { injector: this.injector });
+      return;
+    }
+    this.cancelarUbicacion();
+    this.intentoEntrega.set(false);
     this.pasoModal.set('revisar');
   }
 
+  /** 016: lleva la vista y el foco a lo que falta. El foco va a la sección y no al campo, para no abrir el teclado del
+   *  celular encima del botón de ubicación. */
+  private irAPendienteEntrega(): void {
+    const aviso = this.avisoEntrega();
+    const el = this.raiz.querySelector<HTMLElement>(
+      aviso === 'direccion' ? '.tienda-donde' : aviso === 'modalidad' ? '.tienda-modalidad-tarjeta' : aviso === 'variante' ? '.tienda-modalidades-tarjetas-variante button' : '.tienda-envio-aviso-bloqueo',
+    );
+    el?.focus({ preventScroll: true });
+    el?.scrollIntoView({ block: aviso === 'direccion' ? 'start' : 'center' });
+  }
+
   protected pasoAnterior(): void {
+    this.cancelarUbicacion();
     this.pasoModal.set(this.pasoModal() === 'revisar' ? 'entrega' : 'datos');
   }
 
@@ -1395,31 +1431,44 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
   );
 
   // ── Ubicación por GPS ──────────────────────────────────────────────
+  /** Solo se llama al pulsar el botón: nunca se pide el permiso por adelantado. */
   compartirUbicacion(): void {
-    if (!('geolocation' in navigator)) {
-      this.ubicacionError.set('Tu navegador no permite compartir ubicación.');
-      return;
-    }
-    this.obteniendoUbicacion.set(true);
+    if (this.obteniendoUbicacion()) return; // una solicitud a la vez
+    const turno = ++this.secuenciaUbicacion;
     this.ubicacionError.set(null);
+    const fallo = (): void => {
+      if (turno !== this.secuenciaUbicacion) return;
+      this.obteniendoUbicacion.set(false);
+      this.ubicacionError.set(
+        this.ubicacion()
+          ? 'No pudimos actualizar tu ubicación. Conservamos la que ya tenías.'
+          : 'No pudimos obtener tu ubicación. Puedes escribir tu dirección para continuar.',
+      );
+    };
+    if (!navigator.geolocation) return fallo();
+    this.obteniendoUbicacion.set(true);
     navigator.geolocation.getCurrentPosition(
-      (posicion) => {
-        this.ubicacion.set({ lat: posicion.coords.latitude, lng: posicion.coords.longitude });
+      ({ coords }) => {
+        if (turno !== this.secuenciaUbicacion) return;
+        const { latitude: lat, longitude: lng } = coords;
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return fallo();
+        this.ubicacion.set({ lat, lng });
         this.obteniendoUbicacion.set(false);
       },
-      (error) => {
-        this.obteniendoUbicacion.set(false);
-        this.ubicacionError.set(
-          error.code === error.PERMISSION_DENIED
-            ? 'No autorizaste compartir tu ubicación — puedes seguir sin ella.'
-            : 'No se pudo obtener tu ubicación. Intenta de nuevo.',
-        );
-      },
+      fallo,
       { enableHighAccuracy: true, timeout: 10000 },
     );
   }
 
+  /** Lo que responda el GPS después de esto se ignora. */
+  private cancelarUbicacion(): void {
+    this.secuenciaUbicacion++;
+    this.obteniendoUbicacion.set(false);
+    this.ubicacionError.set(null);
+  }
+
   quitarUbicacion(): void {
+    this.cancelarUbicacion();
     this.ubicacion.set(null);
   }
 
@@ -1459,6 +1508,9 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
         ? `Direcci\u00f3n: ${direccion} (sin ubicaci\u00f3n GPS)`
         : 'No se comparti\u00f3 ubicaci\u00f3n ni direcci\u00f3n.';
 
+    // 016: la nota que se captura al recoger también viaja en el mensaje (antes solo quedaba en Pedidos web).
+    const nota = notas.trim() ? ['Nota:', notas.trim(), ''] : [];
+
     if (modalidad === 'recoleccion') {
       return [
         `PASAR\u00c1 A RECOGER \u2014 ${nombreEmpresa}`,
@@ -1476,6 +1528,7 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
         'Direcci\u00f3n:',
         empresa?.direccionPublica?.trim() || 'No especificada',
         '',
+        ...nota,
         'Pedido generado desde la tienda online \u2014 sujeto a confirmaci\u00f3n de disponibilidad por parte del negocio.',
       ].join('\n');
     }
@@ -1496,6 +1549,7 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
         empresa?.nombre ?? '',
         empresa?.direccionPublica?.trim() || 'No especificada',
         '',
+        ...nota,
         'El cliente solicitar\u00e1 y pagar\u00e1 su propio servicio de transporte.',
       ].join('\n');
     }
@@ -1580,6 +1634,7 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
     // D-H11: sin ubicación válida, la entrega a domicilio necesita dirección escrita (defensa además del paso Entrega).
     if (this.faltaDireccionEntrega()) {
       this.pasoModal.set('entrega');
+      this.intentoEntrega.set(true);
       return;
     }
     if (this.formCliente.invalid) {
@@ -1602,13 +1657,16 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
     // aparezca en Ventas → Pedidos web (ver tienda-publica.service.ts) —
     // nunca bloquea ni retrasa el WhatsApp de arriba, que es el canal real:
     // si esto falla, el cliente ya recibió igual su WhatsApp.
-    const ubicacion = this.ubicacion();
+    // 016: en recolección no viajan la ubicación ni la dirección de una modalidad elegida antes.
+    const entrega = this.entregaADomicilio();
+    const ubicacion = entrega ? this.ubicacion() : null;
+    const direccion = entrega ? v.direccion.trim() : '';
     this.tiendaService
       .crearPedidoPendiente(this.clave, {
         nombre: v.nombre.trim(),
         telefono: v.telefono.trim(),
         // 91.4.3.12 (H-11): la dirección escrita queda en las notas del pedido (sin cambiar el contrato del servidor).
-        notas: [v.direccion.trim() ? `Dirección: ${v.direccion.trim()}` : '', v.notas.trim()].filter(Boolean).join(' · '),
+        notas: [direccion ? `Dirección: ${direccion}` : '', v.notas.trim()].filter(Boolean).join(' · '),
         lat: ubicacion?.lat ?? null,
         lng: ubicacion?.lng ?? null,
         items: this.carrito(),
@@ -1628,6 +1686,9 @@ export class CatalogoTiendaComponent implements OnInit, OnDestroy {
     this.guardarUltimoPedido();
     this.carrito.set([]);
     this.formCliente.patchValue({ notas: '' });
+    this.quitarUbicacion();
+    this.modalidadEntrega.set(null);
+    this.variantePlataforma.set(null);
     this.modalEnviarAbierto.set(false);
     // También se cierra el carrito (no solo el modal de enviar) — así el
     // cliente regresa derecho al catálogo de la tienda para agregar otro

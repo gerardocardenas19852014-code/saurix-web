@@ -8,6 +8,7 @@ Preparada el 31 de diciembre de 2026. Requiere el SQL de esta versión.
 
 - **Pedidos web e historial de conteos.** El filtro de fechas usa el día de la empresa; antes, lo hecho después de las 6:00 p.m. aparecía hasta el día siguiente.
 - **Bitácora.** Mismo ajuste en Desde y Hasta.
+- **Tienda: entrega y ubicación (016).** Botón «Usar mi ubicación actual» legible con cualquier color de tienda, confirmación con «Cambiar ubicación» y «Quitar», avisos al pulsar «Siguiente», un solo campo de dirección y referencias debajo. «Pasar a recoger» ya no envía ubicación ni dirección.
 - **Tienda.** El mensaje de WhatsApp ya no lleva símbolos que en Windows se veían como «�».
 - **Empresas eliminadas.** La confirmación acepta mayúsculas y espacios de más.
 

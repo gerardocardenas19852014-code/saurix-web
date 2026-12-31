@@ -1699,6 +1699,12 @@ button { font-family: inherit; }
   --store-primary-dark: color-mix(in srgb, var(--color-primario, #2563eb) 100%, black 28%);
   --store-primary-soft: color-mix(in srgb, var(--color-primario, #2563eb) 12%, white);
   --store-text: var(--color-texto-banner, #fff);
+  /* 016: el color de la tienda usado como TEXTO, oscurecido (o aclarado, en oscuro) solo si hace falta para leerse. */
+  --store-primary-texto: var(--color-primario, #2563eb);
+}
+@supports (color: oklch(from red l c h)) {
+  .tienda-raiz { --store-primary-texto: oklch(from var(--color-primario, #2563eb) min(l, 0.5) c h); }
+  @media (prefers-color-scheme: dark) { .tienda-raiz { --store-primary-texto: oklch(from var(--color-primario, #2563eb) max(l, 0.76) c h); } }
 }
 
 /* ── HERO: pieza grande y vistosa — antes no existía (el banner plano era
@@ -2210,19 +2216,19 @@ button { font-family: inherit; }
 .tienda-paso {
   flex: 1;
   text-align: center;
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--texto-tenue, #6b7280);
   padding-bottom: 6px;
   border-bottom: 3px solid var(--borde, #e5e7eb);
 
   &.tienda-paso-hecho {
-    color: var(--color-primario, #2563eb);
+    color: var(--store-primary-texto);
     border-bottom-color: var(--color-primario, #2563eb);
   }
 
   &.tienda-paso-activo {
-    color: var(--texto-principal, #111827);
+    color: inherit;
     border-bottom-color: var(--color-primario, #2563eb);
   }
 }
@@ -2231,6 +2237,8 @@ button { font-family: inherit; }
   display: flex;
   gap: 10px;
 
+  button { min-height: 48px; }
+
   .tienda-enviar-boton {
     flex: 1;
   }
@@ -2238,6 +2246,7 @@ button { font-family: inherit; }
 
 .tienda-paso-volver {
   flex-shrink: 0;
+  color: inherit;
   border: 1px solid var(--borde, #e5e7eb);
   background: var(--fondo-sutil, #f3f4f6);
   border-radius: 10px;
@@ -2246,12 +2255,73 @@ button { font-family: inherit; }
   cursor: pointer;
 }
 
-.tienda-ubicacion-boton-destacado {
-  border-style: solid;
-  background: var(--color-primario, #2563eb);
-  color: var(--color-texto-banner, #fff);
-  font-weight: 600;
+/* 016 — «¿Dónde entregamos tu pedido?». El texto del botón es casi negro con un toque del color de la tienda, así se lee
+ * con cualquier color que configure la empresa; el fondo es el mismo color al 12 %. */
+.tienda-modal .tienda-donde {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+  outline: none;
+  scroll-margin-top: 12px;
+
+  h4 { margin: 0; font-size: 1.02rem; font-weight: 700; }
+  .tienda-error-paso, .tienda-envio-info, .tienda-envio-aviso { margin: 0; }
+  .tienda-campo { margin: 0; gap: 6px; }
 }
+
+.tienda-gps {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 2px solid var(--store-primary);
+  border-radius: 10px;
+  background: var(--store-primary-soft);
+  color: color-mix(in srgb, var(--store-primary) 25%, #0b1020);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.1s ease;
+
+  svg { flex: none; width: 24px; height: 24px; }
+  &:hover { background: color-mix(in srgb, var(--store-primary) 18%, white); }
+  &:active { background: color-mix(in srgb, var(--store-primary) 26%, white); transform: scale(0.985); }
+  &:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+  &[aria-busy='true'] { cursor: progress; transform: none; }
+}
+
+.tienda-gps-girando {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 3px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: tienda-gps-girar 0.8s linear infinite;
+}
+
+@keyframes tienda-gps-girar { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .tienda-gps-girando { animation-duration: 3s; } .tienda-gps { transition: none; } }
+
+.tienda-gps-lista {
+  padding: 10px 12px 4px;
+  border: 2px solid #16a34a;
+  border-radius: 10px;
+  background: #dcfce7;
+  color: #14532d;
+
+  p { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 700; }
+  svg { flex: none; width: 22px; height: 22px; }
+  div { display: flex; flex-wrap: wrap; column-gap: 20px; }
+  button { min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 0.9rem; font-weight: 600; text-decoration: underline; cursor: pointer; }
+}
+
+.tienda-gps-error { margin: 0; padding: 8px 10px; border-radius: 8px; background: #fff7e6; color: #7a4b00; font-size: 0.88rem; }
 
 .tienda-resumen-dato {
   margin: 6px 0 0;
@@ -2287,7 +2357,8 @@ button { font-family: inherit; }
   padding: 10px 12px;
   border: 1px solid var(--borde, #d1d5db);
   border-radius: 10px;
-  background: #fff;
+  background: #fff; /* siempre clara: sus textos no dependen del modo oscuro */
+  color: #111827;
   text-align: left;
   cursor: pointer;
   transition: border-color 0.15s ease, background 0.15s ease;
@@ -2297,8 +2368,8 @@ button { font-family: inherit; }
   }
 
   span {
-    font-size: 0.76rem;
-    color: var(--texto-tenue, #6b7280);
+    font-size: 0.8rem;
+    color: #4b5563;
   }
 
   &.tienda-modalidad-activa {
@@ -2339,7 +2410,7 @@ button { font-family: inherit; }
 
 .tienda-recoleccion-gratis {
   font-weight: 700;
-  color: var(--color-primario, #2563eb);
+  color: var(--store-primary-texto);
 }
 
 // ── Mensaje "pedido listo" al abrir WhatsApp ────────────────────────

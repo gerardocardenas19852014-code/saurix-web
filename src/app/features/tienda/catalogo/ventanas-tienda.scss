@@ -13,6 +13,10 @@
 .tienda-cerrar {
   border: none;
   background: none;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -8px -8px -8px 0;
+  color: inherit;
   font-size: 1.1rem;
   cursor: pointer;
 }
@@ -255,7 +259,7 @@
   }
 }
 
-// ── Dirección por GPS (dentro del modal "Tus datos") ────────────────
+// Botón secundario de la tienda (ver productos, copiar enlace, descargar QR).
 .tienda-ubicacion-boton {
   border: 1px dashed var(--b);
   border-radius: 8px;
@@ -268,32 +272,6 @@
   &:disabled {
     opacity: 0.6;
     cursor: default;
-  }
-}
-
-.tienda-ubicacion-error {
-  margin: 0;
-  color: var(--e);
-  font-size: 0.78rem;
-}
-
-.tienda-ubicacion-lista {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 9px 10px;
-  border-radius: 8px;
-  background: var(--f);
-  font-size: 0.9rem;
-
-  button {
-    border: none;
-    background: none;
-    color: var(--e);
-    text-decoration: underline;
-    cursor: pointer;
-    font-size: 0.8rem;
   }
 }
 
@@ -414,7 +392,7 @@
 /* 91.4.3.12 (H-15/H-17): error del paso y aviso de horario. */
 .tienda-error-paso {
   margin: 4px 0 0;
-  color: #b42318;
+  color: var(--e);
   font-weight: 600;
   font-size: 13px;
 }

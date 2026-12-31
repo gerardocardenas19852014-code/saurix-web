@@ -666,7 +666,7 @@
        del carrito (arriba) es, en los hechos, el paso implícito "1. Tu
        pedido"; este modal cubre los pasos 2 a 4 del pedido por WhatsApp. ── -->
   @if (modalEnviarAbierto()) {
-    <div class="tienda-overlay" (click)="modalEnviarAbierto.set(false)">
+    <div class="tienda-overlay" (click)="volverAlCarrito()">
       <form class="tienda-modal" [formGroup]="formCliente" (click)="$event.stopPropagation()" (ngSubmit)="enviarPorWhatsapp()">
         <div class="tienda-modal-header">
           <h3>
@@ -676,7 +676,7 @@
               @default { Revisa tu pedido }
             }
           </h3>
-          <button type="button" class="tienda-cerrar" (click)="modalEnviarAbierto.set(false)">✕</button>
+          <button type="button" class="tienda-cerrar" aria-label="Cerrar" (click)="volverAlCarrito()">✕</button>
         </div>
 
         <!-- Indicador de pasos — avisa SIEMPRE en qué paso va el cliente. -->
@@ -747,6 +747,9 @@
                   </button>
                 }
               </div>
+              @if (avisoEntrega() === 'modalidad') {
+                <p class="tienda-error-paso" role="alert">Elige cómo quieres tu pedido para continuar.</p>
+              }
             </div>
           }
 
@@ -777,6 +780,9 @@
                   <span>Tú gestionas y pagas tu propio transporte</span>
                 </button>
               </div>
+              @if (avisoEntrega() === 'variante') {
+                <p class="tienda-error-paso" role="alert">Elige quién solicita al repartidor para continuar.</p>
+              }
             </div>
           }
 
@@ -791,51 +797,7 @@
                 </p>
               }
             }
-            <div class="tienda-campo">
-              <span>Dirección</span>
-              @if (ubicacion()) {
-                <div class="tienda-ubicacion-lista">
-                  <span>✓ Ubicación agregada</span>
-                  <button type="button" (click)="quitarUbicacion()">Quitar</button>
-                </div>
-                @if (envioInfo(); as envio) {
-                  <p class="tienda-envio-info" [class.tienda-envio-fuera-zona]="envio.fueraDeZona">
-                    🚚 Envío estimado: ${{ envio.costo.toFixed(2) }} ({{ envio.km.toFixed(1) }} km)
-                    @if (envio.fueraDeZona) {
-                      <br />⚠️ Estás fuera del radio de entrega habitual — confirma con el negocio.
-                    }
-                  </p>
-                  @if (envio.fueraDeZona && modalidadesDisponibles().length > 1) {
-                    <p class="tienda-envio-aviso tienda-envio-aviso-bloqueo">
-                      📍 Estás fuera de nuestra zona de entrega propia. Puedes elegir "Pasar a recoger" o "Envío por
-                      plataforma" arriba sin perder tu pedido.
-                    </p>
-                  }
-                }
-              } @else {
-                <button
-                  type="button"
-                  class="tienda-ubicacion-boton tienda-ubicacion-boton-destacado"
-                  [disabled]="obteniendoUbicacion()"
-                  (click)="compartirUbicacion()"
-                >
-                  {{ obteniendoUbicacion() ? 'Obteniendo ubicación…' : '📍 Usar mi ubicación' }}
-                </button>
-                @if (ubicacionError(); as err) {
-                  <p class="tienda-ubicacion-error">
-                    {{ err }} Puedes describir tu dirección en "Referencias" y continuar sin GPS.
-                  </p>
-                }
-              }
-            </div>
-            <label class="tienda-campo">
-              Referencias / nota especial (opcional)
-              <textarea
-                formControlName="notas"
-                rows="2"
-                placeholder="Ej. casa azul junto a la tienda, sin cebolla, tocar el timbre 2 veces…"
-              ></textarea>
-            </label>
+            <ng-container [ngTemplateOutlet]="dondeEntregar" />
           } @else if (modalidadEntrega() === 'recoleccion') {
             <div class="tienda-campo tienda-recoleccion-info">
               <span>🏪 Recoger en:</span>
@@ -850,7 +812,7 @@
             </div>
             <label class="tienda-campo">
               Nota para tu pedido (opcional)
-              <textarea formControlName="notas" rows="2" placeholder="Ej. paso por la tarde, sin cebolla…"></textarea>
+              <textarea formControlName="notas" rows="2" maxlength="300" placeholder="Ej. Paso por la tarde"></textarea>
             </label>
           } @else if (modalidadEntrega() === 'plataforma' && variantePlataforma() === 'negocio') {
             @if (envioPropioPedidoMinimo(); as minimo) {
@@ -866,37 +828,7 @@
             <p class="tienda-envio-aviso">
               🚗 El costo del repartidor se cotiza por separado y se confirma antes de solicitar el servicio.
             </p>
-            <div class="tienda-campo">
-              <span>Dirección</span>
-              @if (ubicacion()) {
-                <div class="tienda-ubicacion-lista">
-                  <span>✓ Ubicación agregada</span>
-                  <button type="button" (click)="quitarUbicacion()">Quitar</button>
-                </div>
-              } @else {
-                <button
-                  type="button"
-                  class="tienda-ubicacion-boton tienda-ubicacion-boton-destacado"
-                  [disabled]="obteniendoUbicacion()"
-                  (click)="compartirUbicacion()"
-                >
-                  {{ obteniendoUbicacion() ? 'Obteniendo ubicación…' : '📍 Usar mi ubicación' }}
-                </button>
-                @if (ubicacionError(); as err) {
-                  <p class="tienda-ubicacion-error">
-                    {{ err }} Puedes describir tu dirección en "Referencias" y continuar sin GPS.
-                  </p>
-                }
-              }
-            </div>
-            <label class="tienda-campo">
-              Referencias / nota especial (opcional)
-              <textarea
-                formControlName="notas"
-                rows="2"
-                placeholder="Ej. casa azul junto a la tienda, sin cebolla, tocar el timbre 2 veces…"
-              ></textarea>
-            </label>
+            <ng-container [ngTemplateOutlet]="dondeEntregar" />
           } @else if (modalidadEntrega() === 'plataforma' && variantePlataforma() === 'cliente') {
             @if (envioPropioPedidoMinimo(); as minimo) {
               @if (envioPropioFaltaMinimo() > 0) {
@@ -920,19 +852,68 @@
             </div>
             <label class="tienda-campo">
               Nota para tu pedido (opcional)
-              <textarea formControlName="notas" rows="2" placeholder="Ej. avisar al llegar…"></textarea>
+              <textarea formControlName="notas" rows="2" maxlength="300" placeholder="Ej. Avisar cuando esté listo"></textarea>
             </label>
-          }
-          @if (entregaADomicilio()) {
-            <label class="tienda-campo">
-              Dirección de entrega (calle, número, colonia y referencias)
-              <textarea formControlName="direccion" rows="2" maxlength="200" placeholder="Obligatoria si no compartes tu ubicación"></textarea>
-            </label>
-            @if (faltaDireccionEntrega()) {
-              <p class="tienda-error-paso" role="alert">Para entregar a domicilio escribe tu dirección o comparte tu ubicación.</p>
-            }
           }
         }
+
+        <!-- 016: dónde entregar. La misma sección sirve al envío del negocio y a la plataforma que solicita el negocio. -->
+        <ng-template #dondeEntregar>
+          <div class="tienda-donde" role="group" aria-labelledby="tienda-donde-titulo" tabindex="-1">
+            <h4 id="tienda-donde-titulo">¿Dónde entregamos tu pedido?</h4>
+            @if (avisoEntrega() === 'direccion') {
+              <p class="tienda-error-paso" role="alert">Comparte tu ubicación o escribe tu dirección para continuar.</p>
+            }
+            @if (ubicacion() && !obteniendoUbicacion()) {
+              <div class="tienda-gps-lista">
+                <p role="status">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1.6 14.6-4.2-4.2 1.7-1.7 2.5 2.5 5.7-5.7 1.7 1.7-7.4 7.4Z" /></svg>
+                  Ubicación obtenida correctamente
+                </p>
+                <div>
+                  <button type="button" (click)="compartirUbicacion()">Cambiar ubicación</button>
+                  <button type="button" (click)="quitarUbicacion()">Quitar</button>
+                </div>
+              </div>
+            } @else {
+              <button type="button" class="tienda-gps" [attr.aria-busy]="obteniendoUbicacion()" [attr.aria-disabled]="obteniendoUbicacion() || null" (click)="compartirUbicacion()">
+                @if (obteniendoUbicacion()) {
+                  <span class="tienda-gps-girando" aria-hidden="true"></span> Obteniendo ubicación…
+                } @else {
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.6a2.6 2.6 0 1 1 0-5.2 2.6 2.6 0 0 1 0 5.2Z" /></svg>
+                  {{ ubicacionError() ? 'Volver a intentar' : 'Usar mi ubicación actual' }}
+                }
+              </button>
+            }
+            @if (ubicacionError(); as err) {
+              <p class="tienda-gps-error" role="alert">{{ err }}</p>
+            }
+            @if (modalidadEntrega() !== 'plataforma') {
+              @if (envioInfo(); as envio) {
+                <p class="tienda-envio-info" [class.tienda-envio-fuera-zona]="envio.fueraDeZona">
+                  🚚 Envío estimado: ${{ envio.costo.toFixed(2) }} ({{ envio.km.toFixed(1) }} km)
+                  @if (envio.fueraDeZona) {
+                    <br />⚠️ Estás fuera del radio de entrega habitual — confirma con el negocio.
+                  }
+                </p>
+                @if (envio.fueraDeZona && modalidadesDisponibles().length > 1) {
+                  <p class="tienda-envio-aviso tienda-envio-aviso-bloqueo">
+                    📍 Estás fuera de nuestra zona de entrega propia. Puedes elegir "Pasar a recoger" o "Envío por
+                    plataforma" arriba sin perder tu pedido.
+                  </p>
+                }
+              }
+            }
+            <label class="tienda-campo">
+              O escribe la dirección de entrega
+              <textarea formControlName="direccion" rows="2" maxlength="200" autocomplete="street-address" placeholder="Calle, número y colonia"></textarea>
+            </label>
+            <label class="tienda-campo">
+              Referencias (opcional)
+              <textarea formControlName="notas" rows="2" maxlength="300" placeholder="Ej. Portón negro junto a la farmacia"></textarea>
+            </label>
+          </div>
+        </ng-template>
 
         @if (pasoModal() === 'revisar') {
           <!-- Resumen del pedido — para que el cliente lo revise ANTES de que se

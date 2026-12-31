@@ -135,3 +135,47 @@ describe('Fotos de Inventarios en la tienda (057)', () => {
     expect(el.querySelector<HTMLImageElement>('img[alt="Imagen ampliada del producto"]')!.src).toBe(T);
   });
 });
+
+describe('Entrega y ubicación (016)', () => {
+  let gps: { ok: (p: unknown) => void; no: () => void }[];
+  beforeEach(() => {
+    sessionStorage.clear(); localStorage.clear(); Element.prototype.scrollIntoView = () => undefined; gps = [];
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition: (ok: () => void, no: () => void) => gps.push({ ok, no }) } });
+  });
+  const enEntrega = async () => {
+    const c = await crear();
+    const i = c.f.componentInstance as unknown as { config: () => { empresa: object }; formCliente: { patchValue(v: object): void }; modalEnviarAbierto: { set(v: boolean): void }; pasoModal: { set(v: string): void; (): string }; elegirModalidadEntrega(m: string): void };
+    Object.assign(i.config().empresa, { recoleccionActiva: true, envioPlataformaActivo: true, envioPlataformaNegocioSolicita: true, envioPlataformaClienteSolicita: false });
+    i.elegirModalidadEntrega('plataforma'); i.pasoModal.set('entrega'); i.modalEnviarAbierto.set(true); await c.estable();
+    const siguiente = async () => { [...c.el.querySelectorAll<HTMLButtonElement>('.tienda-modal button')].find((b) => b.textContent!.includes('Siguiente'))!.click(); await c.estable(); };
+    const ubicar = async () => { c.el.querySelector<HTMLButtonElement>('.tienda-gps')!.click(); await c.estable(); };
+    return { ...c, i, siguiente, ubicar };
+  };
+  const AVISO = 'Comparte tu ubicación o escribe tu dirección para continuar.';
+
+  it('no pide el permiso ni muestra errores al abrir; avisa al pulsar Siguiente y el aviso se quita al resolverse', async () => {
+    const { el, i, siguiente, ubicar, estable } = await enEntrega();
+    expect(gps.length).toBe(0); expect(el.textContent).not.toContain(AVISO);
+    await siguiente(); expect(i.pasoModal()).toBe('entrega'); expect(el.textContent).toContain(AVISO);
+    await ubicar(); await ubicar(); expect(gps.length).toBe(1); expect(el.textContent).toContain('Obteniendo ubicación…');
+    gps[0].ok({ coords: { latitude: 25.4, longitude: -101 } }); await estable();
+    expect(el.textContent).toContain('Ubicación obtenida correctamente'); expect(el.textContent).not.toContain(AVISO);
+    await siguiente(); expect(i.pasoModal()).toBe('revisar');
+  });
+
+  it('si el GPS falla lo dice y deja reintentar', async () => {
+    const { el, ubicar, estable } = await enEntrega();
+    await ubicar(); gps[0].no(); await estable();
+    expect(el.textContent).toContain('No pudimos obtener tu ubicación. Puedes escribir tu dirección para continuar.');
+    await ubicar(); expect(gps.length).toBe(2);
+  });
+
+  it('una respuesta tardía no cambia la elección posterior y recoger no pide domicilio', async () => {
+    const { el, i, siguiente, ubicar, estable } = await enEntrega();
+    await ubicar(); i.elegirModalidadEntrega('recoleccion'); await estable();
+    gps[0].ok({ coords: { latitude: 25.4, longitude: -101 } }); await estable();
+    expect(el.querySelector('.tienda-gps, .tienda-gps-lista, [formcontrolname=direccion]')).toBeNull();
+    i.elegirModalidadEntrega('plataforma'); await estable(); expect(el.querySelector('.tienda-gps')).not.toBeNull();
+    i.elegirModalidadEntrega('recoleccion'); await estable(); await siguiente(); expect(i.pasoModal()).toBe('revisar');
+  });
+});
