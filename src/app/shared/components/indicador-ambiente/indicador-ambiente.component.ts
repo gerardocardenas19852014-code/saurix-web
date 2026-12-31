@@ -58,7 +58,7 @@ const TITULO_NUBE = '☁️ Nube · Saurix';
       box-shadow: 0 4px 12px -4px rgba(0, 0, 0, .35);
       white-space: nowrap; user-select: none;
     }
-    .ambiente-sub { font-weight: 500; letter-spacing: 0; opacity: .9; }
+    .ambiente-sub { font-weight: 500; letter-spacing: 0; }
     .soporte { background: #7c3aed; }
     .ambiente-salir {
       margin-left: 4px; border: 1px solid rgba(255, 255, 255, .7); border-radius: 999px;

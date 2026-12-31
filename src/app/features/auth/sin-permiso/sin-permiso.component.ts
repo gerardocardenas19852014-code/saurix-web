@@ -21,7 +21,7 @@ import { IconoComponent } from '../../../shared/components/icono/icono.component
     :host { @include id.identidad; background: var(--fondo); }
     .hoja { display: grid; align-content: center; justify-items: center; gap: 14px; min-height: calc(100dvh - var(--alto-soporte, 0px)); padding: 32px 20px; text-align: center; }
     .signo { display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; background: #dff1e8; color: var(--verde); font-size: 38px; }
-    h1 { margin: 6px 0 0; font-size: 1.75rem; line-height: 1.2; }
+    h1 { margin: 6px 0 0; color: var(--texto); font-size: 1.75rem; line-height: 1.2; }
     p { max-width: 30em; margin: 0; color: var(--texto-2); font-size: 1.05rem; line-height: 1.5; }
     a { display: inline-flex; align-items: center; gap: 10px; min-height: 48px; margin-top: 10px; padding: 0 22px; border-radius: 10px; background: #046a3c; color: #fff; font-weight: 600; text-decoration: none; }
     a:hover { background: #035430; }

@@ -4,7 +4,7 @@
  * aleatorio), para reconocer "de un vistazo" quién es quién, e iniciales
  * (máx. 2 letras) tomadas de las primeras dos palabras del nombre.
  */
-const AVATAR_COLORS = ['#4C5FD5', '#6BA368', '#C08A2E', '#b3432f', '#7c5cbf', '#2E86AB', '#C2410C'];
+const AVATAR_COLORS = ['#4C5FD5', '#477b44', '#946512', '#b3432f', '#7c5cbf', '#25718f', '#C2410C'];
 
 export function colorAvatar(nombre: string): string {
   let hash = 0;

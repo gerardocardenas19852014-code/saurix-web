@@ -151,7 +151,7 @@
         </p>
       }
       @if (pedido.ventaId !== null) {
-        <p class="hint" style="color: var(--client);">Confirmado como venta — ver Historial de ventas.</p>
+        <p class="hint" style="color: var(--client-texto);">Confirmado como venta — ver Historial de ventas.</p>
       }
 
       <div class="pos-ticket-lineas" style="margin-bottom: 14px;">
@@ -179,7 +179,7 @@
       <div class="modal-actions">
         <button type="button" class="btn-secondary" (click)="cerrarDetalle()">Cerrar</button>
         @if (pedido.estado === 'Pendiente') {
-          <button type="button" class="btn-secondary" style="background: var(--danger-soft); color: var(--danger);" (click)="pedirDescartar(pedido)">Descartar</button>
+          <button type="button" class="btn-secondary" style="background: var(--danger-soft); color: var(--danger-texto);" (click)="pedirDescartar(pedido)">Descartar</button>
           <button type="button" class="btn-primary" (click)="cargarAVenta(pedido)" title="Revisa/edita todo en Cobro antes de cobrar — revalida precio y disponibilidad">
             Cargar a venta →
           </button>

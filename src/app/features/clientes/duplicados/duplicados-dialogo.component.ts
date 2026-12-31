@@ -96,8 +96,8 @@ const ETIQUETA_MOTIVO: Record<MotivoCoincidencia, string> = {
   `,
   styles: `
     .dup-grupo { font-family: 'Montserrat', sans-serif; font-size: 13.5px; margin: 12px 0 6px; }
-    .dup-bloqueado { color: var(--danger); }
-    .dup-posible { color: var(--amber); }
+    .dup-bloqueado { color: var(--danger-texto); }
+    .dup-posible { color: var(--amber-texto); }
     .dup-legitimo { color: var(--ink-soft); }
     .dup-lista { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
     .dup-lista li { display: flex; justify-content: space-between; gap: 12px; align-items: center; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; flex-wrap: wrap; }

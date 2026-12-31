@@ -28,7 +28,7 @@ import { Venta, VentaItem, VentaPago } from './venta.model';
       }
       <div class="pos-ticket-total-linea pos-ticket-total-grande"><span>Total</span><span>{{ formatMoneda(v.total) }}</span></div>
       @if (devuelto() > 0) {
-        <div class="pos-ticket-total-linea" style="color: var(--danger);"><span>Devuelto</span><span>-{{ formatMoneda(devuelto()) }}</span></div>
+        <div class="pos-ticket-total-linea" style="color: var(--danger-texto);"><span>Devuelto</span><span>-{{ formatMoneda(devuelto()) }}</span></div>
         <div class="pos-ticket-total-linea"><span>Neto</span><span>{{ formatMoneda(v.total - devuelto()) }}</span></div>
       }
     </div>

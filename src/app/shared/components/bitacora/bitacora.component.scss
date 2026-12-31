@@ -87,7 +87,7 @@
   padding: 0 5px;
   border-radius: 7px;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-texto);
   font-family: 'Montserrat', sans-serif;
   font-size: 11px;
   font-weight: 700;
@@ -112,7 +112,7 @@
 }
 
 .bitacora-latest-label {
-  color: var(--accent);
+  color: var(--accent-texto);
   font-family: 'Montserrat', sans-serif;
   font-size: 11px;
   font-weight: 700;
@@ -194,11 +194,11 @@
 }
 
 .bitacora-before {
-  color: var(--danger);
+  color: var(--danger-texto);
 }
 
 .bitacora-after {
-  color: var(--client);
+  color: var(--client-texto);
 }
 
 @media (max-width: 640px) {

@@ -24,8 +24,8 @@
 }
 
 .flujo-toolbar .btn-secondary.is-active {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-fondo);
+  border-color: var(--accent-fondo);
   color: #fff;
 }
 
@@ -76,7 +76,7 @@
   // template (un color determinístico por nombre de estado, ver
   // colorCaja() en el componente) — antes todas usaban var(--accent) y no
   // se distinguía una caja de otra; este valor solo queda como respaldo.
-  background: var(--accent);
+  background: var(--accent-fondo);
   color: #fff;
   border: 1px solid rgba(0, 0, 0, .18);
   box-shadow: 0 2px 6px rgba(0, 0, 0, .3);

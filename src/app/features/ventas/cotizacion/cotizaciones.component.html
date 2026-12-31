@@ -178,7 +178,7 @@
         <p class="hint">{{ cotizacion.notas }}</p>
       }
       @if (ventaConvertidaDetalle(); as venta) {
-        <p class="hint" style="color: var(--client);">Convertida en la venta {{ venta.folio }} — ver Historial de ventas.</p>
+        <p class="hint" style="color: var(--client-texto);">Convertida en la venta {{ venta.folio }} — ver Historial de ventas.</p>
       }
 
       @if (cargandoDetalle()) {
@@ -208,7 +208,7 @@
       <div class="modal-actions">
         <button type="button" class="btn-secondary" (click)="cerrarDetalle()">Cerrar</button>
         @if (cotizacion.estado === 'Vigente') {
-          <button type="button" class="btn-secondary" style="background: var(--danger-soft); color: var(--danger);" (click)="pedirCancelar(cotizacion)">Cancelar cotización</button>
+          <button type="button" class="btn-secondary" style="background: var(--danger-soft); color: var(--danger-texto);" (click)="pedirCancelar(cotizacion)">Cancelar cotización</button>
           <button type="button" class="btn-primary" (click)="abrirConvertir()">Convertir a venta</button>
         }
       </div>
