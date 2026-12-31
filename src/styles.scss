@@ -2426,11 +2426,11 @@ html:has(app-catalogo-tienda) { scroll-padding: 130px 0 84px; }
  * encabezado. En modo soporte se conservan. */
 body:has(> app-root app-catalogo-tienda) :is(.ambiente-franja, .ambiente-etiqueta):not(.soporte) { display: none; }
 /* 019: con soporte activo la etiqueta tapaba el teléfono y el carrito de la tienda; va abajo, detrás de la barra y las ventanas. */
-body:has(> app-root app-catalogo-tienda) .ambiente-etiqueta.soporte {
+body:has(> app-root :is(app-catalogo-tienda, app-portal-tienda)) .ambiente-etiqueta.soporte {
   top: auto; bottom: calc(84px + env(safe-area-inset-bottom)); left: 12px; transform: none; z-index: 790; padding: 4px 6px 4px 12px; border-radius: 999px;
   .ambiente-salir { min-height: 32px; padding: 2px 12px; }
 }
-@media (min-width: 1024px) { body:has(> app-root app-catalogo-tienda) .ambiente-etiqueta.soporte { bottom: 16px; } }
+@media (min-width: 1024px) { body:has(> app-root :is(app-catalogo-tienda, app-portal-tienda)) .ambiente-etiqueta.soporte { bottom: 16px; } }
 
 .tienda-raiz {
   display: block;
