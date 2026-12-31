@@ -25,9 +25,19 @@
   flex: 0 0 auto;
 }
 
-@media (max-width: 760px) {
-  .etiquetas-header-acciones { width: 100%; }
-  .etiquetas-header-acciones button { flex: 1 1 auto; }
+// 019: mismas tres zonas que el paso anterior (ver imprimir-etiquetas.component.scss): título, opciones y pie de acciones.
+@media (max-width: 760px), (max-height: 500px) {
+  :host { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+  .config-etiquetas { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+  .etiquetas-header { display: contents; > div:first-child { flex: 0 0 auto; padding: 14px 16px 10px; border-bottom: 1px solid var(--line); } }
+  .config-etiquetas-cuerpo { order: 1; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px; }
+  .etiquetas-header .etiquetas-header-acciones {
+    order: 2; flex: 0 0 auto; width: 100%; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--paper-raised);
+    button { flex: 1 1 auto; min-height: 44px; }
+  }
+  .config-etiquetas-radio, .config-etiquetas-check { min-height: 40px; }
+  .config-etiquetas-link { min-height: 36px; }
+  .config-etiquetas-calibracion button { white-space: normal; }
 }
 
 .config-etiquetas-link {
@@ -72,9 +82,10 @@
 }
 
 @media (max-width: 760px) {
-  .config-etiquetas-cuerpo { flex-direction: column; }
+  .config-etiquetas-cuerpo { flex-direction: column; flex-wrap: nowrap; }
   .config-etiquetas-opciones,
-  .config-etiquetas-preview { flex: 1 1 auto; min-width: 0; width: 100%; }
+  .config-etiquetas-preview { flex: 0 0 auto; min-width: 0; width: 100%; padding-left: 10px; padding-right: 10px; }
+  .config-etiquetas-opciones { padding-left: 0; padding-right: 0; }
 }
 
 .config-etiquetas-seccion {

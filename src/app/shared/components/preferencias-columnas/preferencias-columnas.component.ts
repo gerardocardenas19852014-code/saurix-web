@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, HostListener, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, Injector, afterNextRender, inject, input, output, signal } from '@angular/core';
 
 export interface ColumnaElegible {
   clave: string;
@@ -24,7 +24,7 @@ export interface ColumnaElegible {
         title="Columnas visibles"
         aria-label="Elegir columnas visibles"
         [attr.aria-expanded]="abierto()"
-        (click)="abierto.set(!abierto())"
+        (click)="alternarMenu()"
       >
         ☰ Columnas
       </button>
@@ -49,19 +49,36 @@ export interface ColumnaElegible {
   styles: `
     .pc-wrap { position: relative; display: inline-flex; }
     .pc-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 50; background: var(--paper-raised); border: 1px solid var(--line);
-      border-radius: 10px; padding: 10px 12px; min-width: 220px; max-height: 60vh; overflow-y: auto; box-shadow: 0 12px 28px -12px rgba(0,0,0,.35);
+      border-radius: 10px; padding: 10px 12px; min-width: 220px; max-width: calc(100vw - 16px); max-height: 60vh; overflow-y: auto; box-shadow: 0 12px 28px -12px rgba(0,0,0,.35);
       display: flex; flex-direction: column; gap: 6px; }
-    .pc-item { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-strong); cursor: pointer; }
-    @media (max-width: 640px) { .pc-menu { right: auto; left: 0; } }
+    .pc-item { display: flex; flex-shrink: 0; align-items: center; gap: 8px; font-size: 13px; color: var(--text-strong); cursor: pointer; }
+    @media (max-width: 640px) { .pc-menu { right: auto; left: 0; } .pc-item { min-height: 32px; } }
   `,
 })
 export class PreferenciasColumnasComponent {
   private readonly host = inject(ElementRef<HTMLElement>);
+  private readonly injector = inject(Injector);
   readonly columnas = input.required<ColumnaElegible[]>();
   readonly visibles = input.required<string[]>();
   readonly cambio = output<string[]>();
   readonly restablecer = output<void>();
   protected readonly abierto = signal(false);
+
+  protected alternarMenu(): void {
+    this.abierto.set(!this.abierto());
+    if (this.abierto()) afterNextRender(() => this.acomodar(), { injector: this.injector });
+  }
+
+  /** 019: cuelga del botón, que en celular puede estar a la derecha: se recorre lo necesario para no salirse de la pantalla. */
+  @HostListener('window:resize')
+  protected acomodar(): void {
+    const menu = this.host.nativeElement.querySelector('.pc-menu') as HTMLElement | null;
+    if (!menu) return;
+    menu.style.translate = '';
+    const { left, right } = menu.getBoundingClientRect(); const ancho = document.documentElement.clientWidth;
+    const mover = right > ancho - 8 ? Math.max(ancho - 8 - right, 8 - left) : Math.max(0, 8 - left);
+    if (mover) menu.style.translate = `${mover}px 0`;
+  }
 
   protected alternar(clave: string, marcada: boolean): void {
     const actual = new Set(this.visibles());

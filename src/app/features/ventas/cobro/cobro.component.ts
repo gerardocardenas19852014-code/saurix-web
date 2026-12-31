@@ -246,7 +246,7 @@ export class CobroComponent implements OnInit, OnDestroy {
   protected readonly cargaPorConfirmar = signal<CargaVenta | null>(null);
   protected readonly ventaEnConsulta = signal<number | null>(null);
 
-  /** 018/019: productos del ticket que no alcanzan en la bodega elegida, sumando los renglones del mismo producto. Se recalcula
+  /** 018/018-B: productos del ticket que no alcanzan en la bodega elegida, sumando los renglones del mismo producto. Se recalcula
    *  al cambiar la bodega, las cantidades o la existencia. */
   private readonly faltantes = computed(() => {
     const pedidas = new Map<number, number>();
@@ -617,7 +617,7 @@ export class CobroComponent implements OnInit, OnDestroy {
    *  nunca cambiaba qué productos estaban en la página ya traída. */
   protected cambiarBodegaVenta(id: number): void {
     this.bodegaVentaId.set(id);
-    // 019: todo el ticket se surte de la bodega elegida; antes, lo ya agregado se descontaba de la anterior sin decirlo. Los
+    // 018-B: todo el ticket se surte de la bodega elegida; antes, lo ya agregado se descontaba de la anterior sin decirlo. Los
     // servicios y las ventas simples no llevan bodega.
     this.carrito.update((l) => l.map((i) => (i.bodegaId !== null ? { ...i, bodegaId: id } : i)));
     this.buscarProductos(true);
@@ -1297,7 +1297,7 @@ export class CobroComponent implements OnInit, OnDestroy {
       return;
     }
     if (this.cotizacionOrigen()?.convertidaEn) return; // 018: ya se vendió; el ticket muestra la venta
-    // 019: no se cobra lo que no hay en la bodega elegida. El servidor lo valida cuando el producto está dado de alta en esa
+    // 018-B: no se cobra lo que no hay en la bodega elegida. El servidor lo valida cuando el producto está dado de alta en esa
     // bodega; si nunca ha estado ahí no tiene contra qué comparar, por eso se detiene aquí, con la existencia recién leída.
     if (this.faltantes().length > 0) {
       await this.refrescarExistencias(this.faltantes().map((f) => f.id));

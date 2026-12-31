@@ -68,6 +68,7 @@
 }
 
 .pos-tile {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -84,7 +85,7 @@
 .pos-tile:hover { border-color: var(--accent); background: var(--accent-soft); }
 .pos-tile:active { transform: scale(0.97); }
 
-.pos-tile-nombre { font-weight: 600; font-size: 13.5px; line-height: 1.3; }
+.pos-tile-nombre { max-width: 100%; font-weight: 600; font-size: 13.5px; line-height: 1.3; overflow-wrap: anywhere; }
 .pos-tile-precio { font-size: 13px; color: var(--accent-texto); font-weight: 700; }
 .pos-tile-existencia { font-size: 11px; color: var(--ink-soft); }
 .pos-tile-existencia-baja { color: var(--danger-texto); font-weight: 700; }
@@ -164,8 +165,12 @@
 .pos-ticket-item-descuento input {
   width: 46px; /* 018: cabe «28.47» completo */
   appearance: textfield;
-  padding: 2px 4px;
-  font-size: 11.5px;
+  padding: 3px 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper-raised);
+  color: var(--text-strong);
+  font: inherit;
   text-align: right;
 }
 
@@ -303,8 +308,17 @@
   display: none; // solo aparece en el media query de celular, abajo
 }
 
+// 019: con zoom de 150 % o en laptop chica, «Venta simple» quedaba debajo del ticket.
+@media (max-width: 1100px) {
+  .pos-toolbar { flex-wrap: wrap; }
+  .pos-buscador { flex: 1 1 100%; }
+  .pos-toolbar app-escaneo-codigo { flex: 1 1 170px; min-width: 0; }
+}
+
 @media (max-width: 860px) {
-  .pos-layout { flex-direction: column; }
+  // 019: sin «stretch» el catálogo medía lo que su contenido: un solo nombre largo sin espacios (un SKU) ensanchaba todas las
+  // tarjetas fuera de la pantalla y dejaba la ventana en blanco.
+  .pos-layout { flex-direction: column; align-items: stretch; }
 
   // El catálogo se ve primero; el ticket ya NO se apila visible en la
   // página (antes: order: -1 + siempre presente) — ahora vive solo
@@ -319,7 +333,7 @@
 
   // Mandato 90.3: dos tarjetas por fila siempre que el ancho lo permita
   // (ver el fallback a una columna más abajo, para pantallas muy angostas).
-  .pos-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .pos-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 
   // Tarjeta de producto con indicador de cantidad + stepper -/+ (Mandato
   // 90.3): aquí SÍ se muestran (en escritorio quedan en display:none, ver
@@ -395,7 +409,7 @@
   // mandato) para que la tarjeta -- ahora con más contenido -- no se
   // comprima de más.
   @media (max-width: 360px) {
-    .pos-grid { grid-template-columns: 1fr; }
+    .pos-grid { grid-template-columns: minmax(0, 1fr); }
   }
 
   .pos-ticket-boton-movil {
@@ -442,7 +456,7 @@
   .pos-ticket-box-movil {
     max-width: 480px;
     width: 92%;
-    max-height: 86vh;
+    max-height: min(86dvh, var(--alto-ventana));
     padding-bottom: calc(26px + env(safe-area-inset-bottom));
   }
   .pos-ticket-movil-header {
@@ -457,6 +471,10 @@
   // dos renglones en vez de apretarse.
   .pos-toolbar { flex-wrap: wrap; }
   .pos-buscador { flex: 1 1 100%; }
+  .metodo-pago-tarjetas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pos-qty-btn { width: 38px; height: 38px; }
+  .pos-ticket-item-descuento input { width: 56px; min-height: 36px; font-size: 14px; }
+  .pos-toolbar app-escaneo-codigo { flex: 1 1 170px; min-width: 0; }
 
   // Fase 6 (2026-11, auditoría de Tickets): los 3 botones de compartir
   // (WhatsApp/PDF/Correo) usan .btn-secondary.small, que en TODA la app

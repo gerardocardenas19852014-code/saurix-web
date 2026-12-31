@@ -3,8 +3,16 @@
   gap: 8px;
   align-items: center;
 
+  /* 019: sin estilo propio se veía como un campo de otro sistema junto al buscador. */
   input {
     flex: 1;
+    min-width: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--paper-raised);
+    color: var(--text-strong);
+    font: 400 14px 'Montserrat', sans-serif;
   }
 }
 

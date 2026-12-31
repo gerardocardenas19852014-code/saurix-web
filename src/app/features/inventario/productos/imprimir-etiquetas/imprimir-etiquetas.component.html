@@ -8,14 +8,19 @@
       />
     } @else {
     <div class="etiquetas-header">
-      <div>
+      <div class="etiquetas-titulo">
         <h3>Imprimir etiquetas</h3>
-        <p class="hint" style="margin:2px 0 0;">
+        <p class="hint etiquetas-solo-movil" style="margin:2px 0 0;">Elige los productos y cuántas copias. El papel y el tamaño van en el siguiente paso.</p>
+        <p class="hint etiquetas-solo-escritorio" style="margin:2px 0 0;">
           Elige los productos (solo los que tienen código/SKU) y cuántas copias de cada etiqueta necesitas.
           El papel, el tamaño, el tipo de código (barras o QR) y qué información mostrar se eligen en el siguiente paso.
         </p>
       </div>
       <div class="etiquetas-header-acciones">
+        <span class="etiquetas-total etiquetas-solo-movil" aria-live="polite">
+          <strong>{{ totalProductosSeleccionados() }}</strong> producto{{ totalProductosSeleccionados() === 1 ? '' : 's' }} ·
+          <strong>{{ totalEtiquetas() }}</strong> etiqueta{{ totalEtiquetas() === 1 ? '' : 's' }}
+        </span>
         <button type="button" class="btn-secondary" [disabled]="imprimiendo()" (click)="cerrar.emit()">Cancelar</button>
         <button type="button" class="btn-primary" [disabled]="imprimiendo() || totalProductosSeleccionados() === 0" (click)="confirmarImpresion()">
           @if (imprimiendo()) {
@@ -27,7 +32,8 @@
       </div>
     </div>
 
-    <div class="grid-filter" style="margin-bottom:12px;">
+    <div class="etiquetas-cuerpo">
+    <div class="grid-filter etiquetas-filtros">
       <input
         type="search"
         placeholder="Buscar por nombre o código…"
@@ -58,9 +64,13 @@
         </span>
       }
       <div class="etiquetas-herramientas-botones">
+        <label class="etiquetas-pagina-completa etiquetas-solo-tarjetas">
+          <input type="checkbox" [checked]="estadoCheckPagina() === 'todos'" [indeterminate]="estadoCheckPagina() === 'algunos'" [disabled]="filas().length === 0" (change)="toggleSeleccionPagina()" />
+          Seleccionar esta página
+        </label>
         @if (totalFiltrado() > 0 && !(modoSeleccion() === 'todos-filtrados')) {
           <button type="button" class="btn-secondary small" (click)="seleccionarTodosLosResultados()">
-            Seleccionar los {{ totalFiltrado() }} resultados filtrados
+            Seleccionar los {{ totalFiltrado() }} <span class="etiquetas-solo-escritorio">resultados </span>filtrados
           </button>
         }
         @if (modoSeleccion() !== 'ninguno') {
@@ -73,13 +83,14 @@
       <p class="hint" style="margin:-4px 0 12px;">Buscando…</p>
     }
 
-    <div class="grid-table-scroll" style="max-height:360px;">
-      <table class="grid-table">
+    <div class="grid-table-scroll etiquetas-lista">
+      <table class="grid-table etiquetas-tabla">
         <thead>
           <tr>
             <th>
               <input
                 type="checkbox"
+                aria-label="Seleccionar esta página"
                 [checked]="estadoCheckPagina() === 'todos'"
                 [indeterminate]="estadoCheckPagina() === 'algunos'"
                 [disabled]="filas().length === 0"
@@ -95,26 +106,31 @@
         </thead>
         <tbody>
           @for (p of filas(); track p.id) {
-            <tr>
-              <td data-label="Seleccionar">
+            <tr [class.is-selected]="estaSeleccionado(p.id)">
+              <td class="et-check">
+                <label>
                 <input
                   type="checkbox"
+                  [attr.aria-label]="'Seleccionar ' + p.nombre"
                   [checked]="estaSeleccionado(p.id)"
                   [disabled]="!p.codigo"
                   [title]="!p.codigo ? 'Este producto no tiene código — no se puede imprimir etiqueta.' : ''"
                   (change)="toggleSeleccion(p)"
                 />
+                </label>
               </td>
-              <td data-label="Código">{{ p.codigo || 'Sin código' }}</td>
-              <td data-label="Producto">{{ p.nombre }}</td>
-              <td data-label="Categoría">{{ nombreCategoria(p.categoriaProductoId) }}</td>
-              <td data-label="Precio">{{ formatMoneda(p.precioUnitario) }}</td>
-              <td data-label="Copias">
+              <td class="et-codigo">{{ p.codigo || 'Sin código' }}</td>
+              <td class="et-nombre">{{ p.nombre }}</td>
+              <td class="et-categoria">{{ nombreCategoria(p.categoriaProductoId) }}</td>
+              <td class="et-precio">{{ formatMoneda(p.precioUnitario) }}</td>
+              <td class="et-copias" data-label="Copias">
                 @if (estaSeleccionado(p.id)) {
                   <input
                     type="number"
                     step="1"
                     min="1"
+                    inputmode="numeric"
+                    [attr.aria-label]="'Copias de ' + p.nombre"
                     class="precio-lista-input"
                     style="width:70px;"
                     [value]="copiasDe(p.id)"
@@ -132,7 +148,7 @@
       </table>
     </div>
 
-    <div class="grid-paginador" style="display:flex; align-items:center; justify-content:flex-end; gap:12px; margin:10px 0;">
+    <div class="grid-paginador etiquetas-paginador">
       <span class="hint">Página {{ pagina() }} de {{ totalPaginas() }} — {{ totalFiltrado() }} producto(s)</span>
       <button type="button" class="btn-secondary small" [disabled]="pagina() <= 1 || cargando()" (click)="irAPaginaAnterior()">← Anterior</button>
       <button type="button" class="btn-secondary small" [disabled]="pagina() >= totalPaginas() || cargando()" (click)="irAPaginaSiguiente()">Siguiente →</button>
@@ -146,6 +162,7 @@
             type="number"
             step="1"
             min="1"
+            inputmode="numeric"
             class="precio-lista-input"
             [value]="copiasGlobalTexto()"
             (input)="copiasGlobalTexto.set($any($event.target).value)"
@@ -153,10 +170,11 @@
         </label>
         <button type="button" class="btn-secondary small" (click)="aplicarCopiasGlobales()">Aplicar a seleccionados</button>
       </div>
-      <span class="hint">
+      <span class="hint etiquetas-solo-escritorio">
         {{ totalProductosSeleccionados() }} producto{{ totalProductosSeleccionados() === 1 ? '' : 's' }} seleccionado{{ totalProductosSeleccionados() === 1 ? '' : 's' }}
         · {{ totalEtiquetas() }} etiqueta{{ totalEtiquetas() === 1 ? '' : 's' }} en total
       </span>
+    </div>
     </div>
     }
   </div>

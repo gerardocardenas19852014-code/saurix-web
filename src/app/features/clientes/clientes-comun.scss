@@ -32,7 +32,7 @@
   .cf-grid.form-grid-3col, .cf-grid.form-grid-4col { grid-template-columns: 1fr 1fr !important; }
 }
 @media (max-width: 560px) {
-  .cf-caja { width: 100%; max-height: 100vh; border-radius: 0; padding: 14px 14px; }
+  .cf-caja { width: 100%; max-height: calc(100dvh - var(--alto-soporte, 0px)); border-radius: 0; padding: 14px 14px; }
   .cf-grid.form-grid-3col, .cf-grid.form-grid-4col, .cf-grid.form-grid-2col { grid-template-columns: 1fr !important; }
 }
 

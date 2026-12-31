@@ -674,6 +674,8 @@
         Título de la copia
         <input
           type="text"
+          class="campo-compacto"
+          style="width:100%;"
           [value]="draftDuplicar().titulo"
           (input)="draftDuplicar.set({ ...draftDuplicar(), titulo: $any($event.target).value })"
         />

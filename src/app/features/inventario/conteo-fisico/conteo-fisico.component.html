@@ -101,7 +101,10 @@
                     type="number"
                     step="1"
                     min="0"
-                    style="width:90px;"
+                    class="campo-compacto"
+                    inputmode="decimal"
+                    [attr.aria-label]="'Cantidad contada de ' + fila.nombre"
+                    style="width:96px;"
                     [value]="contadoDe(fila)"
                     (input)="actualizarContado(fila, $any($event.target).value)"
                   />
@@ -135,7 +138,7 @@
               @for (c of conflictos(); track c.producto_id) {
                 <tr>
                   <td data-label="Producto">{{ c.nombre }}</td><td data-label="Existencia al contar">{{ c.sistema }}</td><td data-label="Existencia actual">{{ c.actual }}</td>
-                  <td data-label="Tu conteo"><input type="number" min="0" step="any" style="width:90px;" [attr.aria-label]="'Tu conteo de ' + c.nombre" [value]="capturas()[c.producto_id]?.contado ?? ''" (input)="corregirConflicto(c, $any($event.target).value)" /></td>
+                  <td data-label="Tu conteo"><input type="number" min="0" step="any" class="campo-compacto" inputmode="decimal" style="width:96px;" [attr.aria-label]="'Tu conteo de ' + c.nombre" [value]="capturas()[c.producto_id]?.contado ?? ''" (input)="corregirConflicto(c, $any($event.target).value)" /></td>
                 </tr>
               }
             </tbody>

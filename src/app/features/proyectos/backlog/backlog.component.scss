@@ -102,3 +102,12 @@
   text-decoration: none;
   white-space: nowrap;
 }
+
+// 019: en celular el título ocupa su renglón completo y los datos del ticket bajan; antes se salían de la tarjeta.
+@media (max-width: 1100px) {
+  .actividad-item-head { flex-wrap: wrap; }
+  .actividad-item-texto-truncar { flex: 1 0 100%; white-space: normal; overflow-wrap: anywhere; margin: 0; }
+  .actividad-item-meta { flex-wrap: wrap; flex-shrink: 1; margin-left: 0; }
+  .actividades-list.compacta .toolbar-select, .tarjetas-grid .toolbar-select { height: 40px; }
+  .boton-abrir-ticket { min-height: 36px; display: inline-flex; align-items: center; }
+}

@@ -160,6 +160,9 @@
 }
 
 .gantt-bar-texto {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 0.72rem;
   font-weight: 600;
   white-space: nowrap;
@@ -173,4 +176,9 @@
 
 .gantt-leyenda {
   margin-top: 10px;
+}
+
+// 019: en celular la columna de nombres ocupaba casi todo el ancho y no dejaba ver las barras.
+@media (max-width: 640px) {
+  .gantt-row-label { flex-basis: 150px; max-width: 150px; padding: 8px; }
 }

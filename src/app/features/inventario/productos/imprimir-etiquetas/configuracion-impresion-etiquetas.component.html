@@ -44,10 +44,10 @@
         @if (papel() === 'personalizado') {
           <div class="config-etiquetas-medidas">
             <label>Ancho (mm)
-              <input type="number" min="10" step="1" class="precio-lista-input" [value]="papelAnchoPersonalizado()" (input)="papelAnchoPersonalizado.set($any($event.target).value)" />
+              <input type="number" min="10" step="1" class="campo-compacto" [value]="papelAnchoPersonalizado()" (input)="papelAnchoPersonalizado.set($any($event.target).value)" />
             </label>
             <label>Alto (mm)
-              <input type="number" min="10" step="1" class="precio-lista-input" [value]="papelAltoPersonalizado()" (input)="papelAltoPersonalizado.set($any($event.target).value)" />
+              <input type="number" min="10" step="1" class="campo-compacto" [value]="papelAltoPersonalizado()" (input)="papelAltoPersonalizado.set($any($event.target).value)" />
             </label>
           </div>
         }
@@ -76,10 +76,10 @@
         @if (tamanoEtiqueta() === 'personalizada') {
           <div class="config-etiquetas-medidas">
             <label>Ancho (mm)
-              <input type="number" min="10" step="1" class="precio-lista-input" [value]="etiquetaAnchoPersonalizado()" (input)="etiquetaAnchoPersonalizado.set($any($event.target).value)" />
+              <input type="number" min="10" step="1" class="campo-compacto" [value]="etiquetaAnchoPersonalizado()" (input)="etiquetaAnchoPersonalizado.set($any($event.target).value)" />
             </label>
             <label>Alto (mm)
-              <input type="number" min="10" step="1" class="precio-lista-input" [value]="etiquetaAltoPersonalizado()" (input)="etiquetaAltoPersonalizado.set($any($event.target).value)" />
+              <input type="number" min="10" step="1" class="campo-compacto" [value]="etiquetaAltoPersonalizado()" (input)="etiquetaAltoPersonalizado.set($any($event.target).value)" />
             </label>
           </div>
         }

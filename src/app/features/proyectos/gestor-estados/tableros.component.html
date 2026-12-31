@@ -216,13 +216,13 @@
         Decide qué campos del ticket se pueden editar y cuáles son obligatorios cuando el ticket está en esta columna.
       </p>
 
-      <div class="edit-form form-grid-3col" style="margin-bottom: 4px; font-weight: 600;">
+      <div class="edit-form form-grid-3col campos-rejilla" style="margin-bottom: 4px; font-weight: 600;">
         <span>Campo</span>
         <span>Editable</span>
         <span>Obligatorio</span>
       </div>
       @for (campo of camposConfigurables; track campo.clave) {
-        <div class="edit-form form-grid-3col" style="align-items: center; margin-bottom: 2px;">
+        <div class="edit-form form-grid-3col campos-rejilla" style="align-items: center; margin-bottom: 2px;">
           <span>{{ campo.etiqueta }}</span>
           <label class="checkbox-inline">
             <input

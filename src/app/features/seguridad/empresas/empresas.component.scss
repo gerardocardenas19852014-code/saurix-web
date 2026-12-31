@@ -207,7 +207,7 @@
   border-radius: 14px;
   padding: 20px;
   max-width: 90vw;
-  max-height: 90vh;
+  max-height: var(--alto-ventana);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -217,7 +217,7 @@
 
 .foto-producto-lightbox img {
   max-width: 80vw;
-  max-height: 75vh;
+  max-height: calc(var(--alto-ventana) - 60px);
   border-radius: 8px;
   object-fit: contain;
 }

@@ -32,7 +32,7 @@
       <h2>{{ estado()?.abierta ? 'Poner el fondo de caja' : 'Abrir caja' }}</h2>
       <p class="hint">Escribe el efectivo con el que empiezas. Si cobras sin abrirla, Saurix abre la caja sola con fondo de $0.00.</p>
       <div class="caja-fila">
-        <label>Fondo inicial <input type="text" inputmode="decimal" name="fondo" placeholder="0.00" [ngModel]="fondo()" (ngModelChange)="fondo.set($event)" /></label>
+        <label>Fondo inicial <input type="text" class="campo-compacto" inputmode="decimal" name="fondo" placeholder="0.00" [ngModel]="fondo()" (ngModelChange)="fondo.set($event)" /></label>
         <button type="submit" class="btn-primary small" [disabled]="ocupado()">{{ estado()?.abierta ? 'Guardar fondo' : 'Abrir caja' }}</button>
       </div>
     </form>

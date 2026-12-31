@@ -44,6 +44,6 @@
 }
 @media (max-width: 900px) { .full-span-2 { grid-column: 1 / -1; } }
 @media (max-width: 560px) {
-  .cfm-caja, .cfm-caja.cfm-completo { width: 100%; max-height: 100vh; border-radius: 0; padding: 14px; }
+  .cfm-caja, .cfm-caja.cfm-completo { width: 100%; max-height: calc(100dvh - var(--alto-soporte, 0px)); border-radius: 0; padding: 14px; }
   .cfm-grid.form-grid-3col { grid-template-columns: 1fr !important; }
 }

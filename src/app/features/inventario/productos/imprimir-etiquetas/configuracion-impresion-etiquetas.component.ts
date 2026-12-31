@@ -199,6 +199,9 @@ export class ConfiguracionImpresionEtiquetasComponent {
   // elegida; ahora ambas leen de aquí). ─────────────────────────────────────
   protected readonly tipografia = computed<TipografiaEtiqueta>(() => calcularTipografia(this.etiquetaMmActual().alto));
 
+  /** 019: en un celular angosto la muestra no cabe en 320px y se salía del panel. Solo afecta la vista previa, nunca lo impreso. */
+  private readonly anchoMuestraPx = Math.min(320, Math.max(200, window.innerWidth - 64));
+
   /** Escala px/mm de la vista previa -- se recalcula para que la tarjeta de
    *  muestra (a la proporción REAL ancho:alto de la etiqueta elegida, nunca
    *  estirada a 1fr como antes de esta corrección) quepa en el ancho
@@ -209,7 +212,7 @@ export class ConfiguracionImpresionEtiquetasComponent {
     const anchoMm = this.etiquetaMmActual().ancho;
     const columnas = this.columnasGrid();
     if (anchoMm <= 0 || columnas <= 0) return 1;
-    const anchoDisponiblePx = 320;
+    const anchoDisponiblePx = this.anchoMuestraPx;
     const gapPx = 8 * (columnas - 1);
     const escalaQueCabe = (anchoDisponiblePx - gapPx) / (columnas * anchoMm);
     return Math.min(3, Math.max(1, escalaQueCabe));

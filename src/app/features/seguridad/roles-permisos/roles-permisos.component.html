@@ -88,7 +88,7 @@
           <tbody>
             @for (g of gerenciales; track g.nombre) {
               <tr>
-                <td data-label="Permiso"><strong>{{ g.titulo }}</strong><br /><small class="hint">{{ g.ayuda }}{{ esRolAdmin() ? ' El administrador ya lo tiene.' : '' }}</small></td>
+                <td data-label="Permiso"><div><strong>{{ g.titulo }}</strong><br /><small class="hint">{{ g.ayuda }}{{ esRolAdmin() ? ' El administrador ya lo tiene.' : '' }}</small></div></td>
                 <td class="grid-actions-col" data-label="Asignado">
                   <label class="checkbox-inline">
                     <input type="checkbox" [attr.aria-label]="g.titulo" [checked]="tieneGerencial(g.nombre)" [disabled]="esRolAdmin() || guardandoPermisoId() !== null" (change)="alternarGerencial(g.nombre, $any($event.target).checked)" />

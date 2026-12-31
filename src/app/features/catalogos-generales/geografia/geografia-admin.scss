@@ -47,7 +47,7 @@
 // TODOS los filtros juntos en la siguiente, repartidos a lo ancho (sin selectores aislados ni huecos).
 // En móvil los filtros se reparten de dos en dos y el buscador ocupa su propia fila; sin desplazamiento horizontal.
 .geo-toolbar { align-items: flex-end; gap: 10px 14px; }
-.geo-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 0 0 auto; }
+.geo-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 0 1 auto; max-width: 100%; }
 .geo-filtros { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 10px; flex: 1 1 480px; min-width: 0; }
 .geo-muchos .geo-filtros { flex-basis: 100%; }
 .geo-filtro { display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; color: var(--ink-soft); min-width: 0; flex: 1 1 115px; }

@@ -1310,7 +1310,7 @@ button:disabled.btn-primary, button:disabled.btn-secondary, button:disabled.btn-
    con varias vueltas de ajustes de posición que no lo arreglaban porque el
    elemento nunca llegó a pintarse). Con "sx-toast" en vez de "toast" ya no
    hay forma de que ese selector de Bootstrap lo alcance. */
-.sx-toast-contenedor { position: fixed; top: 76px; right: 24px; z-index: 500; display: flex; flex-direction: column; gap: 10px; align-items: flex-end; width: max-content; max-width: min(420px, calc(100vw - 32px)); }
+.sx-toast-contenedor { position: fixed; top: calc(var(--alto-soporte, 0px) + 76px); right: 24px; z-index: 500; display: flex; flex-direction: column; gap: 10px; align-items: flex-end; width: max-content; max-width: min(420px, calc(100vw - 32px)); }
 .sx-toast { display: flex; align-items: center; gap: 12px; width: max-content; max-width: 100%; padding: 14px 20px; border-radius: 999px; font-family: 'Montserrat', sans-serif; font-size: 14px; font-weight: 600; color: #fff; box-shadow: 0 12px 28px -10px rgba(0, 0, 0, .45); animation: toast-entrada .2s ease; }
 @keyframes toast-entrada { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
 .sx-toast--exito { background: #256b3f; }
@@ -1319,10 +1319,10 @@ button:disabled.btn-primary, button:disabled.btn-secondary, button:disabled.btn-
 .sx-toast--advertencia { background: var(--amber-fondo); }
 .sx-toast__cerrar { background: none; border: none; color: inherit; font-size: 16px; cursor: pointer; line-height: 1; margin-left: auto; opacity: .85; flex-shrink: 0; }
 .sx-toast__cerrar:hover { opacity: 1; }
-@media (max-width: 640px) { .sx-toast-contenedor { top: 12px; right: 12px; left: 12px; max-width: none; align-items: stretch; } }
+@media (max-width: 640px) { .sx-toast-contenedor { top: calc(var(--alto-soporte, 0px) + 12px); right: 12px; left: 12px; width: auto; max-width: none; align-items: stretch; } }
 
 .modal-overlay { position: fixed; inset: var(--alto-soporte, 0px) 0 0; background: rgba(13, 27, 42, .55); display: flex; align-items: center; justify-content: center; z-index: 300; }
-.modal-box { background: var(--paper-raised); border-radius: 14px; padding: 26px 28px; max-width: 400px; width: 90%; max-height: 90vh; overflow-y: auto; box-shadow: 0 24px 48px -16px rgba(0, 0, 0, .4); }
+.modal-box { background: var(--paper-raised); border-radius: 14px; padding: 26px 28px; max-width: 400px; width: 90%; max-height: var(--alto-ventana); overflow-y: auto; box-shadow: 0 24px 48px -16px rgba(0, 0, 0, .4); }
 .modal-box h3 { font-family: 'Montserrat', sans-serif; font-weight: 700; color: var(--heading-navy); font-size: 20px; margin: 0 0 10px; }
 .modal-box p { color: var(--ink-soft); font-size: 14px; line-height: 1.5; margin: 0 0 22px; }
 
@@ -1341,7 +1341,7 @@ button:disabled.btn-primary, button:disabled.btn-secondary, button:disabled.btn-
    de este wrapper) nunca queda dentro de un contenedor con overflow recortado. */
 .modal-box.ticket-detalle-box { display: flex; flex-direction: column; overflow: hidden; }
 .ticket-detalle-cuerpo { flex: 1 1 auto; overflow-y: auto; min-height: 0; }
-.modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
 
 .empty-state-block { text-align: center; padding: 32px 20px; display: flex; flex-direction: column; align-items: center; gap: 14px; color: var(--ink-soft); font-size: 14px; }
 .empty-state-block p { margin: 0; }
@@ -1352,7 +1352,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .ai-fab:active { cursor: grabbing; }
 .ai-fab:hover { transform: translateY(-2px); }
 .ai-fab.is-open { background: var(--amber); }
-.ai-panel { position: fixed; right: 24px; bottom: 90px; width: 360px; max-width: calc(100vw - 32px); height: 480px; max-height: calc(100vh - 130px); background: var(--paper-raised); border-radius: 16px; box-shadow: 0 24px 60px -18px rgba(13, 27, 42, .45); display: flex; flex-direction: column; overflow: hidden; z-index: 250; opacity: 0; pointer-events: none; transform: translateY(12px); transition: opacity .16s ease, transform .16s ease; }
+.ai-panel { position: fixed; right: 24px; bottom: 90px; width: 360px; max-width: calc(100vw - 32px); height: 480px; max-height: calc(100dvh - var(--alto-soporte, 0px) - 130px); background: var(--paper-raised); border-radius: 16px; box-shadow: 0 24px 60px -18px rgba(13, 27, 42, .45); display: flex; flex-direction: column; overflow: hidden; z-index: 250; opacity: 0; pointer-events: none; transform: translateY(12px); transition: opacity .16s ease, transform .16s ease; }
 .ai-panel.is-open { opacity: 1; pointer-events: auto; transform: translateY(0); }
 .ai-panel-header { background: var(--ink); color: #fff; padding: 14px 16px; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; font-family: 'Montserrat', sans-serif; }
 .ai-panel-header strong { display: block; font-size: 14px; }
@@ -1374,7 +1374,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .ai-msg-enlace[href]:hover { border-bottom-color: currentColor; }
 .ai-msg-enlace-sin-ruta { cursor: default; }
 .ai-panel-inputrow { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--line); background: var(--paper-raised); }
-.ai-panel-inputrow input { flex: 1; padding: 9px 12px; border: 1px solid var(--line); border-radius: 20px; font-family: inherit; font-size: 13px; }
+.ai-panel-inputrow input { flex: 1; min-width: 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: 20px; font-family: inherit; font-size: 13px; }
 .ai-panel-inputrow input:focus { outline: 2px solid var(--amber); outline-offset: 1px; }
 @media (max-width: 460px) {
   .ai-panel { right: 16px; left: 16px; width: auto; bottom: 82px; }
@@ -2425,6 +2425,12 @@ html:has(app-catalogo-tienda) { scroll-padding: 130px 0 84px; }
 /* La franja y la etiqueta «NUBE» son para el personal de Saurix: al cliente de la tienda no le dicen nada y tapaban el
  * encabezado. En modo soporte se conservan. */
 body:has(> app-root app-catalogo-tienda) :is(.ambiente-franja, .ambiente-etiqueta):not(.soporte) { display: none; }
+/* 019: con soporte activo la etiqueta tapaba el teléfono y el carrito de la tienda; va abajo, detrás de la barra y las ventanas. */
+body:has(> app-root app-catalogo-tienda) .ambiente-etiqueta.soporte {
+  top: auto; bottom: calc(84px + env(safe-area-inset-bottom)); left: 12px; transform: none; z-index: 790; padding: 4px 6px 4px 12px; border-radius: 999px;
+  .ambiente-salir { min-height: 32px; padding: 2px 12px; }
+}
+@media (min-width: 1024px) { body:has(> app-root app-catalogo-tienda) .ambiente-etiqueta.soporte { bottom: 16px; } }
 
 .tienda-raiz {
   display: block;
@@ -2839,6 +2845,7 @@ body:has(> app-root app-catalogo-tienda) :is(.ambiente-franja, .ambiente-etiquet
     -webkit-box-orient: vertical;
   }
 
+  .tienda-carrito-botones { flex-wrap: wrap; }
   .tienda-carrito-botones .tienda-enviar-boton { font-size: 0.95rem; padding: 10px 8px; white-space: nowrap; }
 
   .tienda-resultados-opciones { width: 100%; justify-content: space-between; }
@@ -2862,3 +2869,111 @@ body { padding-top: var(--alto-soporte, 0px); }
 /* Estas dos ventanas llegan al borde: sin la franja reservada para la barra de desplazamiento. */
 html:has(app-login, app-modulos) { scrollbar-gutter: auto; }
 @media print { body { padding-top: 0; } }
+
+/* ══ 019 · Estándar responsivo (SAURIX-RES-001) ══ Una sola base para todas las ventanas; lo particular vive en cada componente.
+   Tres casos: celular (≤ 640px, o acostado: ≤ 500px de alto), menú arriba (≤ 860px) y escritorio, que no cambia. */
+:root {
+  /* Alto máximo de una ventana: lo visible de verdad (barras del navegador móvil) menos la franja de soporte. */
+  --alto-ventana: min(90dvh, calc(100dvh - var(--alto-soporte, 0px) - 16px));
+}
+/* Un SKU o correo largo sin espacios baja de renglón en vez de salirse de su caja. */
+body { overflow-wrap: break-word; }
+button, th { overflow-wrap: normal; }
+/* Campo chico dentro de una fila o tarjeta (cantidades, medidas, importes) con el aspecto de los demás. */
+.campo-compacto {
+  width: 100px; min-height: 36px; padding: 6px 10px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--paper-raised); color: var(--text-strong); font: 400 14px 'Montserrat', sans-serif;
+}
+.campo-compacto:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.edit-form input[type=tel], .edit-form input[type=url] {
+  width: 100%; padding: 10px 12px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--paper-raised); color: var(--text-strong); font: 400 15px 'Montserrat', sans-serif;
+}
+/* Bootstrap pintaba de azul el botón deshabilitado de algunos formularios. */
+.btn-primary:disabled { background: var(--client-fondo); border-color: var(--client-fondo); }
+
+/* Tableta y laptop chica: los filtros bajan de renglón; en uno solo se salían de la tarjeta. */
+@media (max-width: 1180px) {
+  .grid-toolbar .grid-filter { flex: 1 1 auto; flex-wrap: wrap; max-width: 100%; }
+}
+
+@media (max-width: 860px), (max-height: 500px) {
+  /* El botón flotante del asistente nunca queda encima del último renglón. */
+  .content { padding-bottom: 104px; }
+
+  /* Áreas táctiles */
+  .btn-primary, .btn-secondary, .btn-danger { min-height: 40px; }
+  label.btn-primary, label.btn-secondary { display: inline-flex; align-items: center; }
+  .toolbar-btn, .toolbar-icon-button, .toolbar-select, .form-control.pill-control, .grid-filter input:not([type='checkbox']) { height: 40px; }
+  .toolbar-icon-button { width: 40px; }
+  .grid-pagination button { min-height: 40px; min-width: 44px; padding: 4px 14px; }
+  .grid-paginador button { min-height: 40px; }
+  .grid-sort-button { min-height: 32px; }
+  .grid-action-icon { width: 40px; height: 40px; }
+  .kanban-move-btn { width: 36px; height: 36px; }
+  .kanban-card-title { padding: 6px 0; margin-bottom: 6px; }
+  .campo-compacto { min-height: 40px; }
+  .pos-ticket-item-quitar { min-width: 32px; min-height: 36px; }
+  .btn-favorito-inline { min-width: 40px; min-height: 40px; }
+  .toc-titulo-toggle { min-height: 36px; }
+  .tab-more-item { min-width: 36px; }
+  .ai-panel-close { min-width: 40px; min-height: 40px; }
+  /* En Cobro la barra «Ver ticket» ocupa la orilla de abajo: el asistente sube para no quedar detrás. */
+  body:has(.pos-ticket-boton-movil) .ai-fab { bottom: calc(92px + env(safe-area-inset-bottom)); }
+  .status-manager-actions button, .tab-more-item { min-height: 36px; }
+  .sx-toast__cerrar { min-width: 36px; min-height: 36px; margin: -8px -8px -8px auto; font-size: 20px; }
+}
+
+@media (max-width: 640px), (max-height: 500px) {
+  .modal-box { padding: 18px 16px; }
+  /* Ticket: con poco alto el encabezado se comía las pestañas; aquí se desplaza la ventana completa. */
+  .modal-box.ticket-detalle-box { overflow-y: auto; }
+  .ticket-detalle-cuerpo { flex: 0 0 auto; overflow: visible; }
+  .modal-box.ticket-detalle-box > * { flex-shrink: 0; }
+}
+
+@media (max-width: 640px) {
+  .modal-box { width: calc(100% - 20px); }
+  .modal-actions > button { flex: 1 1 auto; }
+
+  /* La lista en tarjetas crece con la página: con un alto máximo se desbordaba sobre la paginación y los botones de abajo. */
+  .grid-table-scroll { max-height: none; min-height: 0; }
+  .grid-table td { overflow-wrap: anywhere; }
+  .grid-table td > * { max-width: 100%; }
+  .grid-table td > :not(button) { min-width: 0; }
+  .grid-actions-inner { flex-wrap: wrap; }
+  .grid-badge { white-space: normal; }
+  /* Celda de acciones sin etiqueta: los botones van juntos a la derecha, no repartidos en las orillas. */
+  .grid-table td:has(> button + button) { justify-content: flex-end; flex-wrap: wrap; }
+  .grid-table td:has(> button + button)::before { margin-right: auto; }
+
+  .toolbar-group { flex-wrap: wrap; }
+  .toolbar-group button, .page-actions button, .grid-toolbar button { white-space: nowrap; }
+  .grid-toolbar .toolbar-select { max-width: 100%; }
+  .status-manager-actions { flex: 1 0 100%; flex-wrap: wrap; margin-left: 0; }
+
+  /* Menú «Más» de las pestañas: colgaba de su botón y se cortaba en la orilla de la ventana. */
+  .tab-bar:has(.tab-more-wrap) { position: relative; }
+  .tab-more-wrap { position: static; }
+  .tab-more-menu { left: 0; right: 0; }
+
+  /* Tabla dentro de un documento: se desplaza ella, no la página. */
+  .page-body table { display: block; max-width: 100%; overflow-x: auto; }
+  .page-body { padding: 18px 16px; }
+
+  /* Renglón del ticket: el nombre arriba y los controles abajo; juntos dejaban el nombre en una columna de tres letras. */
+  .pos-ticket-item:has(> .pos-ticket-item-cantidad) { flex-wrap: wrap; .pos-ticket-item-info { flex: 1 0 100%; } .pos-ticket-item-subtotal { margin-left: auto; } }
+
+  .grid-paginador { flex-wrap: wrap; justify-content: space-between !important; gap: 8px !important; }
+  .grid-paginador > .hint { flex: 1 0 100%; margin: 0; text-align: center; }
+  .grid-paginador > button { flex: 1 1 0; }
+  .grid-footer { justify-content: center; }
+  .grid-pagination { flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .grid-pagination button { white-space: nowrap; }
+  .panel-head h2 { flex-wrap: wrap; overflow-wrap: anywhere; }
+}
+
+/* iPhone acerca la página al tocar un campo con letra menor a 16px y deja la ventana desplazada. */
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 860px) { input, select, textarea { font-size: 16px !important; } }
+}

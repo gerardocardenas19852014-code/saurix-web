@@ -60,7 +60,9 @@
               min="0"
               [max]="disponibleParaDevolver(item)"
               step="1"
-              style="width: 64px;"
+              class="campo-compacto"
+              inputmode="numeric"
+              style="width: 76px;"
               [value]="cantidadDevolucion(item.id)"
               (input)="actualizarCantidadDevolucion(item, $any($event.target).value)"
             />

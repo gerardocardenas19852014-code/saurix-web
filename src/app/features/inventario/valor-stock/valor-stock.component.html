@@ -210,7 +210,10 @@
         type="number"
         step="1"
         min="1"
-        style="width:70px; display:inline-block;"
+        class="campo-compacto"
+        inputmode="numeric"
+        aria-label="Días sin movimiento"
+        style="width:76px; display:inline-block;"
         [value]="umbralDias()"
         (change)="cambiarUmbralDias(+$any($event.target).value || 1)"
       />

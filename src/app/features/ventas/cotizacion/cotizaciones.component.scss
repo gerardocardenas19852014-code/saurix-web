@@ -16,7 +16,9 @@
 }
 .modal-box-cotizacion-nueva .modal-actions {
   position: sticky;
-  bottom: 0;
+  bottom: -26px; // 019: la ventana tiene 26px de relleno abajo y por ahí se asomaba el formulario detrás de los botones
+  margin-bottom: -26px;
+  padding-bottom: 18px;
   background: var(--paper-raised);
   padding-top: 14px;
   margin-top: auto;

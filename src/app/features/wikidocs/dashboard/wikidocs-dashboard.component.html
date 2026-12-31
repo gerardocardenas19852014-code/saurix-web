@@ -50,7 +50,7 @@
           <thead><tr><th>Tipo de sistema</th><th>Documentos activos</th></tr></thead>
           <tbody>
             @for (fila of distribucionSistema(); track fila.tipoSistemaId) {
-              <tr><td>{{ fila.nombre }}</td><td>{{ fila.totalDocumentos }}</td></tr>
+              <tr><td data-label="Tipo de sistema">{{ fila.nombre }}</td><td data-label="Documentos activos">{{ fila.totalDocumentos }}</td></tr>
             }
           </tbody>
         </table>
@@ -67,7 +67,7 @@
           <thead><tr><th>Categoría</th><th>Documentos activos</th></tr></thead>
           <tbody>
             @for (fila of distribucionCategoria(); track fila.categoriaId) {
-              <tr><td>{{ fila.nombre }}</td><td>{{ fila.totalDocumentos }}</td></tr>
+              <tr><td data-label="Categoría">{{ fila.nombre }}</td><td data-label="Documentos activos">{{ fila.totalDocumentos }}</td></tr>
             }
           </tbody>
         </table>
@@ -88,8 +88,8 @@
           <tbody>
             @for (doc of ultimosActualizados(); track doc.id) {
               <tr>
-                <td><a routerLink="/wikidocs/documentos" [queryParams]="{ documento: doc.id }">{{ doc.titulo }}</a></td>
-                <td>{{ (doc.fechaModificacion || doc.fechaCreacion) | date: 'short' }}</td>
+                <td data-label="Título"><a routerLink="/wikidocs/documentos" [queryParams]="{ documento: doc.id }">{{ doc.titulo }}</a></td>
+                <td data-label="Actualizado">{{ (doc.fechaModificacion || doc.fechaCreacion) | date: 'short' }}</td>
               </tr>
             }
           </tbody>
@@ -108,8 +108,8 @@
           <tbody>
             @for (fav of favoritosRecientes(); track fav.documentoId) {
               <tr>
-                <td><a routerLink="/wikidocs/documentos" [queryParams]="{ documento: fav.documentoId }">{{ fav.titulo }}</a></td>
-                <td>{{ fav.marcadoEn | date: 'short' }}</td>
+                <td data-label="Título"><a routerLink="/wikidocs/documentos" [queryParams]="{ documento: fav.documentoId }">{{ fav.titulo }}</a></td>
+                <td data-label="Marcado">{{ fav.marcadoEn | date: 'short' }}</td>
               </tr>
             }
           </tbody>

@@ -146,10 +146,8 @@
           (valueChange)="filtroBodegaId.set(+($event ?? 0))"
         />
       </div>
-      <span class="hint" style="margin:0; flex-shrink:0;">Desde</span>
-      <input type="date" [value]="filtroDesde()" (change)="filtroDesde.set($any($event.target).value)" />
-      <span class="hint" style="margin:0; flex-shrink:0;">Hasta</span>
-      <input type="date" [value]="filtroHasta()" (change)="filtroHasta.set($any($event.target).value)" />
+      <label class="grid-filter-fecha-label">Desde <input type="date" [value]="filtroDesde()" (change)="filtroDesde.set($any($event.target).value)" /></label>
+      <label class="grid-filter-fecha-label">Hasta <input type="date" [value]="filtroHasta()" (change)="filtroHasta.set($any($event.target).value)" /></label>
     </div>
   </div>
 

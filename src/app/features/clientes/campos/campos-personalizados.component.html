@@ -45,19 +45,19 @@
       <tbody>
         @for (c of visibles(); track c.id) {
           <tr>
-            <td>{{ c.orden }}</td>
-            <td><code>{{ c.clave }}</code></td>
-            <td>{{ c.nombre }}</td>
-            <td>{{ etiquetasTipo[c.tipo] }}</td>
-            <td>{{ c.alcance === 'ambos' ? 'Cliente y prospecto' : c.alcance === 'cliente' ? 'Cliente' : 'Prospecto' }}</td>
-            <td>{{ c.obligatorio ? 'Sí' : 'No' }}</td>
-            <td>{{ c.visible_ficha ? 'Sí' : 'No' }}</td>
-            <td>{{ c.visible_grid ? 'Sí' : 'No' }}</td>
-            <td>{{ c.filtrable ? 'Sí' : 'No' }}</td>
-            <td>{{ resumenOpciones(c) }}</td>
-            <td><span class="grid-badge" [class.grid-badge-success]="c.activo" [class.grid-badge-muted]="!c.activo">{{ c.activo ? 'Sí' : 'No' }}</span></td>
+            <td data-label="Orden">{{ c.orden }}</td>
+            <td data-label="Clave"><code>{{ c.clave }}</code></td>
+            <td data-label="Nombre">{{ c.nombre }}</td>
+            <td data-label="Tipo">{{ etiquetasTipo[c.tipo] }}</td>
+            <td data-label="Alcance">{{ c.alcance === 'ambos' ? 'Cliente y prospecto' : c.alcance === 'cliente' ? 'Cliente' : 'Prospecto' }}</td>
+            <td data-label="Obligatorio">{{ c.obligatorio ? 'Sí' : 'No' }}</td>
+            <td data-label="Ficha">{{ c.visible_ficha ? 'Sí' : 'No' }}</td>
+            <td data-label="Grid">{{ c.visible_grid ? 'Sí' : 'No' }}</td>
+            <td data-label="Filtrable">{{ c.filtrable ? 'Sí' : 'No' }}</td>
+            <td data-label="Opciones">{{ resumenOpciones(c) }}</td>
+            <td data-label="Activo"><span class="grid-badge" [class.grid-badge-success]="c.activo" [class.grid-badge-muted]="!c.activo">{{ c.activo ? 'Sí' : 'No' }}</span></td>
             @if (ctx.esAdmin) {
-              <td style="white-space:nowrap;">
+              <td data-label="Acciones" style="white-space:nowrap;">
                 <button type="button" class="grid-action-btn grid-action-icon" title="Editar" aria-label="Editar" (click)="editar(c)">✏️</button>
                 <button type="button" class="grid-action-btn grid-action-icon" [title]="c.activo ? 'Desactivar' : 'Reactivar'" (click)="porCambiarEstado.set(c)">{{ c.activo ? '🚫' : '✅' }}</button>
               </td>

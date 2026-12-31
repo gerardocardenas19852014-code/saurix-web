@@ -6,7 +6,7 @@
      (nunca se descarga el catálogo completo — ver buscarProductosRemoto() en
      kardex.component.ts) y NADA del kardex se consulta hasta elegir uno. -->
 <div class="board-filters" style="margin:18px 0;">
-  <label class="board-filter-field" style="min-width:320px;">
+  <label class="board-filter-field" style="min-width:min(320px, 100%);">
     Producto
     <app-select-buscable
       [busquedaRemota]="buscarProductosRemoto"

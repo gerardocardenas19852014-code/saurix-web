@@ -1,6 +1,7 @@
 // Mandato 91.4 — ficha integral: encabezado compacto y datos en rejilla fluida.
 .cf-ficha-encabezado { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 10px; }
 .cf-ficha-titulo { flex: 1 1 280px; min-width: 0; }
+@media (max-width: 640px) { .cf-ficha-encabezado { align-items: flex-start; } .cf-ficha-titulo { flex: 1 1 0; } .cf-ficha-titulo h1 { font-size: 19px; } .cf-ficha-acciones { flex: 1 0 100%; } }
 .cf-ficha-titulo h1 { font-family: 'Montserrat', sans-serif; font-size: 22px; color: var(--heading-navy); margin: 0 0 4px; overflow-wrap: anywhere; }
 .cf-ficha-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .cf-ficha-acciones { display: flex; gap: 8px; flex-wrap: wrap; }

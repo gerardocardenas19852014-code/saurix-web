@@ -85,7 +85,7 @@
       <h3>{{ sprintEditando() ? 'Editar sprint' : 'Nuevo sprint' }}</h3>
       <div class="edit-form form-grid-2col" style="margin-bottom: 18px;">
         <label class="full-span">
-          Nombre <b>*</b>
+          <span>Nombre <b>*</b></span>
           <input type="text" class="form-control" formControlName="nombre" placeholder="Ej. Sprint 1" />
         </label>
         <label class="full-span">
@@ -404,6 +404,7 @@
       </div>
       <input
         type="search"
+        class="form-control pill-control"
         placeholder="Folio, folio interno o título… (varios con coma)"
         style="max-width: 320px;"
         [value]="filtroBacklog()"

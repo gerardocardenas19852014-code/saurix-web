@@ -6,7 +6,10 @@
 
 Preparada el 31 de diciembre de 2026. Sin SQL.
 
-- **Cobro: bodega de venta (019).** Al cambiar la bodega, todo el ticket se descuenta de la nueva; antes, lo ya agregado salía de la anterior. Si algo no alcanza en esa bodega, el ticket lo dice y no deja cobrar.
+- **Celular y tableta (019).** Imprimir etiquetas rediseñada para celular: tarjetas compactas, «Seleccionar esta página», paginación separada y pie con el resumen y las acciones. Las etiquetas impresas no cambian.
+- **Cobro en celular.** Un producto con un código largo sin espacios dejaba la lista en blanco; corregido.
+- **Todas las ventanas.** Revisadas en 19 tamaños: ventanas que quedaban debajo de la franja de soporte, botones y filtros cortados, avisos incompletos, menú de columnas fuera de la pantalla, datos sin etiqueta y botones chicos para el dedo.
+- **Cobro: bodega de venta (018-B).** Al cambiar la bodega, todo el ticket se descuenta de la nueva; antes, lo ya agregado salía de la anterior. Si algo no alcanza en esa bodega, el ticket lo dice y no deja cobrar.
 
 ## v1.0.5 — 31 de diciembre de 2026
 

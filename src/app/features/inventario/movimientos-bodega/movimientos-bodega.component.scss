@@ -15,6 +15,7 @@
 // más larga que un precio.
 .precio-lista-input {
   width: 220px;
+  max-width: 100%;
   padding: 6px 10px;
   border: 1px solid var(--line);
   border-radius: 8px;

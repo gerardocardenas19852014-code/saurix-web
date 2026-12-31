@@ -99,6 +99,7 @@
 }
 
 .flujo-caja-nombre {
+  min-width: 0;
   font-family: 'Montserrat', sans-serif;
   font-size: 12px;
   font-weight: 700;
@@ -141,3 +142,10 @@
 .flujo-caja-candado:hover {
   filter: brightness(.92);
 }
+
+// 019: apilada en una columna no se sabía qué casilla era «Editable» y cuál «Obligatorio».
+@media (max-width: 640px) {
+  .campos-rejilla { grid-template-columns: minmax(0, 1fr) 62px 82px !important; gap: 4px 10px !important; font-size: 13.5px; min-height: 40px; align-items: center; }
+}
+
+@media (max-width: 860px) { .flujo-caja-candado { width: 30px; height: 30px; } }

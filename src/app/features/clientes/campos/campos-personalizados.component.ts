@@ -52,6 +52,7 @@ const VACIO: Borrador = {
   standalone: true,
   imports: [FormsModule, ConfirmDialogComponent, CampoValorComponent],
   templateUrl: './campos-personalizados.component.html',
+  styleUrl: '../clientes-comun.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CamposPersonalizadosComponent implements OnInit, OnDestroy {
